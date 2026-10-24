@@ -5,7 +5,7 @@ import { useDbValue } from '../../hooks/useDb';
 import { ProductOrder, ProductItem } from '../../types';
 import { adminSetOrderStatus, adminSaveProduct } from '../../services/payments';
 import { makeId } from '../../utils/format';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
 
 export const AdminStore: React.FC = () => {
   const { products } = useApp();
@@ -21,7 +21,7 @@ export const AdminStore: React.FC = () => {
   );
 
   const setStatus = async (o: ProductOrder, s: ProductOrder['status']) => {
-    if (s === 'CANCELLED' && !confirm(`Cancel and refund ₹${o.productPrice} to ${o.userName}?`)) return;
+    if (s === 'CANCELLED' && !await askConfirm(`Cancel and refund ₹${o.productPrice} to ${o.userName}?`)) return;
     setBusy(o.id);
     const r = await adminSetOrderStatus(o, s);
     setBusy(null);

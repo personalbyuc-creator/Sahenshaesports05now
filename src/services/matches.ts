@@ -16,6 +16,7 @@ import {
   creditAlloc,
   creditWallet,
   readLedgerAlloc,
+  deductAvailable,
   logTx,
   allocTotal,
   readAlloc,
@@ -23,6 +24,7 @@ import {
   OpResult,
 } from './wallet';
 import { notifyUser } from './notify';
+import { logAudit } from './audit';
 import { r2, num, formatTs, makeId, toList } from '../utils/format';
 import type { Match, MatchParticipant, MatchResultRow, WalletAlloc } from '../types';
 
@@ -38,13 +40,10 @@ export async function joinMatchTx(
   matchId: string,
   uid: string,
   name: string,
-  inGameName: string,
-  inGameId: string
+  inGameName: string
 ): Promise<OpResult<{ message: string }>> {
   const igName = inGameName.trim();
-  const igId = inGameId.trim();
   if (igName.length < 2 || igName.length > 30) return { ok: false, error: 'Enter a valid in-game name (2-30 characters).' };
-  if (!isValidGameUid(igId)) return { ok: false, error: 'Enter a valid in-game UID (5-15 digits).' };
 
   try {
     const msnap = await get(ref(db, `matches/${matchId}`));
@@ -62,11 +61,11 @@ export async function joinMatchTx(
       if (cur && cur.status !== 'refunded') {
         if (cur.status === 'joining' && now - num(cur.joinedAt) > STALE_LOCK_MS) {
           resumed = cur; // previous attempt died half-way: resume it (same payment key => never charged twice)
-          return { ...cur, uid, name, inGameName: igName, inGameId: igId };
+          return { ...cur, uid, name, inGameName: igName };
         }
         return; // joined already, or another attempt is running
       }
-      return { uid, name, inGameName: igName, inGameId: igId, fee: num(m.entryFee), status: 'joining', joinedAt: now };
+      return { uid, name, inGameName: igName, fee: num(m.entryFee), status: 'joining', joinedAt: now };
     });
     if (!lock.committed) {
       const cur = lock.snapshot.val();
@@ -113,6 +112,7 @@ export async function joinMatchTx(
     };
     await update(ref(db), {
       [`matchParticipants/${matchId}/${uid}`]: joinedRecord,
+      [`matchMembers/${matchId}/${uid}`]: { name: igName, at: lockData.joinedAt },
       [`userMatches/${uid}/${matchId}`]: {
         matchId,
         status: 'joined',
@@ -151,6 +151,7 @@ export interface MatchInput {
   totalSlots: number;
   startAt: number;
   rankPrizes?: number[];
+  rules?: string;
 }
 
 const cleanRankPrizes = (a?: number[]) => (a || []).map((x) => r2(num(x))).filter((x) => x > 0);
@@ -175,11 +176,13 @@ export async function adminCreateMatch(input: MatchInput): Promise<OpResult<{ id
     scheduleTime: formatTs(input.startAt),
     status: 'upcoming',
     rankPrizes: cleanRankPrizes(input.rankPrizes),
+    rules: (input.rules || '').trim(),
     roomReleased: false,
     createdAt: Date.now(),
   };
   try {
     await set(ref(db, `matches/${id}`), match);
+    void logAudit('match.create', `${match.title} (₹${match.entryFee}, ${match.totalSlots} slots)`);
     return { ok: true, id };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -206,6 +209,7 @@ export async function adminUpdateMatch(match: Match, input: MatchInput): Promise
       startAt: input.startAt,
       scheduleTime: formatTs(input.startAt),
       rankPrizes: cleanRankPrizes(input.rankPrizes),
+      rules: (input.rules || '').trim(),
     });
     return { ok: true };
   } catch (e) {
@@ -235,6 +239,7 @@ export async function adminSetRoom(match: Match, roomId: string, roomPassword: s
   try {
     const wasReleased = !!match.roomReleased;
     await set(ref(db, `matchRooms/${match.id}`), { roomId: rid, roomPassword: pass, releasedAt: now });
+    void logAudit('match.room', `${match.title}: room released`);
     await update(ref(db, `matches/${match.id}`), { roomReleased: true, roomReleasedAt: now });
     const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined');
     await Promise.all(
@@ -268,6 +273,7 @@ export async function adminStartMatch(match: Match): Promise<OpResult> {
   if (match.status !== 'upcoming') return { ok: false, error: 'Only upcoming matches can be started.' };
   try {
     await update(ref(db, `matches/${match.id}`), { status: 'ongoing', startedAt: Date.now() });
+    void logAudit('match.start', match.title);
     const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined');
     await Promise.all(
       players.map((p) => notifyUser(p.uid, 'Match Started 🎮', `${match.title} is LIVE now. Good luck!`, 'match', `START-${match.id}`))
@@ -335,12 +341,14 @@ export async function refundParticipant(
       [`matchParticipants/${match.id}/${p.uid}/refundedAt`]: Date.now(),
       [`matchParticipants/${match.id}/${p.uid}/refundReason`]: reason || 'Refunded by admin',
       [`userMatches/${p.uid}/${match.id}/status`]: 'refunded',
+      [`matchMembers/${match.id}/${p.uid}`]: null,
     });
 
     if (opts.releaseSlot && (p as any).slotReserved !== false) {
       await runTransaction(ref(db, `matches/${match.id}/filledSlots`), (c: any) => (num(c) > 0 ? num(c) - 1 : c));
     }
 
+    void logAudit('match.refund', `${match.title}: ${p.inGameName} ₹${amount}${reason ? ` (${reason})` : ''}`);
     await notifyUser(
       p.uid,
       amount > 0 ? `Refund Credited ₹${amount} 💸` : 'Registration Removed',
@@ -417,6 +425,7 @@ export async function adminCancelMatch(match: Match, reason: string): Promise<Bu
       });
       await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
       out.ok = true;
+      void logAudit('match.cancel', `${m.title}: ${out.refunded} players refunded ₹${out.amount} – ${why}`);
     }
     return out;
   } catch (e) {
@@ -527,6 +536,7 @@ export async function adminDeclareResults(match: Match, rowsInput: MatchResultRo
         roomReleased: false,
         winner: top ? { playerName: top.inGameName, kills: top.kills, prizeWon: top.prize } : null,
       });
+      void logAudit('match.results', `${m.title}: ₹${out.amount} paid to winners`);
       await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
       out.ok = true;
     }
@@ -549,5 +559,130 @@ export async function adminDeleteMatch(match: Match): Promise<OpResult> {
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: correct a result that was already declared                    */
+/* ------------------------------------------------------------------ */
+
+export interface ResultChange {
+  uid: string;
+  name: string;
+  oldPrize: number;
+  newPrize: number;
+  delta: number;
+}
+
+/** Works out what changes (who gets extra / who gives back) before anything is written. */
+export function diffResults(oldRows: MatchResultRow[], newRows: MatchResultRow[]): ResultChange[] {
+  return newRows
+    .map((n) => {
+      const o = oldRows.find((r) => r.uid === n.uid);
+      const oldPrize = r2(num(o?.prize));
+      const newPrize = r2(num(n.prize));
+      return { uid: n.uid, name: n.inGameName, oldPrize, newPrize, delta: r2(newPrize - oldPrize) };
+    })
+    .filter((c) => c.delta !== 0);
+}
+
+/**
+ * Re-declares a finished match. For every player the OLD prize is taken out and the NEW prize put in,
+ * so the final balance is exactly (balance − old + new): nothing is paid twice.
+ *  - delta > 0 → credit the difference to Winnings
+ *  - delta < 0 → take the difference back (Winnings first, then Deposit; never below zero)
+ * Each correction has its own idempotent key (version based), so a double click cannot apply it twice.
+ */
+export async function adminEditResults(match: Match, newRowsInput: MatchResultRow[]): Promise<BulkResult & { shortfalls: string[] }> {
+  const out: BulkResult & { shortfalls: string[] } = { ok: false, refunded: 0, total: 0, amount: 0, errors: [], shortfalls: [] };
+  try {
+    const fresh = (await get(ref(db, `matches/${match.id}`))).val() as (Match & { resultsVersion?: number }) | null;
+    if (!fresh || fresh.status !== 'results') {
+      out.errors.push('Only a match with declared results can be edited.');
+      return out;
+    }
+    const oldRows: MatchResultRow[] = fresh.results ? (Array.isArray(fresh.results) ? fresh.results : Object.values(fresh.results)) : [];
+    const version = num(fresh.resultsVersion) + 1;
+    const sheet: Record<string, MatchResultRow> = {};
+    newRowsInput.forEach((r) => {
+      sheet[r.uid] = {
+        uid: r.uid,
+        inGameName: r.inGameName,
+        rank: Math.max(0, Math.floor(num(r.rank))),
+        kills: Math.max(0, Math.floor(num(r.kills))),
+        killPrize: r2(num(r.killPrize)),
+        rankPrize: r2(num(r.rankPrize)),
+        prize: r2(Math.max(0, num(r.prize))),
+      };
+    });
+    const newRows = Object.values(sheet);
+    const changes = diffResults(oldRows, newRows);
+    const players = (await listParticipants(match.id)).filter((p) => p.status === 'settled' || p.status === 'joined');
+
+    for (const p of players) {
+      const row = sheet[p.uid];
+      if (!row) continue;
+      const ch = changes.find((c) => c.uid === p.uid);
+      out.total += 1;
+      if (ch) {
+        const key = `winfix-${match.id}-${p.joinedAt}-v${version}`;
+        if (ch.delta > 0) {
+          const r = await creditWallet(p.uid, 'winnings', ch.delta, key);
+          if (!r.ok) {
+            out.errors.push(`${p.inGameName}: ${r.error}`);
+            continue;
+          }
+          out.amount = r2(out.amount + ch.delta);
+        } else {
+          const r = await deductAvailable(p.uid, Math.abs(ch.delta), key);
+          if (!r.ok) {
+            out.errors.push(`${p.inGameName}: ${r.error}`);
+            continue;
+          }
+          out.amount = r2(out.amount + ch.delta);
+          if ((r.shortfall || 0) > 0) out.shortfalls.push(`${p.inGameName}: ₹${r.shortfall} could not be taken back (already withdrawn/spent)`);
+        }
+        await logTx(p.uid, {
+          id: `WINFIX-${match.id}-v${version}`,
+          type: ch.delta > 0 ? 'match_win' : 'adjustment',
+          title: `Result corrected: ${match.title} (₹${ch.oldPrize} → ₹${ch.newPrize})`,
+          amount: Math.abs(ch.delta),
+          isCredit: ch.delta > 0,
+          referenceId: `WINFIX-${match.id}`,
+        });
+        await notifyUser(
+          p.uid,
+          'Match Result Corrected',
+          `${match.title}: your prize was corrected from ₹${ch.oldPrize} to ₹${ch.newPrize}. ${ch.delta > 0 ? `₹${ch.delta} added to Winnings.` : `₹${Math.abs(ch.delta)} adjusted from your wallet.`}`,
+          'reward',
+          `WINFIX-${match.id}-v${version}`
+        );
+      }
+      await update(ref(db), {
+        [`matchParticipants/${match.id}/${p.uid}/status`]: 'settled',
+        [`matchParticipants/${match.id}/${p.uid}/kills`]: row.kills,
+        [`matchParticipants/${match.id}/${p.uid}/rank`]: row.rank,
+        [`matchParticipants/${match.id}/${p.uid}/prize`]: row.prize,
+        [`userMatches/${p.uid}/${match.id}/kills`]: row.kills,
+        [`userMatches/${p.uid}/${match.id}/rank`]: row.rank,
+        [`userMatches/${p.uid}/${match.id}/prize`]: row.prize,
+      });
+      out.refunded += 1;
+    }
+
+    if (out.errors.length === 0) {
+      const top = newRows.filter((r) => r.prize > 0).sort((a, b) => b.prize - a.prize)[0];
+      await update(ref(db, `matches/${match.id}`), {
+        results: sheet,
+        resultsVersion: version,
+        winner: top ? { playerName: top.inGameName, kills: top.kills, prizeWon: top.prize } : null,
+      });
+      void logAudit('match.results.edit', `${match.title}: ${changes.length} player(s) corrected (v${version})`);
+      out.ok = true;
+    }
+    return out;
+  } catch (e) {
+    out.errors.push(friendlyError(e));
+    return out;
   }
 }

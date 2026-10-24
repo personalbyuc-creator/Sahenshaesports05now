@@ -27,10 +27,10 @@ test('scratch card progress gives 1 card per 7 matches', () => {
 });
 
 test('pickWheelSegment picks segments proportionally and returns valid item', () => {
-  // Test lower bound picks mega jackpot
-  const mega = pickWheelSegment(0.001);
-  assert.equal(mega.id, 'mega');
-  assert.equal(mega.value, 500);
+  // lowest random value picks the first segment (₹1)
+  const first = pickWheelSegment(0.001);
+  assert.equal(first.id, 'a1');
+  assert.equal(first.value, 1);
 
   // Wheel segments sum to 100
   const sumWeights = WHEEL_SEGMENTS.reduce((s, seg) => s + seg.weight, 0);
@@ -77,26 +77,30 @@ test('calculateWithdrawalFee handles 0% standard free vs 2% instant fee', () => 
   assert.equal(instant500.netAmount, 490);
 });
 
-test('validatePromoRecord validates admin-created codes', () => {
-  const ok = validatePromoRecord('sahensha50', { type: 'bonus', amount: 50, maxUses: 10, used: 3, active: true });
+test('validatePromoRecord validates admin-created cash codes', () => {
+  const ok = validatePromoRecord('sahensha50', { type: 'cash', amount: 50, maxUses: 10, used: 3, active: true });
   assert.equal(ok.valid, true);
-  assert.equal(ok.type, 'bonus');
+  assert.equal(ok.type, 'cash');
   assert.equal(ok.amount, 50);
-
+  // old "bonus" codes are treated as cash
+  assert.equal(validatePromoRecord('OLD', { type: 'bonus', amount: 5 }).valid, true);
   assert.equal(validatePromoRecord('X', null).valid, false);
-  assert.equal(validatePromoRecord('X', { type: 'bonus', amount: 5, maxUses: 2, used: 2, active: true }).valid, false);
-  assert.equal(validatePromoRecord('X', { type: 'bonus', amount: 5, maxUses: 2, used: 0, active: false }).valid, false);
-  assert.equal(validatePromoRecord('', { type: 'bonus', amount: 5 }).valid, false);
+  assert.equal(validatePromoRecord('X', { type: 'cash', amount: 5, maxUses: 2, used: 2, active: true }).valid, false);
+  assert.equal(validatePromoRecord('X', { type: 'cash', amount: 5, maxUses: 2, used: 0, active: false }).valid, false);
+  assert.equal(validatePromoRecord('X', { type: 'ticket', amount: 1 }).valid, false);
+  assert.equal(validatePromoRecord('', { type: 'cash', amount: 5 }).valid, false);
 });
 
-test('computeFeeAllocation uses bonus (max 25%), then deposit, then winnings', () => {
-  // Fee 100 -> bonus capped at 25 even if more bonus is available
-  assert.deepEqual(computeFeeAllocation(100, { deposit: 200, winnings: 0, bonus: 80 }), { bonus: 25, deposit: 75, winnings: 0 });
-  // Not enough deposit -> falls back to winnings
+test('computeFeeAllocation uses deposit first, then winnings (no bonus system)', () => {
+  assert.deepEqual(computeFeeAllocation(100, { deposit: 200, winnings: 0, bonus: 80 }), { bonus: 0, deposit: 100, winnings: 0 });
   assert.deepEqual(computeFeeAllocation(50, { deposit: 10, winnings: 100, bonus: 0 }), { bonus: 0, deposit: 10, winnings: 40 });
-  // Total balance is enough only because of bonus that cannot be used -> must be rejected
   assert.equal(computeFeeAllocation(100, { deposit: 0, winnings: 0, bonus: 100 }), null);
-  // Exactly affordable
-  assert.deepEqual(computeFeeAllocation(40, { deposit: 30, winnings: 0, bonus: 10 }), { bonus: 10, deposit: 30, winnings: 0 });
+  assert.deepEqual(computeFeeAllocation(40, { deposit: 40, winnings: 0, bonus: 0 }), { bonus: 0, deposit: 40, winnings: 0 });
   assert.equal(computeFeeAllocation(0, { deposit: 10, winnings: 0, bonus: 0 }), null);
+});
+
+test('wheel only gives small rewards (max 3)', () => {
+  const max = Math.max(...WHEEL_SEGMENTS.map((s) => s.value));
+  assert.ok(max <= 3);
+  for (let i = 0; i < 200; i++) assert.ok(pickWheelSegment(i / 200).value <= 3);
 });

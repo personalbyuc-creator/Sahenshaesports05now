@@ -4,6 +4,7 @@ export type ScreenType =
   | 'loading'
   | 'home'
   | 'matches'
+  | 'match_detail'
   | 'hall_of_fame'
   | 'earn'
   | 'spin_to_win'
@@ -67,6 +68,8 @@ export interface Match {
   filledSlots: number;
   /** Prize for rank 1, 2, 3 ... (used to pre-fill result sheet). */
   rankPrizes?: number[];
+  /** Tournament rules shown on the match page (one rule per line). */
+  rules?: string;
   /** True once the admin has released Room ID & Password to joined players. */
   roomReleased?: boolean;
   roomReleasedAt?: number;
@@ -101,12 +104,14 @@ export interface MatchParticipant {
   uid: string;
   name: string;
   inGameName: string;
-  inGameId: string;
+  inGameId?: string;
   fee: number;
   /** Exactly which wallets paid the entry fee (used to refund the same wallets). */
   paid?: WalletAlloc;
   status: ParticipantStatus;
   joinedAt: number;
+  payKey?: string;
+  slotReserved?: boolean;
   kills?: number;
   rank?: number;
   prize?: number;
@@ -133,6 +138,8 @@ export interface GameItem {
   bannerColor: string;
   activeMatches: number;
   thumbnail: string;
+  image?: string;
+  kind?: string;
 }
 
 export interface Transaction {
@@ -221,6 +228,19 @@ export interface ProductOrder {
 
 export type RequestStatus = 'pending' | 'approved' | 'rejected';
 
+/** Online (ZapUPI) deposit. Written ONLY by the server – the wallet is credited when status becomes 'success'. */
+export interface GatewayOrder {
+  id: string;
+  uid: string;
+  amount: number;
+  status: 'created' | 'pending' | 'success' | 'failed' | 'mismatch';
+  createdAt: number;
+  paidAt?: number;
+  utr?: string;
+  txnId?: string;
+  note?: string;
+}
+
 export interface DepositRequest {
   id: string;
   uid: string;
@@ -257,7 +277,7 @@ export interface WithdrawalRequest {
 
 export interface PromoCode {
   code: string;
-  type: 'bonus' | 'ticket' | 'scratch';
+  type: 'cash' | 'bonus';
   amount: number;
   maxUses: number;
   used: number;

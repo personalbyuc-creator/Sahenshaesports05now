@@ -49,15 +49,15 @@ export const AnnouncementsModal: React.FC<AnnouncementsModalProps> = ({
           <div className="bg-[#050c0a] border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="font-bold text-yellow-400 uppercase text-[10px] bg-yellow-950/60 px-2 py-0.5 rounded">
-                🎁 Bonus Code
+                🎁 Redeem Code
               </span>
               <span className="text-[10px] text-slate-400">Yesterday</span>
             </div>
             <h4 className="font-bold text-slate-100 text-sm">
-              Free ₹50 Bonus Code For All Players
+              Redeem codes for free cash
             </h4>
             <p className="text-slate-300 text-xs">
-              Go to your Wallet tab and enter code <strong className="text-yellow-400 font-mono">SAHENSHA50</strong> to claim instant ₹50 bonus cash.
+              Go to your Wallet tab and enter any code announced by the admin to get cash in your Deposit wallet.
             </p>
           </div>
 

@@ -185,7 +185,7 @@ export const HomeView: React.FC = () => {
               No registered {contestFilter} contests right now.
             </p>
             <button
-              onClick={() => navigateTo('matches', 'hh')}
+              onClick={() => navigateTo('matches', games[0]?.id || '')}
               className="mt-2 text-xs text-emerald-400 hover:underline font-semibold"
             >
               Explore Available Matches →
@@ -205,51 +205,40 @@ export const HomeView: React.FC = () => {
 
         {/* Game Cards Row */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {/* Card 1: exact "150 × 150 hh" card from Page 4 */}
-          <div
-            onClick={() => navigateTo('matches', 'hh')}
-            className="group cursor-pointer flex flex-col items-start active:scale-95 transition-all"
-          >
-            <div className="w-full aspect-square max-w-[150px] bg-gradient-to-b from-slate-200 via-slate-100 to-slate-300 rounded-2xl flex flex-col items-center justify-center p-3 shadow-lg border border-slate-700/60 relative overflow-hidden group-hover:border-emerald-400 transition-colors">
-              {/* 150 x 150 graphic placeholder text matching screenshot */}
-              <div className="text-center">
-                <span className="text-slate-500 font-mono text-sm font-semibold block">
-                  150 × 150
-                </span>
-                <div className="mt-4 flex items-center justify-center gap-1 text-slate-800">
-                  <Gamepad2 className="w-5 h-5" />
-                  <span className="font-bold text-sm tracking-wider">hh</span>
-                </div>
-              </div>
-            </div>
-            <span className="text-sm font-bold text-slate-200 mt-2 px-1">hh</span>
-          </div>
-
-          {/* Additional games */}
-          {games
-            .filter((g) => g.id !== 'hh')
-            .map((game) => (
+          {/* Every category comes from the database (admin edits/deletes/reorders them live) */}
+          {games.map((game) => (
+            <div
+              key={game.id}
+              onClick={() => navigateTo('matches', game.id)}
+              className="group cursor-pointer flex flex-col items-start active:scale-95 transition-all"
+            >
               <div
-                key={game.id}
-                onClick={() => navigateTo('matches', game.id)}
-                className="group cursor-pointer flex flex-col items-start active:scale-95 transition-all"
+                className={`w-full aspect-square max-w-[150px] bg-gradient-to-b ${game.bannerColor} rounded-2xl flex flex-col items-center justify-center p-3 shadow-lg border border-emerald-900/60 relative overflow-hidden group-hover:border-emerald-400 transition-colors`}
               >
-                <div
-                  className={`w-full aspect-square max-w-[150px] bg-gradient-to-b ${game.bannerColor} rounded-2xl flex flex-col items-center justify-center p-3 shadow-lg border border-emerald-900/60 relative overflow-hidden group-hover:border-emerald-400 transition-colors`}
-                >
-                  <Gamepad2 className="w-8 h-8 text-emerald-400 mb-2" />
-                  <span className="text-xs font-bold text-center text-slate-200 px-1">
-                    {game.thumbnail}
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-mono mt-1">
-                    {game.activeMatches} Matches
-                  </span>
-                </div>
-                <span className="text-sm font-bold text-slate-200 mt-2 px-1 truncate w-full">
-                  {game.name}
-                </span>
+                {game.image ? (
+                  <>
+                    <img src={game.image} alt={game.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+                    <span className="absolute bottom-2 left-2 right-2 text-[10px] text-emerald-300 font-mono font-bold text-center drop-shadow">
+                      {game.activeMatches} Matches
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Gamepad2 className="w-8 h-8 text-emerald-400 mb-2" />
+                    <span className="text-xs font-bold text-center text-slate-200 px-1">{game.thumbnail}</span>
+                    <span className="text-[10px] text-emerald-400 font-mono mt-1">{game.activeMatches} Matches</span>
+                  </>
+                )}
               </div>
-            ))}
+              <span className="text-sm font-bold text-slate-200 mt-2 px-1 truncate w-full">{game.name}</span>
+            </div>
+          ))}
+          {games.length === 0 && (
+            <div className="col-span-2 sm:col-span-3 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-2xl py-8">
+              No game categories yet. Please check back soon!
+            </div>
+          )}
         </div>
       </div>
     </div>

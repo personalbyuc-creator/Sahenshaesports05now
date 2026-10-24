@@ -7,7 +7,7 @@ import { adminSaveDraw, adminDrawWinners, adminCancelDraw, adminSavePromo, admin
 import { broadcastNotification } from '../../services/notify';
 import { ref, set } from 'firebase/database';
 import { db } from '../../config/firebase';
-import { Card, Badge, Btn, Field, inputCls, Empty, useToast } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, useToast, askConfirm, askPrompt } from './ui';
 
 export const AdminLuckyDraw: React.FC = () => {
   const { luckyDraws } = useApp();
@@ -21,14 +21,14 @@ export const AdminLuckyDraw: React.FC = () => {
     r.ok ? (toast.show('Lucky draw launched.'), setF({ ...f, title: '' })) : toast.show(r.error || 'Error', true);
   };
   const draw = async (d: any) => {
-    if (!confirm(`Draw ${d.winnersCount} winner(s) for "${d.title}" and pay ₹${d.prizePerWinner} each?`)) return;
+    if (!await askConfirm(`Draw ${d.winnersCount} winner(s) for "${d.title}" and pay ₹${d.prizePerWinner} each?`)) return;
     setBusy(d.id);
     const r = await adminDrawWinners(d);
     setBusy(null);
     r.ok ? toast.show(`Winners: ${(r.winners || []).join(', ')}`) : toast.show(r.error || 'Error', true);
   };
   const cancel = async (d: any) => {
-    if (!confirm('Cancel this draw and refund every ticket?')) return;
+    if (!await askConfirm('Cancel this draw and refund every ticket?')) return;
     setBusy(d.id);
     const r = await adminCancelDraw(d);
     setBusy(null);
@@ -70,7 +70,7 @@ export const AdminLuckyDraw: React.FC = () => {
 export const AdminPromos: React.FC = () => {
   const { data } = useDbValue<Record<string, PromoCode>>('promoCodes');
   const toast = useToast();
-  const [f, setF] = useState({ code: '', type: 'bonus' as PromoCode['type'], amount: '50', maxUses: '100' });
+  const [f, setF] = useState({ code: '', type: 'cash' as PromoCode['type'], amount: '50', maxUses: '100' });
   const [inv, setInv] = useState('');
   const list = Object.values(data || {});
 
@@ -82,7 +82,7 @@ export const AdminPromos: React.FC = () => {
   const saveInvite = async () => {
     const c = inv.trim().toUpperCase();
     if (!/^[A-Z0-9]{3,20}$/.test(c)) return toast.show('Invite code: 3-20 letters/digits.', true);
-    try { await set(ref(db, `inviteCodes/${c}`), 'admin'); toast.show(`Invite code ${c} created (₹25 bonus for new players).`); setInv(''); } catch (e: any) { toast.show(e?.message, true); }
+    try { await set(ref(db, `inviteCodes/${c}`), 'admin'); toast.show(`Invite code ${c} created.`); setInv(''); } catch (e: any) { toast.show(e?.message, true); }
   };
 
   return (
@@ -91,7 +91,7 @@ export const AdminPromos: React.FC = () => {
         <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Ticket className="w-4 h-4 text-emerald-400" /> Promo / gift code</h3>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Code"><input required className={`${inputCls} uppercase font-mono`} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SAHENSHA50" /></Field>
-          <Field label="Reward"><select className={inputCls} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as any })}><option value="bonus">Bonus cash ₹</option><option value="ticket">Spin tickets</option><option value="scratch">Scratch cards</option></select></Field>
+          <Field label="Reward"><div className="text-xs text-slate-300 bg-[#080d1a] border border-[#1c2740] rounded-xl px-3 py-3">Cash ₹ → Deposit wallet</div></Field>
           <Field label="Amount"><input type="number" className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           <Field label="Max uses (0 = ∞)"><input type="number" className={inputCls} value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} /></Field>
         </div>
@@ -100,7 +100,7 @@ export const AdminPromos: React.FC = () => {
       </form>
       {list.length === 0 ? <Empty text="No promo codes yet." /> : list.map((p) => (
         <div key={p.code} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2">
-          <div><span className="font-mono font-bold text-sm text-emerald-300">{p.code}</span><span className="text-[11px] text-slate-400 block">{p.type === 'bonus' ? `₹${p.amount} bonus` : `${p.amount} ${p.type}`} • used {p.used}/{p.maxUses || '∞'}</span></div>
+          <div><span className="font-mono font-bold text-sm text-emerald-300">{p.code}</span><span className="text-[11px] text-slate-400 block">₹{p.amount} cash • used {p.used}/{p.maxUses || '∞'}</span></div>
           <div className="flex gap-1.5">
             <Btn small tone="ghost" onClick={() => adminSavePromo({ ...p, active: !p.active })}>{p.active ? 'Pause' : 'Resume'}</Btn>
             <Btn small tone="danger" onClick={() => adminDeletePromo(p.code)}><Trash2 className="w-3.5 h-3.5" /></Btn>

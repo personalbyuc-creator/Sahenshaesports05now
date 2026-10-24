@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { CrestLogo } from '../components/CrestLogo';
 
 export const LoginView: React.FC = () => {
-  const { login, navigateTo, resetPassword } = useApp();
+  const { login, navigateTo, resetPassword, banNotice } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -47,8 +47,11 @@ export const LoginView: React.FC = () => {
       </div>
 
       <form onSubmit={handleSubmit} className="w-full space-y-4 relative">
+        {banNotice && !error && (
+          <div className="bg-red-950/60 border border-red-500/50 text-red-300 text-xs px-3 py-2 rounded-xl text-center whitespace-pre-line">{banNotice}</div>
+        )}
         {error && (
-          <div className="bg-red-950/60 border border-red-500/50 text-red-300 text-xs px-3 py-2 rounded-xl text-center">{error}</div>
+          <div className="bg-red-950/60 border border-red-500/50 text-red-300 text-xs px-3 py-2 rounded-xl text-center whitespace-pre-line">{error}</div>
         )}
         {info && (
           <div className="bg-emerald-950/60 border border-emerald-500/50 text-emerald-300 text-xs px-3 py-2 rounded-xl text-center">{info}</div>

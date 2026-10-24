@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Plus, Check, Fingerprint, Cpu, ArrowUpRight, ArrowDownLeft, ShieldCheck, History } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { PAYMENT_UPI_ID, PAYMENT_PAYEE_NAME } from '../config/admin';
 import { formatTs } from '../utils/format';
 
 export const WalletView: React.FC = () => {
   const {
     depositBalance,
     winningsBalance,
-    bonusBalance,
     totalBalance,
     transactions,
-    requestDeposit,
+    startGatewayDeposit,
+    checkGatewayOrder,
+    gatewayOrders,
+    gatewayNotice,
+    clearGatewayNotice,
     withdrawFunds,
     deposits,
     withdrawals,
@@ -27,10 +29,10 @@ export const WalletView: React.FC = () => {
   // Modals
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositAmount, setDepositAmount] = useState<number>(100);
-  const [depositUtr, setDepositUtr] = useState('');
   const [depositMsg, setDepositMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const autoChecked = useRef<Set<string>>(new Set());
 
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState<number>(100);
@@ -57,24 +59,39 @@ export const WalletView: React.FC = () => {
 
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
-    const res = await requestDeposit(depositAmount, depositUtr, 'UPI');
-    setBusy(false);
-    setDepositMsg({ text: res.message, error: !res.success });
+    setDepositMsg(null);
+    const res = await startGatewayDeposit(depositAmount);
     if (res.success) {
-      setDepositUtr('');
-      setTimeout(() => {
-        setShowDepositModal(false);
-        setDepositMsg(null);
-      }, 2500);
+      setDepositMsg({ text: res.message }); // page is navigating to the payment screen – keep the button locked
+      setTimeout(() => setBusy(false), 8000); // (in case the player comes back with the browser back button)
+      return;
     }
+    setBusy(false);
+    setDepositMsg({ text: res.message, error: true });
   };
 
-  const copyUpi = () => {
-    navigator.clipboard.writeText(PAYMENT_UPI_ID).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  // online deposits that are still waiting for the gateway (last 3 hours)
+  const pendingOnline = gatewayOrders
+    .filter((o) => o.status === 'pending' && Date.now() - o.createdAt < 3 * 3600 * 1000)
+    .sort((a, b) => b.createdAt - a.createdAt);
+
+  const recheck = async (orderId: string) => {
+    setCheckingId(orderId);
+    await checkGatewayOrder(orderId); // the wallet / list update live from the database
+    setCheckingId(null);
   };
+
+  // if the webhook was missed (closed tab, slow network) the wallet still catches up when it is opened
+  useEffect(() => {
+    pendingOnline.slice(0, 3).forEach((o) => {
+      if (autoChecked.current.has(o.id)) return;
+      autoChecked.current.add(o.id);
+      void checkGatewayOrder(o.id);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gatewayOrders.length]);
 
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +117,13 @@ export const WalletView: React.FC = () => {
           WALLET
         </h1>
       </div>
+
+      {gatewayNotice && (
+        <div className={`text-xs p-3 rounded-xl border flex justify-between gap-3 items-start ${gatewayNotice.error ? 'bg-red-950/60 border-red-500/50 text-red-300' : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'}`}>
+          <span>{gatewayNotice.text}</span>
+          <button onClick={clearGatewayNotice} className="font-bold shrink-0" aria-label="close">✕</button>
+        </div>
+      )}
 
       {/* Cyber Biometric Card matching Page 16 */}
       <div className="w-full rounded-3xl bg-[#091512] border border-emerald-950/80 p-5 shadow-2xl relative overflow-hidden">
@@ -128,8 +152,8 @@ export const WalletView: React.FC = () => {
           </div>
         </div>
 
-        {/* Balance Breakdown: DEPOSIT, WINNINGS, BONUS */}
-        <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-left relative z-10">
+        {/* Balance Breakdown: DEPOSIT, WINNINGS */}
+        <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-left relative z-10">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
               DEPOSIT
@@ -148,14 +172,6 @@ export const WalletView: React.FC = () => {
             </span>
           </div>
 
-          <div>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-              BONUS
-            </span>
-            <span className="font-cyber font-bold text-sm text-yellow-400 block mt-0.5">
-              <span className="font-sans">₹</span>{bonusBalance.toFixed(2)}
-            </span>
-          </div>
         </div>
 
         {/* 2 Buttons: + Deposit & ✓ Withdraw matching Page 16 */}
@@ -249,6 +265,28 @@ export const WalletView: React.FC = () => {
           </button>
         </form>
       </div>
+
+      {/* Online deposits waiting for the gateway */}
+      {pendingOnline.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-[11px] font-bold text-amber-400 tracking-wider uppercase">⏳ Payment in progress</h3>
+          {pendingOnline.map((o) => (
+            <div key={o.id} className="bg-amber-950/20 border border-amber-500/30 rounded-xl p-3 flex justify-between items-center gap-2 text-xs">
+              <div className="min-w-0">
+                <span className="font-semibold text-amber-200 block">Deposit ₹{o.amount}</span>
+                <span className="text-[10px] text-slate-400">{formatTs(o.createdAt)} • paid already? tap Check</span>
+              </div>
+              <button
+                disabled={checkingId === o.id}
+                onClick={() => recheck(o.id)}
+                className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-bold shrink-0 disabled:opacity-60"
+              >
+                {checkingId === o.id ? 'Checking…' : 'Check status'}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Pending money requests */}
       {(deposits.some((d) => d.status === 'pending') || withdrawals.some((w) => w.status === 'pending')) && (
@@ -389,38 +427,20 @@ export const WalletView: React.FC = () => {
                 />
               </div>
 
-              <div className="bg-[#050c0a] border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
-                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Step 1 • Pay ₹{depositAmount} by UPI to</span>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="font-mono text-sm font-bold text-slate-100 block truncate">{PAYMENT_UPI_ID}</span>
-                    <span className="text-[10px] text-slate-400">{PAYMENT_PAYEE_NAME}</span>
-                  </div>
-                  <button type="button" onClick={copyUpi} className="px-3 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[11px] font-bold shrink-0">
-                    {copied ? 'Copied ✓' : 'Copy'}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[11px] font-bold text-slate-400 block mb-1">STEP 2 • UTR / UPI TRANSACTION ID</label>
-                <input
-                  type="text"
-                  required
-                  value={depositUtr}
-                  onChange={(e) => setDepositUtr(e.target.value.toUpperCase())}
-                  placeholder="e.g. 412345678901"
-                  className="w-full bg-[#040907] border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2 text-slate-100 font-mono text-sm"
-                />
-                <p className="text-[10px] text-slate-500 mt-1">Money is added after the admin verifies your payment.</p>
+              <div className="bg-[#050c0a] border border-emerald-500/30 rounded-xl p-3 space-y-1">
+                <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Instant UPI payment</span>
+                <p className="text-[11px] text-slate-400 leading-snug">
+                  Tap Pay → pay with any UPI app on the secure page → you come back here and ₹{depositAmount || 0} is added to your
+                  Deposit wallet automatically. No UTR needed.
+                </p>
               </div>
 
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || !(depositAmount >= 10 && depositAmount <= 50000)}
                 className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] disabled:opacity-60 text-slate-950 font-bold py-3 rounded-xl text-sm uppercase tracking-wider active:scale-95 shadow-[0_0_15px_rgba(16,229,165,0.4)]"
               >
-                {busy ? 'Submitting…' : 'Submit Payment Proof'}
+                {busy ? 'Opening payment…' : `Pay ₹${depositAmount || 0}`}
               </button>
             </form>
           </div>

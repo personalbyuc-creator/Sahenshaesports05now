@@ -74,19 +74,19 @@ export const ReferEarnView: React.FC = () => {
           <div className="flex items-start gap-2.5">
             <span className="text-sm">⚡</span>
             <p className="text-xs text-slate-200 leading-snug">
-              Your friend gets <span className="text-[#84cc16] font-bold">₹25</span> instantly on joining.
+              Share your code with friends so they can join Sahensha e-Sport tournaments.
             </p>
           </div>
 
           <div className="flex items-start gap-2.5">
             <span className="text-sm">🏆</span>
             <p className="text-xs text-slate-200 leading-snug">
-              And you get <span className="text-[#84cc16] font-bold">₹25</span> when your friend makes a deposit and joins a paid match.
+              Friends can enter your code while registering.
             </p>
           </div>
         </div>
 
-        {/* Two Stat Boxes: Friends Invited & Bonus Earned matching Page 14 */}
+        {/* Two Stat Boxes: Friends Invited matching Page 14 */}
         <div className="w-full grid grid-cols-2 gap-3">
           {/* FRIENDS INVITED */}
           <div className="bg-[#091512] border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
@@ -99,18 +99,6 @@ export const ReferEarnView: React.FC = () => {
             </span>
           </div>
 
-          {/* BONUS EARNED */}
-          <div className="bg-[#091512] border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
-            <div className="w-6 h-6 rounded-full bg-yellow-500/20 border border-yellow-400 flex items-center justify-center text-yellow-400 text-xs font-bold mb-2">
-              $
-            </div>
-            <span className="font-cyber font-bold text-2xl text-slate-100">
-              {user?.bonusEarned || 0}
-            </span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">
-              BONUS EARNED
-            </span>
-          </div>
         </div>
 
         {/* SHARE YOUR INVITE LINK Box matching Page 14 */}

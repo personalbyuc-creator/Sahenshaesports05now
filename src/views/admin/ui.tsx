@@ -3,13 +3,55 @@ import { CheckCircle2, AlertTriangle, X } from 'lucide-react';
 
 /** Small shared building blocks for the admin screens. */
 
+type DialogReq = { kind: 'confirm' | 'prompt'; message: string; def?: string; resolve: (v: any) => void };
+let pushDialog: ((d: DialogReq) => void) | null = null;
+
+/** In-app replacements for window.confirm / window.prompt (browsers block those inside embedded previews, which made buttons silently do nothing). */
+export const askConfirm = (message: string): Promise<boolean> =>
+  new Promise((res) => (pushDialog ? pushDialog({ kind: 'confirm', message, resolve: res }) : res(window.confirm(message))));
+export const askPrompt = (message: string, def = ''): Promise<string | null> =>
+  new Promise((res) => (pushDialog ? pushDialog({ kind: 'prompt', message, def, resolve: res }) : res(window.prompt(message, def))));
+
+export const DialogHost: React.FC = () => {
+  const [d, setD] = useState<DialogReq | null>(null);
+  const [val, setVal] = useState('');
+  React.useEffect(() => {
+    pushDialog = (req) => {
+      setVal(req.def || '');
+      setD(req);
+    };
+    return () => {
+      pushDialog = null;
+    };
+  }, []);
+  if (!d) return null;
+  const close = (v: any) => {
+    d.resolve(v);
+    setD(null);
+  };
+  return (
+    <div className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-[#0d1424] border border-cyan-500/40 rounded-2xl p-4 space-y-3 shadow-2xl">
+        <p className="text-sm text-slate-200 whitespace-pre-line leading-relaxed">{d.message}</p>
+        {d.kind === 'prompt' && (
+          <input autoFocus value={val} onChange={(e) => setVal(e.target.value)} className="w-full bg-[#080d1a] border border-[#1c2740] focus:border-cyan-400 text-slate-100 text-sm px-3 py-2.5 rounded-xl focus:outline-none" />
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button onClick={() => close(d.kind === 'confirm' ? false : null)} className="py-2.5 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold uppercase">Cancel</button>
+          <button onClick={() => close(d.kind === 'confirm' ? true : val)} className="py-2.5 rounded-xl bg-gradient-to-r from-[#00d4f0] to-[#0a6cff] text-slate-950 text-xs font-bold uppercase">OK</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const Card: React.FC<{ children: React.ReactNode; className?: string; tone?: 'default' | 'warn' | 'good' | 'bad' }> = ({
   children,
   className = '',
   tone = 'default',
 }) => {
   const tones = {
-    default: 'border-slate-800 bg-[#08120f]',
+    default: 'border-[#1c2740] bg-[#0d1424]',
     warn: 'border-amber-500/40 bg-amber-950/10',
     good: 'border-emerald-500/40 bg-emerald-950/10',
     bad: 'border-red-500/40 bg-red-950/10',
@@ -19,8 +61,8 @@ export const Card: React.FC<{ children: React.ReactNode; className?: string; ton
 
 export const Stat: React.FC<{ label: string; value: React.ReactNode; color?: string; sub?: string }> = ({ label, value, color = 'text-emerald-400', sub }) => (
   <div className="bg-[#08120f] border border-slate-800 rounded-2xl p-3.5">
-    <span className="text-[10px] text-slate-400 uppercase font-semibold tracking-wide block">{label}</span>
-    <div className={`text-2xl font-black font-mono leading-tight mt-0.5 ${color}`}>{value}</div>
+    <span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">{label}</span>
+    <div className={`text-3xl font-black font-mono leading-tight mt-1 ${color}`}>{value}</div>
     {sub && <span className="text-[10px] text-slate-500">{sub}</span>}
   </div>
 );
@@ -41,7 +83,7 @@ export const Btn: React.FC<
   React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'ghost' | 'danger' | 'amber' | 'cyan'; full?: boolean; small?: boolean }
 > = ({ tone = 'primary', full, small, className = '', children, ...rest }) => {
   const tones = {
-    primary: 'bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 shadow-[0_0_12px_rgba(16,229,165,0.3)]',
+    primary: 'bg-gradient-to-r from-[#00d4f0] to-[#0a6cff] hover:brightness-110 text-slate-950 shadow-[0_0_14px_rgba(0,212,240,0.35)]',
     ghost: 'bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700',
     danger: 'bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/50',
     amber: 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/50',
@@ -66,10 +108,10 @@ export const Field: React.FC<{ label: string; children: React.ReactNode; hint?: 
 );
 
 export const inputCls =
-  'w-full bg-[#050c0a] border border-slate-700 focus:border-emerald-400 text-slate-100 text-sm px-3 py-2.5 rounded-xl focus:outline-none placeholder-slate-600';
+  'w-full bg-[#080d1a] border border-[#1c2740] focus:border-cyan-400 text-slate-100 text-sm px-3 py-2.5 rounded-xl focus:outline-none placeholder-slate-600';
 
 export const Empty: React.FC<{ text: string }> = ({ text }) => (
-  <div className="p-6 text-center text-xs text-slate-500 bg-[#08120f] border border-dashed border-slate-800 rounded-2xl">{text}</div>
+  <div className="p-6 text-center text-xs text-slate-500 bg-[#0d1424] border border-dashed border-[#1c2740] rounded-2xl">{text}</div>
 );
 
 export interface ToastMsg {
@@ -103,7 +145,7 @@ export const useToast = () => {
 
 export const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }> = ({ title, onClose, children, wide }) => (
   <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-2">
-    <div className={`w-full ${wide ? 'max-w-md' : 'max-w-sm'} max-h-[92vh] overflow-y-auto bg-[#091512] border border-emerald-500/50 rounded-3xl p-4 shadow-2xl space-y-3`}>
+    <div className={`w-full ${wide ? 'max-w-md' : 'max-w-sm'} max-h-[92vh] overflow-y-auto bg-[#0d1424] border border-cyan-500/40 rounded-3xl p-4 shadow-2xl space-y-3`}>
       <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
         <h3 className="font-heading font-bold text-base text-slate-100 leading-tight pr-2">{title}</h3>
         <button onClick={onClose} className="text-slate-400 hover:text-slate-100 p-1">

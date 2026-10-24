@@ -13,6 +13,7 @@ import {
   ProductOrder,
   MyMatchEntry,
   DepositRequest,
+  GatewayOrder,
   WithdrawalRequest,
 } from '../types';
 import { calculateTotalBalance, pickWheelSegment, WheelSegment } from '../utils/rewards';
@@ -30,8 +31,11 @@ import {
 import { ref, set, get, onValue, query, limitToLast, orderByChild } from 'firebase/database';
 import { isAdminEmail } from '../config/admin';
 import { toList, makeId, formatTs, num } from '../utils/format';
-import { applyReward, logTx, friendlyError } from '../services/wallet';
+import { applyReward, logTx, friendlyError, convertLegacyBonus } from '../services/wallet';
 import { joinMatchTx } from '../services/matches';
+import { createGatewayOrder, verifyGatewayOrder } from '../services/zapupi';
+import { readStaff, StaffDoc, GameDoc } from '../services/admin';
+import { setAuditActor } from '../services/audit';
 import {
   submitDepositRequest,
   submitWithdrawal,
@@ -75,6 +79,8 @@ interface AppContextType {
   screenHistory: ScreenType[];
   activeTab: BottomTab;
   selectedGameId: string;
+  selectedMatchId: string;
+  openMatch: (matchId: string) => void;
   navigateTo: (screen: ScreenType, gameId?: string) => void;
   goBack: () => void;
   setActiveTab: (tab: BottomTab) => void;
@@ -90,6 +96,11 @@ interface AppContextType {
   isAdmin: boolean;
   /** Logged in with the admin email but the email is not verified yet. */
   adminNeedsVerification: boolean;
+  /** Active staff member (limited panel for assigned categories) */
+  isStaff: boolean;
+  staffCats: string[];
+  staffName: string;
+  banNotice: string | null;
   login: (email: string, pass: string) => Promise<AuthResult>;
   register: (name: string, email: string, pass: string, inviteCode?: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
@@ -106,6 +117,15 @@ interface AppContextType {
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
   requestDeposit: (amount: number, utr: string, method: string) => Promise<{ success: boolean; message: string }>;
+  /** Online deposit through ZapUPI: creates the order on the server and opens the payment page (same tab). */
+  startGatewayDeposit: (amount: number) => Promise<{ success: boolean; message: string }>;
+  /** Re-checks one online deposit with the gateway (the server credits the wallet if it was paid). */
+  checkGatewayOrder: (orderId: string) => Promise<{ success: boolean; state: string; message: string }>;
+  /** Called when the player comes back from the payment page (?order_id=...). */
+  handleGatewayReturn: (orderId: string) => Promise<void>;
+  gatewayOrders: GatewayOrder[];
+  gatewayNotice: { text: string; error?: boolean } | null;
+  clearGatewayNotice: () => void;
   withdrawFunds: (
     amount: number,
     method: 'upi' | 'bank',
@@ -131,7 +151,7 @@ interface AppContextType {
   myMatches: Record<string, MyMatchEntry>;
   /** Matches the player is currently registered in (not refunded). */
   userJoinedMatchIds: string[];
-  joinMatch: (matchId: string, inGameName: string, inGameId: string) => Promise<{ success: boolean; message: string }>;
+  joinMatch: (matchId: string, inGameName: string) => Promise<{ success: boolean; message: string }>;
 
   // Lucky Draw
   luckyDraws: LuckyDrawItem[];
@@ -161,10 +181,10 @@ interface AppContextType {
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const BASE_GAMES: Omit<GameItem, 'activeMatches'>[] = [
-  { id: 'hh', name: 'hh', tagline: 'Custom Elite Squads & Duos', bannerColor: 'from-emerald-950 to-teal-900', thumbnail: '150 × 150' },
-  { id: 'bgmi', name: 'Battle Royale MAX', tagline: 'Erangel / Miramar Classic', bannerColor: 'from-amber-950 to-orange-900', thumbnail: 'BGMI' },
-  { id: 'freefire', name: 'Free Fire e-Sport', tagline: 'Bermuda Clash Squad 4v4', bannerColor: 'from-cyan-950 to-blue-900', thumbnail: 'FF MAX' },
+export const DEFAULT_GAMES: GameDoc[] = [
+  { id: 'hh', name: 'hh', tagline: 'Custom Elite Squads & Duos', kind: 'Tournament', image: '', bannerColor: 'from-emerald-950 to-teal-900', thumbnail: '150 × 150', order: 0 },
+  { id: 'bgmi', name: 'Battle Royale MAX', tagline: 'Erangel / Miramar Classic', kind: 'Tournament', image: '', bannerColor: 'from-amber-950 to-orange-900', thumbnail: 'BGMI', order: 1 },
+  { id: 'freefire', name: 'Free Fire e-Sport', tagline: 'Bermuda Clash Squad 4v4', kind: 'Tournament', image: '', bannerColor: 'from-cyan-950 to-blue-900', thumbnail: 'FF MAX', order: 2 },
 ];
 
 export const DEFAULT_PRODUCTS: ProductItem[] = [
@@ -196,7 +216,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [currentScreen, setCurrentScreen] = useState<ScreenType>('login');
   const [screenHistory, setScreenHistory] = useState<ScreenType[]>(['login']);
   const [activeTab, setActiveTabState] = useState<BottomTab>('home');
-  const [selectedGameId, setSelectedGameId] = useState<string>('hh');
+  const [selectedGameId, setSelectedGameId] = useState<string>('');
+  const [selectedMatchId, setSelectedMatchId] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
   // Auth
@@ -220,6 +241,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [legacyTx, setLegacyTx] = useState<Transaction[]>([]);
   const [txList, setTxList] = useState<Transaction[]>([]);
   const [deposits, setDeposits] = useState<DepositRequest[]>([]);
+  const [gatewayOrders, setGatewayOrders] = useState<GatewayOrder[]>([]);
+  const [gatewayNotice, setGatewayNotice] = useState<{ text: string; error?: boolean } | null>(null);
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
 
   // Data
@@ -227,6 +250,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [myMatches, setMyMatches] = useState<Record<string, MyMatchEntry>>({});
   const [luckyDraws, setLuckyDraws] = useState<LuckyDrawItem[]>([]);
   const [dbProducts, setDbProducts] = useState<ProductItem[]>([]);
+  const [dbGames, setDbGames] = useState<GameDoc[]>([]);
+  const [gamesConfigured, setGamesConfigured] = useState(false);
+  const [staffDoc, setStaffDoc] = useState<StaffDoc | null>(null);
+  const [banNotice, setBanNotice] = useState<string | null>(null);
+  const staffRef = useRef<StaffDoc | null>(null);
   const [orders, setOrders] = useState<ProductOrder[]>([]);
 
   // Notifications
@@ -239,12 +267,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const toastArmed = useRef(false);
   const sessionStart = useRef(Date.now());
 
+  const isStaff = !!staffDoc && staffDoc.active && !isAdminEmail(firebaseUser?.email);
+  const staffCats = useMemo(() => Object.keys(staffDoc?.cats || {}), [staffDoc]);
+
   /* ----------------------------- navigation ----------------------------- */
   const tabFor = (screen: ScreenType): BottomTab | null =>
     screen === 'home' ? 'home' : screen === 'hall_of_fame' ? 'rank' : screen === 'earn' ? 'earn' : screen === 'wallet' ? 'wallet' : screen === 'profile' ? 'profile' : null;
 
   const guardScreen = (screen: ScreenType): ScreenType => {
-    if ((screen === 'admin_panel' || screen === 'challenge_admin') && !(isAdmin || (screen === 'admin_panel' && adminNeedsVerification))) {
+    if ((screen === 'admin_panel' || screen === 'challenge_admin') && !(isAdmin || (screen === 'admin_panel' && (adminNeedsVerification || isStaff)))) {
       return 'home';
     }
     return screen;
@@ -258,6 +289,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentScreen(screen);
     const t = tabFor(screen);
     if (t) setActiveTabState(t);
+  };
+
+  const openMatch = (matchId: string) => {
+    setSelectedMatchId(matchId);
+    navigateTo('match_detail');
   };
 
   const resetTo = (screen: ScreenType) => {
@@ -307,23 +343,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (snap.exists()) return;
 
     const email = (fbUser.email || '').toLowerCase();
-    let referralBonus = 0;
-    let referredBy: string | undefined;
-    const code = inviteCode?.trim().toUpperCase();
-    if (code) {
-      try {
-        const inv = await get(ref(db, `inviteCodes/${code}`));
-        if (inv.exists() && inv.val() !== fbUser.uid) {
-          referralBonus = 25;
-          referredBy = code;
-        }
-      } catch {
-        /* invalid code – ignore */
-      }
-    }
     const myCode = 'HENSHA' + Math.floor(1000 + Math.random() * 9000);
-    const signupBonus = 50;
-    const totalBonus = signupBonus + referralBonus;
     const profile: UserProfile = {
       name: displayName?.trim() || fbUser.displayName || email.split('@')[0] || 'Player',
       email,
@@ -333,38 +353,39 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       level: 1,
       loginStreak: 1,
       friendsInvited: 0,
-      bonusEarned: totalBonus,
-      ...(referredBy ? { referredBy } : {}),
+      bonusEarned: 0,
     };
-    // New accounts start with a ₹0 real-money wallet. Only the signup bonus is given (rules cap it at ₹75).
+    // New accounts start with an empty wallet and one free spin + one free scratch card.
     await set(userRef, {
       profile,
       depositBalance: 0,
       winningsBalance: 0,
-      bonusBalance: totalBonus,
+      bonusBalance: 0,
       spinTickets: 1,
       scratchCards: 1,
       spinProgress: 0,
       scratchProgress: 0,
-      ledger: { signup: { bonus: totalBonus, deposit: 0, winnings: 0, kind: 'reward', at: Date.now() } },
     });
     await set(ref(db, `inviteCodes/${myCode}`), fbUser.uid).catch(() => {});
-    await logTx(fbUser.uid, {
-      id: 'SIGNUP',
-      type: 'bonus',
-      title: referralBonus ? 'Welcome Signup Bonus (₹50) + Referral (₹25)' : 'Welcome Signup Bonus',
-      amount: totalBonus,
-      isCredit: true,
-      referenceId: 'REG-BONUS',
-    });
   };
 
   const login = async (email: string, pass: string): Promise<AuthResult> => {
     sound.playTap();
     if (!email.trim() || !pass) return { ok: false, error: 'Please enter both email and password.' };
+    setBanNotice(null);
     try {
       const cred = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), pass);
-      await ensureUserNode(cred.user).catch(() => {});
+      const [ban, staff] = await Promise.all([get(ref(db, `bans/${cred.user.uid}`)).catch(() => null), readStaff(cred.user.uid)]);
+      if (ban && ban.exists()) {
+        await signOut(auth);
+        const reason = ban.val()?.reason;
+        return { ok: false, error: `Your account has been banned. Please contact support.${reason ? `\nReason: ${reason}` : ''}` };
+      }
+      if (staff && !staff.active) {
+        await signOut(auth);
+        return { ok: false, error: 'This staff account is disabled. Contact the admin.' };
+      }
+      if (!staff) await ensureUserNode(cred.user).catch(() => {});
       return { ok: true };
     } catch (e) {
       return { ok: false, error: friendlyAuthError(e) };
@@ -451,11 +472,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setMatches([]);
       setLuckyDraws([]);
       setDbProducts([]);
+      setDbGames([]);
+      setGamesConfigured(false);
       setGlobalNotifs([]);
       return;
     }
     const unsubs: (() => void)[] = [];
     unsubs.push(onValue(ref(db, 'matches'), (s) => setMatches(toList<Match>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, 'games'), (s) => setDbGames(toList<GameDoc>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, 'config/gamesConfigured'), (s) => setGamesConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'luckyDraws'), (s) => setLuckyDraws(toList<LuckyDrawItem>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'products'), (s) => setDbProducts(toList<ProductItem>(s.val())), () => {}));
     unsubs.push(
@@ -479,6 +504,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setMyMatches({});
       setOrders([]);
       setDeposits([]);
+      setGatewayOrders([]);
       setWithdrawals([]);
       setPersonalNotifs([]);
       return;
@@ -493,7 +519,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ref(db, `users/${uid}`),
         (snap) => {
           if (!snap.exists()) {
-            ensureUserNode(firebaseUser).catch(() => {});
+            if (!staffRef.current) ensureUserNode(firebaseUser).catch(() => {});
             return;
           }
           const d = snap.val();
@@ -514,11 +540,51 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unsubs.push(onValue(ref(db, `userMatches/${uid}`), (s) => setMyMatches((s.val() as Record<string, MyMatchEntry>) || {}), () => {}));
     unsubs.push(onValue(ref(db, `storeOrders/${uid}`), (s) => setOrders(toList<ProductOrder>(s.val()).filter((o: any) => o.status !== 'creating')), () => {}));
     unsubs.push(onValue(ref(db, `depositRequests/${uid}`), (s) => setDeposits(toList<DepositRequest>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, `gatewayOrders/${uid}`), (s) => setGatewayOrders(toList<GatewayOrder>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, `withdrawals/${uid}`), (s) => setWithdrawals(toList<WithdrawalRequest>(s.val()).filter((w: any) => w.status !== 'creating')), () => {}));
     unsubs.push(onValue(query(ref(db, `userNotifs/${uid}`), orderByChild('createdAt'), limitToLast(50)), (s) => setPersonalNotifs(toList<AppNotification>(s.val())), () => {}));
     return () => unsubs.forEach((u) => u());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
+
+  // staff record + live ban check
+  useEffect(() => {
+    if (!uid) {
+      setStaffDoc(null);
+      staffRef.current = null;
+      return;
+    }
+    const u1 = onValue(ref(db, `staff/${uid}`), (s) => {
+      const v = s.exists() ? (s.val() as StaffDoc) : null;
+      staffRef.current = v;
+      setStaffDoc(v);
+    }, () => {});
+    const u2 = onValue(ref(db, `bans/${uid}`), (s) => {
+      if (s.exists()) {
+        const reason = s.val()?.reason;
+        setBanNotice(`Your account has been banned. Please contact support.${reason ? `\nReason: ${reason}` : ''}`);
+        signOut(auth).catch(() => {});
+      }
+    }, () => {});
+    return () => {
+      u1();
+      u2();
+    };
+  }, [uid]);
+
+  useEffect(() => {
+    if (isAdmin && uid) setAuditActor({ uid, name: 'Admin', role: 'admin' });
+    else if (isStaff && uid && staffDoc) setAuditActor({ uid, name: staffDoc.name, role: 'staff' });
+    else setAuditActor(null);
+  }, [isAdmin, isStaff, uid, staffDoc]);
+
+  // staff land directly in their panel
+  useEffect(() => {
+    if (isStaff && !isAdmin) {
+      setScreenHistory(['admin_panel']);
+      setCurrentScreen('admin_panel');
+    }
+  }, [isStaff, isAdmin]);
 
   /* ----------------------------- derived data ----------------------------- */
   const transactions = useMemo(() => {
@@ -528,14 +594,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const totalBalance = calculateTotalBalance({ deposit: depositBalance, winnings: winningsBalance, bonus: bonusBalance });
 
-  const games: GameItem[] = useMemo(
-    () =>
-      BASE_GAMES.map((g) => ({
-        ...g,
-        activeMatches: matches.filter((m) => m.gameId === g.id && (m.status === 'upcoming' || m.status === 'ongoing')).length,
-      })),
-    [matches]
-  );
+  // Categories come from the database (admin creates/edits/deletes them). Defaults show only until the admin saves their own.
+  const games: GameItem[] = useMemo(() => {
+    const src = (dbGames.length > 0 || gamesConfigured ? dbGames : DEFAULT_GAMES).slice().sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
+    return src.map((g) => ({
+      id: g.id,
+      name: g.name,
+      tagline: g.tagline,
+      bannerColor: g.bannerColor,
+      thumbnail: g.thumbnail,
+      image: g.image,
+      kind: g.kind,
+      activeMatches: matches.filter((m) => m.gameId === g.id && (m.status === 'upcoming' || m.status === 'ongoing')).length,
+    }));
+  }, [matches, dbGames, gamesConfigured]);
 
   const sortedMatches = useMemo(
     () =>
@@ -565,6 +637,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [personalNotifs, globalNotifs, readIds, clearedBefore]);
   const unreadCount = notifications.filter((n) => !n.read).length;
 
+  // old "bonus" money is moved into the Deposit wallet automatically (bonus system removed)
+  const converting = useRef(false);
+  useEffect(() => {
+    if (!uid || bonusBalance <= 0 || converting.current || isStaff) return;
+    converting.current = true;
+    convertLegacyBonus(uid).finally(() => {
+      converting.current = false;
+    });
+  }, [uid, bonusBalance, isStaff]);
+
   // live toast for notifications that arrive while the app is open
   useEffect(() => {
     if (!uid) return;
@@ -593,6 +675,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, message: `Deposit request of ₹${amount} submitted. Your wallet will be credited as soon as the admin verifies the payment (usually within a few minutes).` };
   };
 
+  const startGatewayDeposit = async (amount: number) => {
+    sound.playTap();
+    if (!uid) return { success: false, message: 'Please login again.' };
+    const r = await createGatewayOrder(amount);
+    if (!r.ok || !r.paymentUrl) return { success: false, message: r.error || 'Could not start the payment. Please try again.' };
+    // SAME tab (no popup) – the gateway sends the player back to the site after payment
+    window.location.href = r.paymentUrl;
+    return { success: true, message: 'Opening secure payment page…' };
+  };
+
+  const checkGatewayOrder = async (orderId: string) => {
+    const r = await verifyGatewayOrder(orderId);
+    if (!r.ok) return { success: false, state: 'error', message: r.error || 'Could not check the payment.' };
+    if (r.state === 'success') sound.playCoin();
+    return { success: r.state === 'success', state: String(r.state), message: r.message || '' };
+  };
+
+  const handleGatewayReturn = async (orderId: string) => {
+    const r = await checkGatewayOrder(orderId);
+    setGatewayNotice({
+      text: r.success ? `✅ ${r.message}` : r.state === 'pending' ? `⏳ ${r.message}` : `❌ ${r.message}`,
+      error: !r.success && r.state !== 'pending',
+    });
+    navigateTo('wallet');
+  };
+
+  const clearGatewayNotice = () => setGatewayNotice(null);
+
   const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false) => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
@@ -617,29 +727,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (spinTickets <= 0) throw new Error('No spin tickets available.');
     const segment = pickWheelSegment();
     const key = makeId('spin');
-    const r = await applyReward(uid, key, { bonus: segment.value }, 'spin');
-    if (!r.ok) throw new Error(r.error || 'Failed to apply reward');
-    await logTx(uid, { id: key.toUpperCase(), type: 'spin_win', title: `Spin to Win: Won ${segment.value} Bonus Coins`, amount: segment.value, isCredit: true, referenceId: 'SPIN-' + segment.id });
+    const r = await applyReward(uid, key, { deposit: segment.value }, 'spin');
+    if (!r.ok) throw new Error(r.error);
+    await logTx(uid, { id: key.toUpperCase(), type: 'spin_win', title: `Spin to Win: Won ₹${segment.value}`, amount: segment.value, isCredit: true, referenceId: 'SPIN-' + segment.id });
     return segment;
   };
 
   const executeScratch = async (): Promise<{ amount: number; type: 'deposit' | 'coins' | 'spin' }> => {
     if (!uid) throw new Error('Please login again.');
     if (scratchCards <= 0) throw new Error('No scratch cards available.');
-    const prizes = [5, 10, 15, 20, 25, 50];
+    const prizes = [1, 1, 1, 2, 2, 2, 3];
     const amount = prizes[Math.floor(Math.random() * prizes.length)];
     const key = makeId('scr');
-    const r = await applyReward(uid, key, { bonus: amount }, 'scratch');
-    if (!r.ok) throw new Error(r.error || 'Failed to apply reward');
-    await logTx(uid, { id: key.toUpperCase(), type: 'scratch_win', title: `Scratch Card: Won ₹${amount} Bonus Cash`, amount, isCredit: true, referenceId: 'SCRATCH-CARD' });
-    return { amount, type: 'coins' };
+    const r = await applyReward(uid, key, { deposit: amount }, 'scratch');
+    if (!r.ok) throw new Error(r.error);
+    await logTx(uid, { id: key.toUpperCase(), type: 'scratch_win', title: `Scratch Card: Won ₹${amount}`, amount, isCredit: true, referenceId: 'SCRATCH-CARD' });
+    return { amount, type: 'deposit' };
   };
 
   /* ------------------------------- matches ------------------------------- */
-  const joinMatch = async (matchId: string, inGameName: string, inGameId: string) => {
+  const joinMatch = async (matchId: string, inGameName: string) => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName, inGameId);
+    const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName);
     if (!r.ok) return { success: false, message: r.error || 'Failed to join match.' };
     sound.playCoin();
     return { success: true, message: r.message || 'Joined match successfully.' };
@@ -710,13 +820,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const lower = clean.toLowerCase();
       let reply: string;
       if (lower.includes('spin') || lower.includes('ticket')) {
-        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings are credited to your Bonus wallet.';
+        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹3) are credited to your Deposit wallet.';
       } else if (lower.includes('scratch') || lower.includes('card')) {
-        reply = 'You earn 1 free scratch card for every 7 matches (₹5 or more entry fee) whose results are declared. Prizes are credited as Bonus cash.';
+        reply = 'You earn 1 free scratch card for every 7 matches (₹5 or more entry fee) whose results are declared. Prizes (₹1 to ₹3) are credited to your Deposit wallet.';
       } else if (lower.includes('refund') || lower.includes('cancel')) {
-        reply = 'If a match is cancelled, your full entry fee is refunded automatically to the same wallets you paid from (Bonus → Bonus, Deposit → Deposit, Winnings → Winnings). Check Wallet → History.';
+        reply = 'If a match is cancelled, your full entry fee is refunded automatically to the same wallets you paid from (Deposit → Deposit, Winnings → Winnings). Check Wallet → History.';
       } else if (lower.includes('deposit') || lower.includes('add money') || lower.includes('add cash')) {
-        reply = 'Open Wallet → Deposit, pay by UPI and submit the UTR number. The admin verifies it and your Deposit wallet is credited.';
+        reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
       } else if (lower.includes('withdraw') || lower.includes('payout')) {
         reply = 'You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹50. Standard payouts are free (2-4 hours); Instant payouts (5-10 min) have a 2% fee.';
       } else if (lower.includes('room') || lower.includes('password') || lower.includes('id')) {
@@ -724,7 +834,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (lower.includes('vip') || lower.includes('membership')) {
         reply = 'VIP Membership gives you 0% withdrawal processing fee, direct WhatsApp Admin support and exclusive tournaments. Contact the admin to activate VIP.';
       } else if (lower.includes('refer') || lower.includes('invite')) {
-        reply = `Share your invite code "${user?.inviteCode || ''}". Friends who register with it get ₹25 extra bonus cash.`;
+        reply = `Your invite code is "${user?.inviteCode || ''}".`;
       } else {
         reply = `As of now your wallet has ₹${totalBalance} and you have ${spinTickets} spin tickets and ${scratchCards} scratch cards. Ask me about matches, refunds, deposits or withdrawals!`;
       }
@@ -739,6 +849,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         screenHistory,
         activeTab,
         selectedGameId,
+        selectedMatchId,
+        openMatch,
         navigateTo,
         goBack,
         setActiveTab,
@@ -750,6 +862,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isAuthenticated: !!firebaseUser,
         isAdmin,
         adminNeedsVerification,
+        isStaff,
+        staffCats,
+        staffName: staffDoc?.name || '',
+        banNotice,
         login,
         register,
         logout,
@@ -764,6 +880,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deposits,
         withdrawals,
         requestDeposit,
+        startGatewayDeposit,
+        checkGatewayOrder,
+        handleGatewayReturn,
+        gatewayOrders,
+        gatewayNotice,
+        clearGatewayNotice,
         withdrawFunds,
         redeemCode,
         applyPromo,

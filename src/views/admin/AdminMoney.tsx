@@ -4,7 +4,7 @@ import { useDbValue } from '../../hooks/useDb';
 import { DepositRequest, WithdrawalRequest } from '../../types';
 import { adminApproveDeposit, adminRejectDeposit, adminMarkWithdrawalPaid, adminRejectWithdrawal } from '../../services/payments';
 import { formatTs, relativeTime } from '../../utils/format';
-import { Card, Badge, Btn, Empty, useToast } from './ui';
+import { Card, Badge, Btn, Empty, useToast, askConfirm, askPrompt } from './ui';
 
 const flatten2 = <T,>(val: Record<string, Record<string, T>> | null): T[] =>
   Object.values(val || {}).flatMap((inner) => Object.values(inner || {})) as T[];
@@ -66,7 +66,7 @@ export const AdminMoney: React.FC = () => {
               <div className="flex gap-2 items-center">
                 <input type="number" className="w-24 bg-[#050c0a] border border-slate-700 rounded-xl px-2 py-2 text-xs font-mono text-slate-100" value={amounts[d.id] ?? d.amount} onChange={(e) => setAmounts({ ...amounts, [d.id]: e.target.value })} />
                 <Btn small full disabled={busy === d.id} onClick={() => run(d.id, () => adminApproveDeposit(d, Number(amounts[d.id] ?? d.amount)), `₹${amounts[d.id] ?? d.amount} credited to ${d.name}.`)}>{busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Approve</Btn>
-                <Btn small tone="danger" disabled={busy === d.id} onClick={() => { const n = prompt('Reason for rejecting (shown to player):', 'Payment not received'); if (n !== null) run(d.id, () => adminRejectDeposit(d, n), 'Deposit rejected.'); }}><X className="w-3.5 h-3.5" /></Btn>
+                <Btn small tone="danger" disabled={busy === d.id} onClick={async () => { const n = await askPrompt('Reason for rejecting (shown to player):', 'Payment not received'); if (n !== null) run(d.id, () => adminRejectDeposit(d, n), 'Deposit rejected.'); }}><X className="w-3.5 h-3.5" /></Btn>
               </div>
             </Card>
           ))}
@@ -101,8 +101,8 @@ export const AdminMoney: React.FC = () => {
                 <span className="font-mono font-bold text-slate-100 flex items-center gap-1.5">{w.address}<Copy1 text={w.address} /></span>
               </div>
               <div className="flex gap-2">
-                <Btn small full tone="cyan" disabled={busy === w.id} onClick={() => { const ref = prompt(`Mark ₹${w.netAmount} as PAID to ${w.address}.\nOptional payout reference / UTR:`, ''); if (ref !== null) run(w.id, () => adminMarkWithdrawalPaid(w, ref), 'Marked as paid. Player notified.'); }}>{busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark paid</Btn>
-                <Btn small tone="danger" disabled={busy === w.id} onClick={() => { const n = prompt('Reject and refund ₹' + w.amount + ' to the player\'s Winnings wallet. Reason:', 'Invalid payout details'); if (n !== null) run(w.id, () => adminRejectWithdrawal(w, n), 'Rejected – money returned to player.'); }}>Reject & refund</Btn>
+                <Btn small full tone="cyan" disabled={busy === w.id} onClick={async () => { const ref = await askPrompt(`Mark ₹${w.netAmount} as PAID to ${w.address}.\nOptional payout reference / UTR:`, ''); if (ref !== null) run(w.id, () => adminMarkWithdrawalPaid(w, ref), 'Marked as paid. Player notified.'); }}>{busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark paid</Btn>
+                <Btn small tone="danger" disabled={busy === w.id} onClick={async () => { const n = await askPrompt('Reject and refund ₹' + w.amount + ' to the player\'s Winnings wallet. Reason:', 'Invalid payout details'); if (n !== null) run(w.id, () => adminRejectWithdrawal(w, n), 'Rejected – money returned to player.'); }}>Reject & refund</Btn>
               </div>
             </Card>
           ))}

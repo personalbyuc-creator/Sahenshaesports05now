@@ -7,7 +7,7 @@
 3. Open the app, **register (or login) with `Sahenshaesports05@gmail.com`**, then open the verification email and click the link.
    In the app: Profile → Sahensha Admin Panel → "I verified – refresh". (Admin = login with the admin email (no verification step).
    If that email was already registered by someone else: use "Forgot password" on the login screen.
-4. Edit `src/config/admin.ts` → set `PAYMENT_UPI_ID` to your real UPI ID.
+4. ZapUPI gateway: see the **ZapUPI setup** section below (server needs `ZAPUPI_KEY` + Firebase service account).
 5. Old data: old orders (`orders`), old challenges and old wallet-based transactions are not deleted; old mock challenges are hidden.
 
 ## What changed (files)
@@ -17,3 +17,18 @@ Rewritten: src/context/AppContext.tsx, src/context/ChallengeContext.tsx, src/vie
 Edited: App.tsx, types/index.ts, types/challenges.ts, utils/rewards.ts (+tests), WalletView, ProfileView, HomeView, RegisterView,
 SpinToWinView, ScratchCardView, EarnView, LuckyDrawView, ChallengeModeView, ChallengeDetailView, ChallengeAdminView
 Removed: src/views/StaffPanelView.tsx (fake/duplicate of the admin panel)
+
+
+## ZapUPI payment gateway (online deposits)
+Deposit = tap Pay → ZapUPI page (same tab) → back to the site → wallet credited automatically (no UTR, no admin approval).
+
+**Needs a Node server** (static hosting alone cannot do it). `npm install`, then `npm run dev` (local) or `npm run build && npm start` (live).
+
+Environment variables (server only, `.env` is git-ignored):
+- `ZAPUPI_KEY` – your ZapUPI key (already put in `.env` in this zip).
+- `APP_URL` – public https URL of the site (for the webhook). Leave empty on localhost.
+- `FIREBASE_SERVICE_ACCOUNT` – service-account JSON (one line or base64). Not needed on Google Cloud / Cloud Run.
+
+Also: publish the new `database.rules.json` (adds `gatewayOrders`), and in the ZapUPI dashboard you can set the webhook to `https://YOUR-SITE/api/zapupi/webhook` (the app also sends it per order).
+
+Files: NEW `server.ts`, `server/zapupi.ts`, `src/services/zapupi.ts`, `.env`. EDITED `package.json`, `.env.example`, `database.rules.json`, `src/types/index.ts`, `src/context/AppContext.tsx`, `src/views/WalletView.tsx`, `src/App.tsx`.

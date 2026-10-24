@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Key, Gavel, Ban } from 'lucide-react';
 import { useChallenge } from '../../context/ChallengeContext';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
 
 export const AdminChallenges: React.FC = () => {
   const { challenges, adminSetRoomCredentials, adminResolveDispute, adminCancelChallenge, adminCommissionPercent, setAdminCommissionPercent } = useChallenge();
@@ -72,7 +72,7 @@ export const AdminChallenges: React.FC = () => {
           <Card key={c.id} className="space-y-1.5">
             <div className="flex justify-between items-start"><div className="min-w-0"><span className="text-[10px] font-mono text-slate-500">{c.id}</span><h5 className="font-bold text-sm text-slate-100 truncate">{c.title}</h5>
               {c.roomId && <p className="text-[11px] font-mono text-emerald-400">Room {c.roomId} / {c.roomPassword}</p>}</div><Badge color={c.status === 'ONGOING' ? 'green' : 'slate'}>{c.status}</Badge></div>
-            <Btn small tone="danger" full disabled={busy === c.id} onClick={() => { const r = prompt('Cancel this challenge and refund stakes. Reason?', 'Cancelled by admin'); if (r !== null) act(c.id, () => adminCancelChallenge(c.id, r)); }}><Ban className="w-3.5 h-3.5" /> Cancel & refund</Btn>
+            <Btn small tone="danger" full disabled={busy === c.id} onClick={async () => { const r = await askPrompt('Cancel this challenge and refund stakes. Reason?', 'Cancelled by admin'); if (r !== null) act(c.id, () => adminCancelChallenge(c.id, r)); }}><Ban className="w-3.5 h-3.5" /> Cancel & refund</Btn>
           </Card>
         ))}
       </section>

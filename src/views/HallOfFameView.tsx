@@ -294,7 +294,7 @@ export const HallOfFameView: React.FC = () => {
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
                 <span className="text-slate-400">Ranks 4-10</span>
-                <span className="font-mono font-semibold text-slate-300">₹100 Bonus Cash</span>
+                <span className="font-mono font-semibold text-slate-300">₹100 Cash Prize</span>
               </div>
             </div>
 

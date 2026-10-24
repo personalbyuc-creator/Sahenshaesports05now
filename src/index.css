@@ -84,3 +84,7 @@
 .glow-pink {
   box-shadow: 0 0 20px -3px rgba(236, 72, 153, 0.45);
 }
+
+/* hide scrollbar on horizontally scrollable pill rows */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

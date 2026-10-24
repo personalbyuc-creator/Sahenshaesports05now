@@ -20,6 +20,7 @@ import {
   OpResult,
 } from './wallet';
 import { notifyUser } from './notify';
+import { logAudit } from './audit';
 import { validatePromoRecord, calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
 import { r2, num, makeId, toList } from '../utils/format';
 import type {
@@ -86,6 +87,7 @@ export async function adminApproveDeposit(req: DepositRequest, amount?: number):
       isCredit: true,
       referenceId: req.utr,
     });
+    void logAudit('deposit.approve', `${req.name} ₹${amt} (UTR ${req.utr})`);
     await notifyUser(req.uid, 'Deposit Added ✅', `₹${amt} has been added to your Deposit wallet.`, 'reward', `DEP-${req.id}`);
     return { ok: true };
   } catch (e) {
@@ -97,6 +99,7 @@ export async function adminRejectDeposit(req: DepositRequest, note: string): Pro
   if (req.status !== 'pending') return { ok: false, error: 'Request already processed.' };
   try {
     await update(ref(db, `depositRequests/${req.uid}/${req.id}`), { status: 'rejected', resolvedAt: Date.now(), adminNote: note || 'Payment not received' });
+    void logAudit('deposit.reject', `${req.name} ₹${req.amount} (UTR ${req.utr}) – ${note || 'no note'}`);
     await notifyUser(req.uid, 'Deposit Rejected ❌', `₹${req.amount} (UTR ${req.utr}): ${note || 'payment not received'}. Contact support if you paid.`, 'system', `DEPX-${req.id}`);
     return { ok: true };
   } catch (e) {
@@ -172,6 +175,7 @@ export async function adminMarkWithdrawalPaid(req: WithdrawalRequest, payoutRef:
   try {
     await update(ref(db, `withdrawals/${req.uid}/${req.id}`), { status: 'paid', resolvedAt: Date.now(), payoutRef: payoutRef.trim() || null });
     await update(ref(db, `userTx/${req.uid}/WD-${req.id}`), { status: 'SUCCESS', title: `Withdrawal paid to ${req.method.toUpperCase()} (${req.address})` });
+    void logAudit('withdraw.paid', `${req.name} ₹${req.netAmount} → ${req.address}`);
     await notifyUser(req.uid, 'Withdrawal Paid 💸', `₹${req.netAmount} sent to ${req.address}${payoutRef ? ` (Ref ${payoutRef})` : ''}.`, 'reward', `WDP-${req.id}`);
     return { ok: true };
   } catch (e) {
@@ -194,6 +198,7 @@ export async function adminRejectWithdrawal(req: WithdrawalRequest, note: string
       isCredit: true,
       referenceId: req.id,
     });
+    void logAudit('withdraw.reject', `${req.name} ₹${req.amount} – ${note || 'no note'}`);
     await notifyUser(req.uid, 'Withdrawal Rejected', `₹${req.amount} returned to your Winnings wallet. Reason: ${note || 'rejected by admin'}.`, 'system', `WDX-${req.id}`);
     return { ok: true };
   } catch (e) {
@@ -212,23 +217,40 @@ export async function redeemPromoCode(uid: string, rawCode: string): Promise<{ s
     const snap = await get(ref(db, `promoCodes/${code}`));
     const rec = snap.exists() ? (snap.val() as PromoCode) : null;
     const check = validatePromoRecord(code, rec);
-    if (!check.valid || !check.type || !check.amount) return { success: false, message: check.message };
+    if (!check.valid || !check.amount) return { success: false, message: check.message };
+    const amount = r2(check.amount);
 
-    // claim first: a code can be used once per player (create-only node, enforced by database rules)
-    const claimed = await set(ref(db, `redeemedCodes/${uid}/${code}`), Date.now()).then(
-      () => true,
-      () => false
-    );
-    if (!claimed) return { success: false, message: 'Code has already been redeemed.' };
+    // 1. claim the code ("pending"). A finished claim ("done") can never be used again (database rules).
+    const claimRef = ref(db, `redeemedCodes/${uid}/${code}`);
+    const existing = (await get(claimRef)).val();
+    if (existing && existing !== 'pending') return { success: false, message: 'Code has already been redeemed.' };
+    if (!existing) {
+      const ok = await set(claimRef, 'pending').then(() => true, () => false);
+      if (!ok) return { success: false, message: 'Code has already been redeemed.' };
+    }
+
+    // 2. credit the Deposit wallet and mark the claim "done" in ONE atomic write.
+    //    The rules compare against the server balance, so a stale value is rejected and retried.
+    let credited = false;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 3 && !credited; attempt++) {
+      try {
+        const bal = num((await get(ref(db, `users/${uid}/depositBalance`))).val());
+        await update(ref(db), {
+          [`users/${uid}/depositBalance`]: r2(bal + amount),
+          [`users/${uid}/lastPromo`]: code,
+          [`users/${uid}/ledger/code-${code}`]: { bonus: 0, deposit: amount, winnings: 0, kind: 'reward', at: Date.now() },
+          [`redeemedCodes/${uid}/${code}`]: 'done',
+        });
+        credited = true;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (!credited) return { success: false, message: friendlyError(lastErr) };
 
     await runTransaction(ref(db, `promoCodes/${code}/used`), (c: any) => num(c) + 1).catch(() => {});
-    const change =
-      check.type === 'bonus' ? { bonus: check.amount } : check.type === 'ticket' ? { spinTickets: check.amount } : { scratchCards: check.amount };
-    const res = await applyReward(uid, `code-${code}`, change);
-    if (!res.ok) return { success: false, message: res.error || 'Failed to redeem code' };
-    if (check.type === 'bonus') {
-      await logTx(uid, { id: `CODE-${code}`, type: 'bonus', title: `Redeemed Code: ${code}`, amount: check.amount, isCredit: true, referenceId: `CODE-${code}` });
-    }
+    await logTx(uid, { id: `CODE-${code}`, type: 'deposit', title: `Redeemed Code: ${code}`, amount, isCredit: true, referenceId: `CODE-${code}` });
     return { success: true, message: check.message };
   } catch (e) {
     return { success: false, message: friendlyError(e) };
@@ -244,7 +266,7 @@ export async function adminSavePromo(p: Omit<PromoCode, 'used' | 'createdAt'> & 
     const used = snap.exists() ? num(snap.val().used) : 0;
     await set(ref(db, `promoCodes/${code}`), {
       code,
-      type: p.type,
+      type: 'cash',
       amount: p.amount,
       maxUses: Math.max(0, Math.floor(p.maxUses)),
       used,

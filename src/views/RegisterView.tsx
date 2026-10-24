@@ -99,7 +99,6 @@ export const RegisterView: React.FC = () => {
             <label className="text-[11px] font-bold text-slate-400 tracking-wider uppercase block">
               INVITE CODE (OPTIONAL)
             </label>
-            <span className="text-[10px] text-emerald-400 font-medium">Use AXPY for bonus</span>
           </div>
           <input
             type="text"

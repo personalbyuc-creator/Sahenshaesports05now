@@ -297,22 +297,19 @@ export async function debitWinnings(uid: string, amount: number, key: string): P
 /* ------------------------------------------------------------------ */
 
 export interface RewardChange {
-  bonus?: number;
-  spinTickets?: number;
-  scratchCards?: number;
+  deposit?: number;
 }
 
 /**
- * Applies a reward to the player's own wallet. Rewards are ALWAYS paid as Bonus cash / tickets
- * (never to the withdrawable Deposit/Winnings wallets) – the database rules only allow a player to
- * raise these promo balances (with a safety cap), so real-money wallets cannot be inflated from a browser.
- * `useTicket` consumes one spin ticket / scratch card in the same atomic step.
+ * Spin / scratch reward: pays a small amount into the DEPOSIT wallet and consumes one ticket in the
+ * same atomic step. The database rules only allow "deposit +≤3 while one ticket is used", so a browser
+ * cannot mint money any other way.
  */
 export async function applyReward(
   uid: string,
   key: string,
   change: RewardChange,
-  useTicket?: 'spin' | 'scratch'
+  useTicket: 'spin' | 'scratch'
 ): Promise<OpResult<{ already: boolean }>> {
   let failure = '';
   let already = false;
@@ -331,23 +328,76 @@ export async function applyReward(
           return;
         }
         node.spinTickets = num(node.spinTickets) - 1;
-      }
-      if (useTicket === 'scratch') {
+      } else {
         if (num(node.scratchCards) < 1) {
           failure = 'No scratch cards available.';
           return;
         }
         node.scratchCards = num(node.scratchCards) - 1;
       }
-      if (change.bonus) node.bonusBalance = r2(num(node.bonusBalance) + change.bonus);
-      if (change.spinTickets) node.spinTickets = num(node.spinTickets) + change.spinTickets;
-      if (change.scratchCards) node.scratchCards = num(node.scratchCards) + change.scratchCards;
-      node.ledger = { ...(node.ledger || {}), [key]: { ...EMPTY_ALLOC, bonus: change.bonus || 0, kind: 'reward', at: Date.now() } };
+      node.depositBalance = r2(num(node.depositBalance) + (change.deposit || 0));
+      node.ledger = { ...(node.ledger || {}), [key]: { ...EMPTY_ALLOC, deposit: change.deposit || 0, kind: 'reward', at: Date.now() } };
       return node;
     });
     if (already) return { ok: true, already: true };
     if (!res.committed) return { ok: false, error: failure || 'Wallet not found or busy.' };
     return { ok: true, already: false };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/** Old accounts may still hold "bonus" money: move it into the Deposit wallet (rules allow exactly this move). */
+export async function convertLegacyBonus(uid: string): Promise<OpResult<{ moved: number }>> {
+  let moved = 0;
+  try {
+    const res = await runTransaction(ref(db, `users/${uid}`), (node: any) => {
+      moved = 0;
+      if (node === null || typeof node !== 'object') return node;
+      const bonus = num(node.bonusBalance);
+      if (!(bonus > 0)) return;
+      moved = bonus;
+      node.depositBalance = r2(num(node.depositBalance) + bonus);
+      node.bonusBalance = 0;
+      node.ledger = { ...(node.ledger || {}), [`bonus-convert-${Date.now()}`]: { ...EMPTY_ALLOC, deposit: bonus, kind: 'credit', at: Date.now() } };
+      return node;
+    });
+    return res.committed ? { ok: true, moved } : { ok: true, moved: 0 };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/**
+ * Takes money back from a player (used when the admin corrects a wrong result): winnings first, then
+ * deposit. Never goes below zero – returns how much could really be taken.
+ */
+export async function deductAvailable(uid: string, amount: number, key: string): Promise<OpResult<{ taken: number; shortfall: number }>> {
+  const want = r2(amount);
+  let taken = 0;
+  let already = false;
+  try {
+    const res = await runTransaction(ref(db, `users/${uid}`), (node: any) => {
+      taken = 0;
+      already = false;
+      if (node === null || typeof node !== 'object') return node;
+      if (node.ledger?.[key]) {
+        already = true;
+        return;
+      }
+      const win = num(node.winningsBalance);
+      const dep = num(node.depositBalance);
+      const fromWin = Math.min(win, want);
+      const fromDep = Math.min(dep, r2(want - fromWin));
+      taken = r2(fromWin + fromDep);
+      node.winningsBalance = r2(win - fromWin);
+      node.depositBalance = r2(dep - fromDep);
+      node.ledger = { ...(node.ledger || {}), [key]: { ...EMPTY_ALLOC, winnings: fromWin, deposit: fromDep, kind: 'debit', at: Date.now() } };
+      return node;
+    });
+    if (already) return { ok: true, taken: 0, shortfall: 0 };
+    if (!res.committed) return { ok: false, error: 'Player wallet not found.' };
+    return { ok: true, taken, shortfall: r2(want - taken) };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }

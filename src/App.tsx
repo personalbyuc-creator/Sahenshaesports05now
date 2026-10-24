@@ -12,6 +12,7 @@ import { LoginView } from './views/LoginView';
 import { RegisterView } from './views/RegisterView';
 import { HomeView } from './views/HomeView';
 import { MatchesView } from './views/MatchesView';
+import { MatchDetailView } from './views/MatchDetailView';
 import { HallOfFameView } from './views/HallOfFameView';
 import { EarnView } from './views/EarnView';
 import { SpinToWinView } from './views/SpinToWinView';
@@ -29,7 +30,7 @@ import { AdminView } from './views/AdminView';
 import { BellRing, X } from 'lucide-react';
 
 const AppContent: React.FC = () => {
-  const { currentScreen: requestedScreen, isLoading, navigateTo, activePushToast, dismissPushToast, authReady, isAuthenticated, isAdmin, adminNeedsVerification } = useApp();
+  const { currentScreen: requestedScreen, isLoading, navigateTo, handleGatewayReturn, activePushToast, dismissPushToast, authReady, isAuthenticated, isAdmin, adminNeedsVerification, isStaff } = useApp();
   const [showAnnouncements, setShowAnnouncements] = useState(false);
 
   // Check URL query parameters for ?autostart=1 or direct screen
@@ -41,6 +42,17 @@ const AppContent: React.FC = () => {
     }
   }, [isAuthenticated]);
 
+  // Coming back from the ZapUPI payment page: ?order_id=XXX&utr=YYY (these values are only a hint –
+  // the server re-checks the payment with ZapUPI before any money is added)
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get('order_id');
+    if (!orderId) return;
+    window.history.replaceState({}, '', window.location.pathname); // clean URL so a refresh does not re-run it
+    void handleGatewayReturn(orderId);
+  }, [isAuthenticated]);
+
   // Never trust the stored screen name: logged-out users only see login/register and
   // admin screens are rendered ONLY for the verified admin (everyone else silently gets Home).
   const adminScreens = ['admin_panel', 'challenge_admin'];
@@ -48,7 +60,7 @@ const AppContent: React.FC = () => {
     ? requestedScreen === 'register'
       ? 'register'
       : 'login'
-    : adminScreens.includes(requestedScreen) && !(isAdmin || (requestedScreen === 'admin_panel' && adminNeedsVerification))
+    : adminScreens.includes(requestedScreen) && !(isAdmin || (requestedScreen === 'admin_panel' && (adminNeedsVerification || isStaff)))
     ? 'home'
     : requestedScreen;
 
@@ -56,6 +68,7 @@ const AppContent: React.FC = () => {
     'login',
     'register',
     'matches',
+    'match_detail',
     'spin_to_win',
     'scratch_card',
     'refer_earn',
@@ -134,6 +147,7 @@ const AppContent: React.FC = () => {
           {currentScreen === 'register' && <RegisterView />}
           {currentScreen === 'home' && <HomeView />}
           {currentScreen === 'matches' && <MatchesView />}
+          {currentScreen === 'match_detail' && <MatchDetailView />}
           {currentScreen === 'hall_of_fame' && <HallOfFameView />}
           {currentScreen === 'earn' && <EarnView />}
           {currentScreen === 'spin_to_win' && <SpinToWinView />}

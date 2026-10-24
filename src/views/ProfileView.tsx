@@ -19,7 +19,7 @@ import {
 import { useApp } from '../context/AppContext';
 
 export const ProfileView: React.FC = () => {
-  const { user, logout, navigateTo, isAdmin, adminNeedsVerification } = useApp();
+  const { user, logout, navigateTo, isAdmin, adminNeedsVerification, isStaff } = useApp();
 
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
@@ -175,7 +175,7 @@ export const ProfileView: React.FC = () => {
         </button>
 
         {/* Admin Panel entry – rendered ONLY for the admin account (never visible to normal players) */}
-        {(isAdmin || adminNeedsVerification) && (
+        {(isAdmin || adminNeedsVerification || isStaff) && (
           <button
             onClick={() => navigateTo('admin_panel')}
             className="w-full bg-gradient-to-r from-[#0d1f1a] to-[#0b241c] hover:from-[#122b24] hover:to-[#0f3328] border-2 border-emerald-400 rounded-2xl px-4 py-3.5 flex items-center justify-between text-left transition-all shadow-[0_0_15px_rgba(16,229,165,0.2)]"
@@ -185,7 +185,7 @@ export const ProfileView: React.FC = () => {
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <span className="text-sm font-bold text-slate-100 block">Sahensha Admin Panel</span>
+                <span className="text-sm font-bold text-slate-100 block">{isAdmin ? 'Sahensha Admin Panel' : 'Staff Panel'}</span>
                 <span className="text-[10px] text-emerald-400 block">
                   {isAdmin ? 'Tournaments • Wallets • Payouts' : 'Verify your email to unlock'}
                 </span>

@@ -13,12 +13,13 @@ export interface WheelSegment {
 }
 
 export const WHEEL_SEGMENTS: WheelSegment[] = [
-  { id: 'mega', label: '500\nMEGA\nJACKPOT', value: 500, type: 'mega_jackpot', color: '#ec4899', weight: 1 },
-  { id: '1', label: '1', value: 1, type: 'coins', color: '#64748b', weight: 40 },
-  { id: '2', label: '2', value: 2, type: 'coins', color: '#06b6d4', weight: 25 },
-  { id: '5', label: '5', value: 5, type: 'coins', color: '#10b981', weight: 20 },
-  { id: '10', label: '10', value: 10, type: 'coins', color: '#f97316', weight: 10 },
-  { id: 'mini', label: '50\nMINI\nJACKPOT', value: 50, type: 'mini_jackpot', color: '#eab308', weight: 4 },
+  // Small rewards only: mostly ₹1 / ₹2, ₹3 is rare. Everything is credited to the Deposit wallet.
+  { id: 'a1', label: '1', value: 1, type: 'coins', color: '#64748b', weight: 28 },
+  { id: 'a2', label: '2', value: 2, type: 'coins', color: '#06b6d4', weight: 18 },
+  { id: 'b1', label: '1', value: 1, type: 'coins', color: '#10b981', weight: 28 },
+  { id: 'b2', label: '2', value: 2, type: 'coins', color: '#f97316', weight: 18 },
+  { id: 'c3', label: '3', value: 3, type: 'coins', color: '#eab308', weight: 5 },
+  { id: 'c1', label: '1', value: 1, type: 'coins', color: '#ec4899', weight: 3 },
 ];
 
 /**
@@ -158,7 +159,7 @@ export interface FeeAllocation {
 export function computeFeeAllocation(
   amount: number,
   wallet: WalletState,
-  bonusPct = 0.25
+  bonusPct = 0
 ): FeeAllocation | null {
   const fee = Math.round(amount * 100) / 100;
   if (!(fee > 0)) return null;
@@ -171,12 +172,12 @@ export function computeFeeAllocation(
 }
 
 /**
- * Promo / gift code validation. Codes now live in Firebase (`promoCodes/<CODE>`) and are
- * created by the admin, so nothing is hard-coded in the app bundle any more.
+ * Promo / gift code validation. Codes live in Firebase (`promoCodes/<CODE>`) and are created by the
+ * admin. Every code gives CASH that is credited to the Deposit wallet.
  */
 export interface PromoResult {
   valid: boolean;
-  type?: 'bonus' | 'ticket' | 'scratch';
+  type?: 'cash';
   amount?: number;
   message: string;
 }
@@ -193,14 +194,10 @@ export function validatePromoRecord(
   if ((record.maxUses ?? 0) > 0 && (record.used ?? 0) >= (record.maxUses ?? 0)) {
     return { valid: false, message: 'This code has reached its usage limit.' };
   }
-  const type = record.type as PromoResult['type'];
   const amount = Number(record.amount) || 0;
-  if (!type || amount <= 0) return { valid: false, message: 'Invalid or expired code. Please verify.' };
-  const label =
-    type === 'ticket'
-      ? `${amount} Free Spin ticket(s) granted!`
-      : type === 'scratch'
-      ? `${amount} Free Scratch Card(s) added!`
-      : `₹${amount} credited to your Bonus wallet!`;
-  return { valid: true, type, amount, message: label };
+  // 'bonus' is the old name of cash codes
+  if ((record.type !== 'cash' && record.type !== 'bonus') || amount <= 0) {
+    return { valid: false, message: 'Invalid or expired code. Please verify.' };
+  }
+  return { valid: true, type: 'cash', amount, message: `₹${amount} added to your Deposit wallet!` };
 }

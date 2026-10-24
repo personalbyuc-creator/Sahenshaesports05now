@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { ShieldCheck, MailWarning, Swords, Wallet, Users, Trophy, Store, Gift, Ticket, Bell, LayoutDashboard, Loader2, LogOut } from 'lucide-react';
+import { ShieldCheck, MailWarning, Swords, Wallet, Users, Trophy, Store, Gift, Ticket, Bell, LayoutDashboard, Loader2, LogOut, Layers, ShieldHalf } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useChallenge } from '../context/ChallengeContext';
 import { TopBar } from '../components/TopBar';
-import { Stat, Card, Btn, useToast } from './admin/ui';
+import { Stat, Card, Btn, useToast, DialogHost } from './admin/ui';
+import { useDbValue } from '../hooks/useDb';
+import { AdminCategories } from './admin/AdminCategories';
+import { AdminStaff } from './admin/AdminStaff';
 import { AdminMatches } from './admin/AdminMatches';
 import { AdminMoney, useMoneyQueues } from './admin/AdminMoney';
 import { AdminUsers } from './admin/AdminUsers';
@@ -11,11 +14,13 @@ import { AdminChallenges } from './admin/AdminChallenges';
 import { AdminStore } from './admin/AdminStore';
 import { AdminLuckyDraw, AdminPromos, AdminBroadcast } from './admin/AdminExtras';
 
-type Tab = 'home' | 'matches' | 'money' | 'users' | 'duels' | 'store' | 'draw' | 'promo' | 'push';
+type Tab = 'home' | 'cats' | 'staff' | 'matches' | 'money' | 'users' | 'duels' | 'store' | 'draw' | 'promo' | 'push';
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'home', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: 'matches', label: 'Matches', icon: <Trophy className="w-4 h-4" /> },
+  { id: 'cats', label: 'Categories', icon: <Layers className="w-4 h-4" /> },
+  { id: 'staff', label: 'Staff', icon: <ShieldHalf className="w-4 h-4" /> },
   { id: 'money', label: 'Money', icon: <Wallet className="w-4 h-4" /> },
   { id: 'users', label: 'Players', icon: <Users className="w-4 h-4" /> },
   { id: 'duels', label: 'Duels', icon: <Swords className="w-4 h-4" /> },
@@ -26,8 +31,9 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
 ];
 
 const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
-  const { matches } = useApp();
+  const { matches, games } = useApp();
   const { challenges } = useChallenge();
+  const usersCount = Object.keys(useDbValue<Record<string, any>>('users').data || {}).length;
   const { deposits, withdrawals } = useMoneyQueues();
   const pd = deposits.filter((d) => d.status === 'pending');
   const pw = withdrawals.filter((w) => w.status === 'pending');
@@ -36,6 +42,8 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2.5">
+        <Stat label="Total users" value={usersCount} color="text-cyan-400" />
+        <Stat label="Categories" value={games.length} color="text-amber-400" />
         <Stat label="Active matches" value={live.length} />
         <Stat label="Players joined" value={live.reduce((s, m) => s + (m.filledSlots || 0), 0)} color="text-cyan-400" />
         <Stat label="Deposits to verify" value={pd.length} color={pd.length ? 'text-amber-400' : 'text-slate-300'} sub={pd.length ? `₹${pd.reduce((s, d) => s + d.amount, 0)} waiting` : 'all clear'} />
@@ -57,15 +65,31 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
 };
 
 export const AdminView: React.FC = () => {
-  const { isAdmin, adminNeedsVerification, firebaseUser, resendVerification, refreshAuth, logout, goBack } = useApp();
-  const [tab, setTab] = useState<Tab>('home');
+  const { isAdmin, isStaff, staffCats, staffName, adminNeedsVerification, firebaseUser, resendVerification, refreshAuth, logout, goBack } = useApp();
+  const [tab, setTab] = useState<Tab>(isStaff && !isAdmin ? 'matches' : 'home');
   const [busy, setBusy] = useState(false);
   const toast = useToast();
+
+  if (!isAdmin && isStaff) {
+    return (
+      <div className="flex-1 flex flex-col min-h-screen bg-[#050810] pb-28 select-none">
+        <div className="px-4 pt-4 flex items-center justify-between">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/60 flex items-center justify-center shrink-0"><ShieldCheck className="w-5 h-5 text-cyan-300" /></div>
+            <div className="min-w-0"><span className="text-sm font-bold text-slate-100 block leading-tight">Staff Panel • {staffName}</span><span className="text-[10px] text-cyan-400 block truncate">{staffCats.length} categor{staffCats.length === 1 ? 'y' : 'ies'} assigned</span></div>
+          </div>
+          <button onClick={logout} className="text-slate-400 hover:text-red-400 p-2 flex items-center gap-1 text-[11px] font-bold" aria-label="Logout"><LogOut className="w-4 h-4" /> Logout</button>
+        </div>
+        <div className="px-4 pt-3"><AdminMatches allowedGameIds={staffCats} /></div>
+        <DialogHost />
+      </div>
+    );
+  }
 
   if (!isAdmin) {
     // Reached only by the admin e-mail whose address is not verified yet (App.tsx hides this screen from everyone else)
     return (
-      <div className="flex-1 flex flex-col min-h-screen bg-[#060b09]">
+      <div className="flex-1 flex flex-col min-h-screen bg-[#050810]">
         <TopBar title="ADMIN VERIFICATION" showBack />
         <div className="p-5 space-y-4">
           <Card tone="warn" className="space-y-3 text-center">
@@ -85,7 +109,7 @@ export const AdminView: React.FC = () => {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-[#060b09] pb-28 select-none">
+    <div className="flex-1 flex flex-col min-h-screen bg-[#050810] pb-28 select-none">
       <TopBar title="SUPER ADMIN" showBack />
       <div className="px-4 pt-3 flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0">
@@ -95,19 +119,22 @@ export const AdminView: React.FC = () => {
         <button onClick={logout} className="text-slate-500 hover:text-red-400 p-2" aria-label="Logout"><LogOut className="w-4 h-4" /></button>
       </div>
 
-      <div className="sticky top-0 z-30 bg-[#060b09]/95 backdrop-blur px-4 py-3">
+      <div className="sticky top-0 z-30 bg-[#050810]/95 backdrop-blur px-4 py-3">
         <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
           {TABS.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold border transition-all ${tab === t.id ? 'bg-[#10e5a5] text-slate-950 border-[#10e5a5] shadow-[0_0_12px_rgba(16,229,165,0.35)]' : 'bg-[#0a1411] text-slate-400 border-slate-800'}`}>
+            <button key={t.id} onClick={() => setTab(t.id)} className={`shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[11px] font-bold border transition-all ${tab === t.id && t.id === 'cats' ? 'bg-[#ffb800] text-slate-950 border-[#ffb800]' : tab === t.id ? 'bg-[#00d4f0] text-slate-950 border-[#00d4f0] shadow-[0_0_12px_rgba(0,212,240,0.4)]' : 'bg-[#0d1424] text-slate-400 border-[#1c2740]'}`}>
               {t.icon}{t.label}
             </button>
           ))}
         </div>
       </div>
 
+      <DialogHost />
       <div className="px-4">
         {tab === 'home' && <Overview go={setTab} />}
         {tab === 'matches' && <AdminMatches />}
+        {tab === 'cats' && <AdminCategories />}
+        {tab === 'staff' && <AdminStaff />}
         {tab === 'money' && <AdminMoney />}
         {tab === 'users' && <AdminUsers />}
         {tab === 'duels' && <AdminChallenges />}
