@@ -1,0 +1,364 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, Key, Play, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { useDbValue } from '../../hooks/useDb';
+import { Match, MatchParticipant, MatchResultRow, MatchRoom } from '../../types';
+import {
+  adminCreateMatch,
+  adminUpdateMatch,
+  adminSetRoom,
+  adminHideRoom,
+  adminStartMatch,
+  adminCancelMatch,
+  adminDeclareResults,
+  adminRemovePlayer,
+  adminDeleteMatch,
+  suggestPrize,
+  MatchInput,
+  BulkResult,
+} from '../../services/matches';
+import { scheduleLabel, toLocalInput, fromLocalInput, r2, num, toList } from '../../utils/format';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast } from './ui';
+
+const statusBadge = (m: Match) => {
+  if ((m as any).cancelling) return <Badge color="red">Refunding…</Badge>;
+  if ((m as any).settling) return <Badge color="amber">Paying…</Badge>;
+  switch (m.status) {
+    case 'upcoming': return <Badge color="cyan">Upcoming</Badge>;
+    case 'ongoing': return <Badge color="green">Live</Badge>;
+    case 'results': return <Badge color="purple">Results</Badge>;
+    case 'cancelled': return <Badge color="red">Cancelled</Badge>;
+  }
+};
+
+const emptyForm = (gameId: string): MatchInput & { rankText: string; startText: string } => ({
+  gameId,
+  title: '',
+  map: 'Bermuda',
+  matchType: 'Solo',
+  perspective: 'TPP',
+  entryFee: 10,
+  perKill: 7,
+  totalPrize: 500,
+  totalSlots: 48,
+  startAt: Date.now() + 3600_000,
+  rankText: '',
+  startText: toLocalInput(Date.now() + 3600_000),
+});
+
+/* ---------------------------- create / edit ---------------------------- */
+const MatchForm: React.FC<{ match?: Match; onClose: () => void; onDone: (msg: string, err?: boolean) => void }> = ({ match, onClose, onDone }) => {
+  const { games } = useApp();
+  const [f, setF] = useState(() =>
+    match
+      ? {
+          gameId: match.gameId, title: match.title, map: match.map, matchType: match.matchType, perspective: match.perspective,
+          entryFee: match.entryFee, perKill: match.perKill, totalPrize: match.totalPrize, totalSlots: match.totalSlots,
+          startAt: match.startAt || Date.now(), rankText: (match.rankPrizes || []).join(','), startText: toLocalInput(match.startAt || Date.now()),
+        }
+      : emptyForm(games[0]?.id || 'hh')
+  );
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<typeof f>) => setF((p) => ({ ...p, ...patch }));
+  const locked = !!match && match.filledSlots > 0;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    const input: MatchInput = {
+      gameId: f.gameId, title: f.title, map: f.map, matchType: f.matchType, perspective: f.perspective,
+      entryFee: num(f.entryFee), perKill: num(f.perKill), totalPrize: num(f.totalPrize), totalSlots: num(f.totalSlots),
+      startAt: fromLocalInput(f.startText) || f.startAt,
+      rankPrizes: f.rankText.split(',').map((x) => num(x.trim())).filter((x) => x > 0),
+    };
+    const r = match ? await adminUpdateMatch(match, input) : await adminCreateMatch(input);
+    setBusy(false);
+    if (r.ok) {
+      onDone(match ? 'Match updated.' : 'Match created and live for players!');
+      onClose();
+    } else onDone(r.error || 'Error', true);
+  };
+
+  return (
+    <Modal title={match ? `Edit • ${match.title}` : 'Create New Match'} onClose={onClose} wide>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Match title">
+          <input required className={inputCls} value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder="Daily Evening Pro Series #101" />
+        </Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Game">
+            <select className={inputCls} value={f.gameId} onChange={(e) => set({ gameId: e.target.value })}>
+              {games.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </Field>
+          <Field label="Map"><input className={inputCls} value={f.map} onChange={(e) => set({ map: e.target.value })} /></Field>
+          <Field label="Type">
+            <select className={inputCls} value={f.matchType} onChange={(e) => set({ matchType: e.target.value as any })}>
+              <option>Solo</option><option>Duo</option><option>Squad</option>
+            </select>
+          </Field>
+          <Field label="Perspective">
+            <select className={inputCls} value={f.perspective} onChange={(e) => set({ perspective: e.target.value as any })}>
+              <option>TPP</option><option>FPP</option>
+            </select>
+          </Field>
+          <Field label="Entry fee ₹" hint={locked ? 'Locked: players already joined' : undefined}>
+            <input type="number" min="0" disabled={locked} className={inputCls} value={f.entryFee} onChange={(e) => set({ entryFee: Number(e.target.value) })} />
+          </Field>
+          <Field label="Per kill ₹"><input type="number" min="0" className={inputCls} value={f.perKill} onChange={(e) => set({ perKill: Number(e.target.value) })} /></Field>
+          <Field label="Total prize pool ₹"><input type="number" min="0" className={inputCls} value={f.totalPrize} onChange={(e) => set({ totalPrize: Number(e.target.value) })} /></Field>
+          <Field label="Total slots"><input type="number" min="1" className={inputCls} value={f.totalSlots} onChange={(e) => set({ totalSlots: Number(e.target.value) })} /></Field>
+        </div>
+        <Field label="Start date & time">
+          <input type="datetime-local" required className={inputCls} value={f.startText} onChange={(e) => set({ startText: e.target.value })} />
+        </Field>
+        <Field label="Rank prizes ₹ (1st, 2nd, 3rd…)" hint="Comma separated, e.g. 200,100,50. Used to auto-fill the result sheet.">
+          <input className={inputCls} value={f.rankText} onChange={(e) => set({ rankText: e.target.value })} placeholder="200,100,50" />
+        </Field>
+        <Btn type="submit" full disabled={busy}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{match ? 'Save changes' : 'Create match'}</Btn>
+      </form>
+    </Modal>
+  );
+};
+
+/* ---------------------------- result sheet ---------------------------- */
+interface SheetRow { p: MatchParticipant; rank: number; kills: number; prizeText: string; auto: boolean }
+
+const ResultSheet: React.FC<{ match: Match; players: MatchParticipant[]; onClose: () => void; onDone: (msg: string, err?: boolean) => void }> = ({ match, players, onClose, onDone }) => {
+  const saved: MatchResultRow[] | null = match.results ? (Array.isArray(match.results) ? match.results : Object.values(match.results)) : null;
+  const [rows, setRows] = useState<SheetRow[]>(() =>
+    players.map((p, i) => {
+      const s = saved?.find((r) => r.uid === p.uid);
+      return { p, rank: s?.rank ?? 0, kills: s?.kills ?? 0, prizeText: s ? String(s.prize) : '0', auto: !s };
+    })
+  );
+  const [busy, setBusy] = useState(false);
+
+  const update = (i: number, patch: Partial<SheetRow>) =>
+    setRows((prev) => prev.map((r, idx) => {
+      if (idx !== i) return r;
+      const n = { ...r, ...patch };
+      if (n.auto && ('rank' in patch || 'kills' in patch)) n.prizeText = String(suggestPrize(match, n.kills, n.rank).prize);
+      return n;
+    }));
+
+  const total = rows.reduce((s, r) => s + num(r.prizeText), 0);
+  const over = total > match.totalPrize + 0.001;
+
+  const submit = async () => {
+    if (!confirm(`Pay ₹${r2(total)} to ${rows.filter((r) => num(r.prizeText) > 0).length} player(s) and close this match? This cannot be undone.`)) return;
+    setBusy(true);
+    const payload: MatchResultRow[] = rows.map((r) => {
+      const sp = suggestPrize(match, r.kills, r.rank);
+      return { uid: r.p.uid, inGameName: r.p.inGameName, rank: r.rank, kills: r.kills, killPrize: sp.killPrize, rankPrize: sp.rankPrize, prize: r2(num(r.prizeText)) };
+    });
+    const res: BulkResult = await adminDeclareResults(match, payload);
+    setBusy(false);
+    if (res.ok) {
+      onDone(`Results declared. ₹${res.amount} credited to winners. Spin/Scratch progress counted.`);
+      onClose();
+    } else onDone(`Some payouts failed – press "Declare" again to retry (no one is paid twice):\n${res.errors.join('\n')}`, true);
+  };
+
+  return (
+    <Modal title={`Declare Results • ${match.title}`} onClose={onClose} wide>
+      {saved && <p className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2">A prize sheet was already saved – retrying will use exactly that sheet, so nobody is paid twice.</p>}
+      <p className="text-[11px] text-slate-400">Enter each player's rank and kills. Prize = kills × ₹{match.perKill} + rank prize (editable). Credited to the <b>Winnings</b> wallet.</p>
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={r.p.uid} className="bg-[#050c0a] border border-slate-800 rounded-xl p-2.5 space-y-2">
+            <div className="flex justify-between text-xs"><span className="font-bold text-slate-100 truncate">{r.p.inGameName}</span><span className="font-mono text-slate-500">{r.p.inGameId}</span></div>
+            <div className="grid grid-cols-3 gap-2">
+              <Field label="Rank"><input type="number" min="0" disabled={!!saved} className={inputCls} value={r.rank || ''} onChange={(e) => update(i, { rank: num(e.target.value) })} /></Field>
+              <Field label="Kills"><input type="number" min="0" disabled={!!saved} className={inputCls} value={r.kills || ''} onChange={(e) => update(i, { kills: num(e.target.value) })} /></Field>
+              <Field label="Prize ₹"><input type="number" min="0" disabled={!!saved} className={`${inputCls} text-emerald-300 font-bold`} value={r.prizeText} onChange={(e) => update(i, { prizeText: e.target.value, auto: false })} /></Field>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className={`flex justify-between text-xs font-bold px-1 ${over ? 'text-red-400' : 'text-slate-300'}`}>
+        <span>Total payout</span><span className="font-mono">₹{r2(total)} / pool ₹{match.totalPrize}</span>
+      </div>
+      {over && <p className="text-[11px] text-red-300">Payout is higher than the prize pool – double check before paying.</p>}
+      <Btn full onClick={submit} disabled={busy || rows.length === 0}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}<Trophy className="w-4 h-4" /> Declare & Pay Winners</Btn>
+    </Modal>
+  );
+};
+
+/* ------------------------------ manage ------------------------------ */
+const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m: string, e?: boolean) => void }> = ({ matchId, onClose, notify }) => {
+  const { data: m } = useDbValue<Match>(`matches/${matchId}`);
+  const { data: parts } = useDbValue<Record<string, MatchParticipant>>(`matchParticipants/${matchId}`);
+  const { data: room } = useDbValue<MatchRoom>(`matchRooms/${matchId}`);
+  const [rid, setRid] = useState('');
+  const [rpw, setRpw] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+  const [showPass, setShowPass] = useState(false);
+
+  const match = useMemo(() => (m ? ({ ...m, id: matchId } as Match) : null), [m, matchId]);
+  const players = useMemo(() => toList<any>(parts).map((p) => ({ ...p, uid: p.uid || p.id })) as MatchParticipant[], [parts]);
+  const active = players.filter((p) => p.status === 'joined' || p.status === 'joining' || p.status === 'settled');
+  const joined = players.filter((p) => p.status === 'joined' || p.status === 'settled');
+
+  React.useEffect(() => {
+    if (room) { setRid(room.roomId); setRpw(room.roomPassword); }
+  }, [room?.roomId, room?.roomPassword]);
+
+  if (!match) return <Modal title="Loading…" onClose={onClose}><p className="text-xs text-slate-400">Loading match…</p></Modal>;
+
+  const open = match.status === 'upcoming' || match.status === 'ongoing';
+  const run = async (key: string, fn: () => Promise<void>) => { setBusy(key); try { await fn(); } finally { setBusy(null); } };
+
+  const release = () => run('room', async () => {
+    const r = await adminSetRoom(match, rid, rpw);
+    r.ok ? notify(`Room released. ${r.notified} joined player(s) notified privately.`) : notify(r.error || 'Error', true);
+  });
+  const start = () => run('start', async () => { const r = await adminStartMatch(match); r.ok ? notify('Match is now LIVE.') : notify(r.error || 'Error', true); });
+  const cancel = () => {
+    if (!confirm(`Cancel "${match.title}" and refund ${active.filter((p) => p.status !== 'settled').length} player(s)? Each player gets back exactly what they paid, into the same wallets.`)) return;
+    run('cancel', async () => {
+      const r = await adminCancelMatch(match, reason);
+      r.ok ? notify(`Match cancelled. ${r.refunded}/${r.total} players refunded (₹${r.amount} total).`) : notify(`Refund incomplete (${r.refunded}/${r.total}). Press Cancel again to retry – nobody is refunded twice.\n${r.errors.join('\n')}`, true);
+    });
+  };
+  const removePlayer = (p: MatchParticipant) => {
+    if (!confirm(`Refund ₹${match.entryFee} to ${p.inGameName} and remove them from the match?`)) return;
+    run(`rm-${p.uid}`, async () => { const r = await adminRemovePlayer(match, p, reason || 'Removed by admin'); r.ok ? notify(`${p.inGameName} refunded ₹${r.amount}.`) : notify(r.error || 'Error', true); });
+  };
+  const del = () => {
+    if (!confirm('Delete this match permanently?')) return;
+    run('del', async () => { const r = await adminDeleteMatch(match); if (r.ok) { notify('Match deleted.'); onClose(); } else notify(r.error || 'Error', true); });
+  };
+
+  return (
+    <Modal title={match.title} onClose={onClose} wide>
+      <div className="flex flex-wrap gap-1.5 items-center">
+        {statusBadge(match)}
+        <Badge color="slate">{match.map} • {match.matchType} • {match.perspective}</Badge>
+        <Badge color="slate">{scheduleLabel(match.startAt, match.scheduleTime)}</Badge>
+      </div>
+      <div className="grid grid-cols-4 gap-1.5 text-center">
+        {[['Entry', `₹${match.entryFee}`], ['Slots', `${match.filledSlots}/${match.totalSlots}`], ['Pool', `₹${match.totalPrize}`], ['Collected', `₹${r2(joined.length * match.entryFee)}`]].map(([a, b]) => (
+          <div key={a} className="bg-[#050c0a] border border-slate-800 rounded-xl py-1.5"><span className="text-[9px] text-slate-400 uppercase block">{a}</span><span className="text-xs font-black font-mono text-slate-100">{b}</span></div>
+        ))}
+      </div>
+
+      {(match as any).cancelling && <Card tone="bad"><p className="text-xs text-red-300">Refunds are still running / some failed. Press <b>Cancel & Refund</b> again to finish – safe to repeat.</p></Card>}
+      {(match as any).settling && <Card tone="warn"><p className="text-xs text-amber-300">Prize payout was interrupted. Open <b>Declare Results</b> and press Declare again – it continues with the saved sheet.</p></Card>}
+
+      {open && (
+        <Card>
+          <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5 mb-2"><Key className="w-3.5 h-3.5" /> Room ID & Password</h4>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Room ID"><input className={`${inputCls} font-mono`} value={rid} onChange={(e) => setRid(e.target.value)} placeholder="8829410" /></Field>
+            <Field label="Password">
+              <div className="relative">
+                <input type={showPass ? 'text' : 'password'} className={`${inputCls} font-mono pr-9`} value={rpw} onChange={(e) => setRpw(e.target.value)} placeholder="772" />
+                <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500">{showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
+              </div>
+            </Field>
+          </div>
+          <div className="flex gap-2 mt-2.5">
+            <Btn full onClick={release} disabled={busy === 'room' || !rid || !rpw}>{busy === 'room' && <Loader2 className="w-4 h-4 animate-spin" />}{match.roomReleased ? 'Update & re-notify' : 'Release to players'}</Btn>
+            {match.roomReleased && <Btn tone="ghost" onClick={() => run('hide', async () => { await adminHideRoom(match); notify('Room hidden from players.'); })}>Hide</Btn>}
+          </div>
+          <p className="text-[10px] text-slate-500 mt-1.5">Only players who joined can see it (stored in a protected database node + private notification). It is never broadcast to everyone.</p>
+        </Card>
+      )}
+
+      {open && (
+        <div className="grid grid-cols-2 gap-2">
+          {match.status === 'upcoming' && <Btn tone="cyan" onClick={start} disabled={busy === 'start'}><Play className="w-4 h-4" /> Start match</Btn>}
+          <Btn tone="primary" onClick={() => setSheet(true)} disabled={joined.length === 0}><Trophy className="w-4 h-4" /> Declare results</Btn>
+        </div>
+      )}
+
+      {(open || (match as any).cancelling) && (
+        <Card tone="bad">
+          <h4 className="text-[11px] font-bold text-red-300 uppercase tracking-wider flex items-center gap-1.5 mb-2"><Ban className="w-3.5 h-3.5" /> Cancel match & refund everyone</h4>
+          <input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason shown to players (e.g. Not enough players)" />
+          <Btn tone="danger" full className="mt-2" onClick={cancel} disabled={busy === 'cancel'}>{busy === 'cancel' && <Loader2 className="w-4 h-4 animate-spin" />}<RotateCcw className="w-4 h-4" /> Cancel & refund all</Btn>
+        </Card>
+      )}
+
+      <div>
+        <h4 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider flex items-center gap-1.5 mb-2"><Users className="w-3.5 h-3.5" /> Players ({active.length})</h4>
+        {players.length === 0 ? <Empty text="No players yet." /> : (
+          <div className="space-y-1.5">
+            {players.sort((a, b) => a.joinedAt - b.joinedAt).map((p) => (
+              <div key={p.uid} className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+                <div className="flex-1 min-w-0">
+                  <span className="font-bold text-slate-100 block truncate">{p.inGameName} <span className="font-mono text-slate-500 font-normal">{p.inGameId}</span></span>
+                  <span className="text-[10px] text-slate-500 block truncate">{p.name}{p.paid ? ` • paid ${[p.paid.deposit && `₹${p.paid.deposit} dep`, p.paid.winnings && `₹${p.paid.winnings} win`, p.paid.bonus && `₹${p.paid.bonus} bonus`].filter(Boolean).join(' + ')}` : ''}</span>
+                </div>
+                {p.status === 'settled' ? <Badge color="purple">{p.prize ? `₹${p.prize}` : 'done'}</Badge>
+                  : p.status === 'refunded' ? <Badge color="slate">Refunded</Badge>
+                  : p.status === 'joining' ? <Badge color="amber">Unpaid?</Badge>
+                  : <Badge color="green">Joined</Badge>}
+                {open && (p.status === 'joined' || p.status === 'joining') && (
+                  <button onClick={() => removePlayer(p)} disabled={busy === `rm-${p.uid}`} className="text-[10px] font-bold text-red-300 bg-red-500/10 border border-red-500/40 rounded-lg px-2 py-1 shrink-0">Refund</button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {(match.status === 'cancelled' || (match.status === 'upcoming' && match.filledSlots === 0)) && (
+        <Btn tone="ghost" full onClick={del}><Trash2 className="w-4 h-4" /> Delete match</Btn>
+      )}
+      {sheet && <ResultSheet match={match} players={joined} onClose={() => setSheet(false)} onDone={notify} />}
+    </Modal>
+  );
+};
+
+/* ------------------------------- list ------------------------------- */
+export const AdminMatches: React.FC = () => {
+  const { matches, games } = useApp();
+  const toast = useToast();
+  const [filter, setFilter] = useState<'active' | 'done'>('active');
+  const [form, setForm] = useState<'new' | Match | null>(null);
+  const [manageId, setManageId] = useState<string | null>(null);
+
+  const list = matches.filter((m) => (filter === 'active' ? m.status === 'upcoming' || m.status === 'ongoing' : m.status === 'results' || m.status === 'cancelled'));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex bg-[#0a1411] border border-slate-800 rounded-xl p-0.5">
+          {(['active', 'done'] as const).map((k) => (
+            <button key={k} onClick={() => setFilter(k)} className={`px-3 py-1.5 text-[11px] font-bold rounded-lg ${filter === k ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}>{k === 'active' ? 'Active' : 'Finished'}</button>
+          ))}
+        </div>
+        <Btn small onClick={() => setForm('new')}><Plus className="w-3.5 h-3.5" /> New match</Btn>
+      </div>
+
+      {list.length === 0 ? <Empty text={filter === 'active' ? 'No active matches. Create one with “New match”.' : 'No finished matches yet.'} /> : list.map((m) => (
+        <Card key={m.id} className="space-y-2">
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0">
+              <span className="text-[10px] text-slate-500 font-mono">{games.find((g) => g.id === m.gameId)?.name || m.gameId} • {m.map}</span>
+              <h4 className="font-heading font-bold text-base text-slate-100 leading-tight">{m.title}</h4>
+              <span className="text-[11px] text-emerald-400">{scheduleLabel(m.startAt, m.scheduleTime)}</span>
+            </div>
+            {statusBadge(m)}
+          </div>
+          <div className="flex items-center gap-3 text-[11px] text-slate-400">
+            <span>₹{m.entryFee} entry</span><span>•</span><span>{m.filledSlots}/{m.totalSlots} joined</span><span>•</span><span>₹{m.totalPrize} pool</span>
+            {m.roomReleased && <span className="text-emerald-400 font-bold">🔑 room out</span>}
+          </div>
+          <div className="flex gap-2">
+            <Btn small full onClick={() => setManageId(m.id)}><Swords className="w-3.5 h-3.5" /> Manage</Btn>
+            {(m.status === 'upcoming' || m.status === 'ongoing') && <Btn small tone="ghost" onClick={() => setForm(m)}><Pencil className="w-3.5 h-3.5" /></Btn>}
+          </div>
+        </Card>
+      ))}
+
+      {form && <MatchForm match={form === 'new' ? undefined : form} onClose={() => setForm(null)} onDone={toast.show} />}
+      {manageId && <MatchManager matchId={manageId} onClose={() => setManageId(null)} notify={toast.show} />}
+      {toast.node}
+    </div>
+  );
+};

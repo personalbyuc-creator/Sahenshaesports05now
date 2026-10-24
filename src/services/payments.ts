@@ -1,0 +1,471 @@
+/**
+ * Deposits, withdrawals, promo codes, store orders and lucky draw.
+ *
+ * Because there is no payment-gateway server, money flows are "request → admin approves":
+ *  - Deposit:    player pays by UPI and submits the UTR → admin verifies → deposit wallet credited.
+ *  - Withdrawal: winnings are locked immediately → admin pays → marks Paid (or Rejects = auto refund).
+ */
+import { ref, get, set, update, remove, runTransaction } from 'firebase/database';
+import { db } from '../config/firebase';
+import {
+  debitWallet,
+  debitWinnings,
+  creditAlloc,
+  creditWallet,
+  readLedgerAlloc,
+  applyReward,
+  logTx,
+  allocTotal,
+  friendlyError,
+  OpResult,
+} from './wallet';
+import { notifyUser } from './notify';
+import { validatePromoRecord, calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
+import { r2, num, makeId, toList } from '../utils/format';
+import type {
+  DepositRequest,
+  WithdrawalRequest,
+  ProductItem,
+  ProductOrder,
+  LuckyDrawItem,
+  PromoCode,
+} from '../types';
+
+interface Who {
+  uid: string;
+  name: string;
+  email: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Deposits                                                             */
+/* ------------------------------------------------------------------ */
+
+export async function submitDepositRequest(who: Who, amount: number, utr: string, method: string): Promise<OpResult<{ id: string }>> {
+  const amt = r2(amount);
+  const ref12 = utr.trim().toUpperCase();
+  if (!(amt >= 10) || amt > 50000) return { ok: false, error: 'Deposit amount must be between ₹10 and ₹50,000.' };
+  if (!/^[A-Z0-9]{8,30}$/.test(ref12)) return { ok: false, error: 'Enter the correct UTR / UPI transaction ID (8-30 letters or digits).' };
+  const id = makeId('DEP');
+  try {
+    // the UTR index makes sure one payment reference can never be submitted twice
+    await set(ref(db, `utrIndex/${ref12}`), who.uid).catch(() => {
+      throw new Error('This UTR was already submitted. Each payment can be claimed only once.');
+    });
+    const req: DepositRequest = {
+      id,
+      uid: who.uid,
+      name: who.name,
+      email: who.email,
+      amount: amt,
+      utr: ref12,
+      method,
+      status: 'pending',
+      createdAt: Date.now(),
+    };
+    await set(ref(db, `depositRequests/${who.uid}/${id}`), req);
+    return { ok: true, id };
+  } catch (e: any) {
+    return { ok: false, error: e?.message?.startsWith('This UTR') ? e.message : friendlyError(e) };
+  }
+}
+
+export async function adminApproveDeposit(req: DepositRequest, amount?: number): Promise<OpResult> {
+  if (req.status !== 'pending') return { ok: false, error: 'Request already processed.' };
+  const amt = r2(amount ?? req.amount);
+  if (!(amt > 0)) return { ok: false, error: 'Invalid amount.' };
+  const credit = await creditWallet(req.uid, 'deposit', amt, `dep-${req.id}`);
+  if (!credit.ok) return credit;
+  try {
+    await update(ref(db, `depositRequests/${req.uid}/${req.id}`), { status: 'approved', resolvedAt: Date.now(), amount: amt });
+    await logTx(req.uid, {
+      id: `DEP-${req.id}`,
+      type: 'deposit',
+      title: `Deposit via UPI (UTR ${req.utr})`,
+      amount: amt,
+      isCredit: true,
+      referenceId: req.utr,
+    });
+    await notifyUser(req.uid, 'Deposit Added ✅', `₹${amt} has been added to your Deposit wallet.`, 'reward', `DEP-${req.id}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminRejectDeposit(req: DepositRequest, note: string): Promise<OpResult> {
+  if (req.status !== 'pending') return { ok: false, error: 'Request already processed.' };
+  try {
+    await update(ref(db, `depositRequests/${req.uid}/${req.id}`), { status: 'rejected', resolvedAt: Date.now(), adminNote: note || 'Payment not received' });
+    await notifyUser(req.uid, 'Deposit Rejected ❌', `₹${req.amount} (UTR ${req.utr}): ${note || 'payment not received'}. Contact support if you paid.`, 'system', `DEPX-${req.id}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Withdrawals                                                          */
+/* ------------------------------------------------------------------ */
+
+export async function submitWithdrawal(
+  who: Who,
+  amount: number,
+  method: 'upi' | 'bank',
+  address: string,
+  isInstant: boolean,
+  winningsBalance: number
+): Promise<OpResult<{ id: string; message: string }>> {
+  const v = validateWithdrawal(amount, winningsBalance, method, address);
+  if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
+  const fee = calculateWithdrawalFee(amount, isInstant);
+  const id = makeId('WD');
+  const base = ref(db, `withdrawals/${who.uid}/${id}`);
+  try {
+    // 1. create request in "creating" state, 2. lock winnings, 3. publish as "pending"
+    const req: WithdrawalRequest & { stage?: string } = {
+      id,
+      uid: who.uid,
+      name: who.name,
+      email: who.email,
+      amount: r2(amount),
+      fee: fee.fee,
+      netAmount: fee.netAmount,
+      method,
+      address: address.trim(),
+      isInstant,
+      status: 'pending',
+      createdAt: Date.now(),
+    };
+    await set(base, { ...req, status: 'creating' });
+    const taken = await debitWinnings(who.uid, amount, `wd-${id}`);
+    if (!taken.ok) {
+      await remove(base).catch(() => {});
+      return { ok: false, error: taken.error };
+    }
+    await update(base, { status: 'pending' });
+    await logTx(who.uid, {
+      id: `WD-${id}`,
+      type: 'withdrawal',
+      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method.toUpperCase()} (${address.trim()})${fee.fee ? ` • Fee ₹${fee.fee}` : ''} – Pending`,
+      amount: r2(amount),
+      isCredit: false,
+      status: 'PENDING',
+      referenceId: id,
+    });
+    return {
+      ok: true,
+      id,
+      message: isInstant
+        ? `⚡ Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid within 5-10 minutes (fee ₹${fee.fee}).`
+        : `Withdrawal of ₹${amount} requested. Full ₹${amount} will be paid in 2-4 hours with zero charges.`,
+    };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminMarkWithdrawalPaid(req: WithdrawalRequest, payoutRef: string): Promise<OpResult> {
+  if (req.status !== 'pending') return { ok: false, error: 'Request already processed.' };
+  const locked = await readLedgerAlloc(req.uid, `wd-${req.id}`);
+  if (!locked) return { ok: false, error: 'Safety check failed: the winnings were NOT locked for this request. Do not pay.' };
+  try {
+    await update(ref(db, `withdrawals/${req.uid}/${req.id}`), { status: 'paid', resolvedAt: Date.now(), payoutRef: payoutRef.trim() || null });
+    await update(ref(db, `userTx/${req.uid}/WD-${req.id}`), { status: 'SUCCESS', title: `Withdrawal paid to ${req.method.toUpperCase()} (${req.address})` });
+    await notifyUser(req.uid, 'Withdrawal Paid 💸', `₹${req.netAmount} sent to ${req.address}${payoutRef ? ` (Ref ${payoutRef})` : ''}.`, 'reward', `WDP-${req.id}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminRejectWithdrawal(req: WithdrawalRequest, note: string): Promise<OpResult> {
+  if (req.status !== 'pending') return { ok: false, error: 'Request already processed.' };
+  const credit = await creditWallet(req.uid, 'winnings', req.amount, `wd-refund-${req.id}`);
+  if (!credit.ok) return credit;
+  try {
+    await update(ref(db, `withdrawals/${req.uid}/${req.id}`), { status: 'rejected', resolvedAt: Date.now(), adminNote: note || 'Rejected by admin' });
+    await update(ref(db, `userTx/${req.uid}/WD-${req.id}`), { status: 'FAILED', title: `Withdrawal rejected – refunded to Winnings` });
+    await logTx(req.uid, {
+      id: `WDR-${req.id}`,
+      type: 'refund',
+      title: `Withdrawal refund (${note || 'rejected'})`,
+      amount: req.amount,
+      isCredit: true,
+      referenceId: req.id,
+    });
+    await notifyUser(req.uid, 'Withdrawal Rejected', `₹${req.amount} returned to your Winnings wallet. Reason: ${note || 'rejected by admin'}.`, 'system', `WDX-${req.id}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Promo codes                                                          */
+/* ------------------------------------------------------------------ */
+
+export async function redeemPromoCode(uid: string, rawCode: string): Promise<{ success: boolean; message: string }> {
+  const code = rawCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { success: false, message: code ? 'Invalid or expired code. Please verify.' : 'Please enter a code.' };
+  try {
+    const snap = await get(ref(db, `promoCodes/${code}`));
+    const rec = snap.exists() ? (snap.val() as PromoCode) : null;
+    const check = validatePromoRecord(code, rec);
+    if (!check.valid || !check.type || !check.amount) return { success: false, message: check.message };
+
+    // claim first: a code can be used once per player (create-only node, enforced by database rules)
+    const claimed = await set(ref(db, `redeemedCodes/${uid}/${code}`), Date.now()).then(
+      () => true,
+      () => false
+    );
+    if (!claimed) return { success: false, message: 'Code has already been redeemed.' };
+
+    await runTransaction(ref(db, `promoCodes/${code}/used`), (c: any) => num(c) + 1).catch(() => {});
+    const change =
+      check.type === 'bonus' ? { bonus: check.amount } : check.type === 'ticket' ? { spinTickets: check.amount } : { scratchCards: check.amount };
+    const res = await applyReward(uid, `code-${code}`, change);
+    if (!res.ok) return { success: false, message: res.error || 'Failed to redeem code' };
+    if (check.type === 'bonus') {
+      await logTx(uid, { id: `CODE-${code}`, type: 'bonus', title: `Redeemed Code: ${code}`, amount: check.amount, isCredit: true, referenceId: `CODE-${code}` });
+    }
+    return { success: true, message: check.message };
+  } catch (e) {
+    return { success: false, message: friendlyError(e) };
+  }
+}
+
+export async function adminSavePromo(p: Omit<PromoCode, 'used' | 'createdAt'> & { used?: number }): Promise<OpResult> {
+  const code = p.code.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { ok: false, error: 'Code must be 3-30 letters/digits.' };
+  if (!(p.amount > 0)) return { ok: false, error: 'Enter an amount greater than 0.' };
+  try {
+    const snap = await get(ref(db, `promoCodes/${code}`));
+    const used = snap.exists() ? num(snap.val().used) : 0;
+    await set(ref(db, `promoCodes/${code}`), {
+      code,
+      type: p.type,
+      amount: p.amount,
+      maxUses: Math.max(0, Math.floor(p.maxUses)),
+      used,
+      active: p.active,
+      createdAt: snap.exists() ? snap.val().createdAt || Date.now() : Date.now(),
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminDeletePromo(code: string): Promise<OpResult> {
+  try {
+    await remove(ref(db, `promoCodes/${code}`));
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Store orders                                                         */
+/* ------------------------------------------------------------------ */
+
+export async function placeStoreOrder(
+  who: Who,
+  product: ProductItem,
+  data: { playerUid: string; inGameName: string; whatsappNumber: string; deliveryAddress: string; notes?: string }
+): Promise<OpResult<{ id: string }>> {
+  if (!product.inStock) return { ok: false, error: 'This product is out of stock.' };
+  const id = makeId('ORD');
+  const base = ref(db, `storeOrders/${who.uid}/${id}`);
+  const now = Date.now();
+  try {
+    const order: ProductOrder = {
+      id,
+      productId: product.id,
+      productTitle: product.title,
+      productPrice: product.price,
+      userId: who.uid,
+      userName: who.name,
+      playerUid: data.playerUid,
+      inGameName: data.inGameName,
+      whatsappNumber: data.whatsappNumber,
+      deliveryAddress: data.deliveryAddress,
+      notes: data.notes || '',
+      status: 'PROCESSING',
+      createdAt: new Date(now).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }),
+      createdAtMs: now,
+    };
+    await set(base, { ...order, status: 'creating' });
+    const paid = await debitWallet(who.uid, product.price, `order-${id}`, { bonusPct: 0 });
+    if (!paid.ok) {
+      await remove(base).catch(() => {});
+      return { ok: false, error: paid.error };
+    }
+    await update(base, { status: 'PROCESSING' });
+    await logTx(who.uid, { id: `BUY-${id}`, type: 'match_fee', title: `Store Order: ${product.title}`, amount: product.price, isCredit: false, referenceId: id });
+    return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminSetOrderStatus(order: ProductOrder, status: ProductOrder['status']): Promise<OpResult> {
+  if (order.status === status) return { ok: true };
+  if (order.status === 'CANCELLED') return { ok: false, error: 'Cancelled orders cannot be re-opened.' };
+  if (order.status === 'COMPLETED' && status === 'CANCELLED') return { ok: false, error: 'A completed order cannot be cancelled.' };
+  const uid = order.userId;
+  try {
+    if (status === 'CANCELLED') {
+      const alloc = await readLedgerAlloc(uid, `order-${order.id}`);
+      if (alloc && allocTotal(alloc) > 0) {
+        const r = await creditAlloc(uid, alloc, `order-refund-${order.id}`);
+        if (!r.ok) return r;
+      }
+      await logTx(uid, { id: `ORF-${order.id}`, type: 'refund', title: `Order cancelled – refund: ${order.productTitle}`, amount: order.productPrice, isCredit: true, referenceId: order.id });
+      await update(ref(db, `storeOrders/${uid}/${order.id}`), { status, refunded: true });
+    } else {
+      await update(ref(db, `storeOrders/${uid}/${order.id}`), { status });
+    }
+    await notifyUser(
+      uid,
+      `Order ${status === 'COMPLETED' ? 'Delivered ✅' : status === 'CANCELLED' ? 'Cancelled – Refunded' : 'Update'}`,
+      `${order.productTitle}: ${status}${status === 'CANCELLED' ? `. ₹${order.productPrice} returned to your wallet.` : ''}`,
+      'reward',
+      `ORD-${order.id}-${status}`
+    );
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminSaveProduct(p: ProductItem): Promise<OpResult> {
+  try {
+    await set(ref(db, `products/${p.id}`), JSON.parse(JSON.stringify(p))); // strips undefined (not allowed by Firebase)
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Lucky draw                                                           */
+/* ------------------------------------------------------------------ */
+
+export async function buyLuckyTicket(who: Who, draw: LuckyDrawItem): Promise<OpResult<{ message: string }>> {
+  if (draw.status !== 'upcoming') return { ok: false, error: 'This draw is closed.' };
+  if (num(draw.soldTickets) >= num(draw.totalTickets)) return { ok: false, error: 'All tickets are sold out.' };
+  const tid = makeId('TK');
+  const base = ref(db, `luckyTickets/${draw.id}/${who.uid}/${tid}`);
+  try {
+    await set(base, { id: tid, uid: who.uid, name: who.name, status: 'creating', createdAt: Date.now() });
+    const paid = await debitWallet(who.uid, draw.ticketPrice, `ld-${draw.id}-${tid}`, { bonusPct: 0 });
+    if (!paid.ok) {
+      await remove(base).catch(() => {});
+      return { ok: false, error: paid.error };
+    }
+    await update(base, { status: 'ok' });
+    await runTransaction(ref(db, `luckyDraws/${draw.id}/soldTickets`), (c: any) => num(c) + 1).catch(() => {});
+    await logTx(who.uid, { id: `LD-${tid}`, type: 'match_fee', title: `Lucky Draw Ticket: ${draw.title}`, amount: draw.ticketPrice, isCredit: false, referenceId: `LD-${draw.id}` });
+    return { ok: true, message: `Purchased 1 ticket for ${draw.title}!` };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminSaveDraw(d: Omit<LuckyDrawItem, 'id'> & { id?: string }): Promise<OpResult<{ id: string }>> {
+  const id = d.id || makeId('LD');
+  const winners = Math.max(1, Math.floor(d.winnersCount || 1));
+  try {
+    await set(ref(db, `luckyDraws/${id}`), {
+      ...d,
+      id,
+      winnersCount: winners,
+      prizePerWinner: Math.floor(num(d.prizePool) / winners),
+      soldTickets: num(d.soldTickets),
+      createdAt: d.createdAt || Date.now(),
+    });
+    return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+async function listTickets(drawId: string) {
+  const snap = await get(ref(db, `luckyTickets/${drawId}`));
+  const out: { id: string; uid: string; name: string }[] = [];
+  const val = snap.val() || {};
+  Object.entries<any>(val).forEach(([uid, tickets]) => {
+    Object.values<any>(tickets || {}).forEach((t) => {
+      if (t?.status === 'ok') out.push({ id: t.id, uid, name: t.name || 'Player' });
+    });
+  });
+  return out;
+}
+
+export async function adminDrawWinners(draw: LuckyDrawItem): Promise<OpResult<{ winners: string[] }>> {
+  if (draw.status === 'resulted') return { ok: false, error: 'Winners already declared.' };
+  const tickets = await listTickets(draw.id);
+  if (tickets.length === 0) return { ok: false, error: 'No tickets sold – nothing to draw.' };
+  const shuffled = [...tickets].sort(() => Math.random() - 0.5);
+  const picked: typeof tickets = [];
+  const usedUsers = new Set<string>();
+  for (const t of shuffled) {
+    if (picked.length >= draw.winnersCount) break;
+    if (!usedUsers.has(t.uid)) {
+      usedUsers.add(t.uid);
+      picked.push(t);
+    }
+  }
+  const prize = Math.floor(num(draw.prizePool) / Math.max(1, draw.winnersCount));
+  try {
+    // Save winners first so a retry pays the SAME people (credits are idempotent per draw+player).
+    const saved = (await get(ref(db, `luckyDraws/${draw.id}/winnerUids`))).val() as string[] | null;
+    const winnerList = saved ? tickets.filter((t) => saved.includes(t.uid)) : picked;
+    if (!saved) await update(ref(db, `luckyDraws/${draw.id}`), { winnerUids: winnerList.map((w) => w.uid) });
+    const errors: string[] = [];
+    for (const w of winnerList) {
+      const r = await creditWallet(w.uid, 'winnings', prize, `ldwin-${draw.id}`);
+      if (!r.ok) errors.push(`${w.name}: ${r.error}`);
+      else {
+        await logTx(w.uid, { id: `LDW-${draw.id}`, type: 'match_win', title: `Lucky Draw Winner: ${draw.title}`, amount: prize, isCredit: true, referenceId: draw.id });
+        await notifyUser(w.uid, 'You won the Lucky Draw! 🎉', `${draw.title}: ₹${prize} added to your Winnings wallet.`, 'reward', `LDW-${draw.id}`);
+      }
+    }
+    if (errors.length) return { ok: false, error: errors.join(' | ') };
+    const names = winnerList.map((w) => w.name);
+    await update(ref(db, `luckyDraws/${draw.id}`), {
+      status: 'resulted',
+      endTime: 'Declared',
+      prizePerWinner: prize,
+      winnerName: names[0] || '',
+      winnersList: names,
+    });
+    return { ok: true, winners: names };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminCancelDraw(draw: LuckyDrawItem): Promise<OpResult<{ refunded: number }>> {
+  if (draw.status === 'resulted') return { ok: false, error: 'Draw already resulted.' };
+  const snap = await get(ref(db, `luckyTickets/${draw.id}`));
+  let refunded = 0;
+  const errors: string[] = [];
+  for (const [uid, tickets] of Object.entries<any>(snap.val() || {})) {
+    for (const t of Object.values<any>(tickets || {})) {
+      if (t?.status !== 'ok') continue;
+      const alloc = await readLedgerAlloc(uid, `ld-${draw.id}-${t.id}`);
+      const r = await creditAlloc(uid, alloc || { bonus: 0, deposit: draw.ticketPrice, winnings: 0 }, `ldrefund-${draw.id}-${t.id}`);
+      if (r.ok) {
+        refunded += 1;
+        await update(ref(db, `luckyTickets/${draw.id}/${uid}/${t.id}`), { status: 'refunded' });
+        await logTx(uid, { id: `LDR-${t.id}`, type: 'refund', title: `Lucky Draw cancelled – refund: ${draw.title}`, amount: draw.ticketPrice, isCredit: true, referenceId: draw.id });
+      } else errors.push(r.error || 'Failed');
+    }
+  }
+  if (errors.length) return { ok: false, error: errors.join(' | ') };
+  await update(ref(db, `luckyDraws/${draw.id}`), { status: 'resulted', endTime: 'Cancelled', winnersList: [], winnerName: 'Cancelled – tickets refunded' });
+  return { ok: true, refunded };
+}

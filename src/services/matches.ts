@@ -1,0 +1,553 @@
+/**
+ * Tournament (match) service: join, room credentials, results, cancel + refund.
+ *
+ * Money rules implemented here
+ *  - Join: slot is reserved atomically, entry fee is debited atomically (bonus ≤ 25 %, then deposit,
+ *    then winnings) and the exact split is remembered.
+ *  - Cancel / remove player: every player gets back EXACTLY what they paid, into the SAME wallets,
+ *    once (idempotent), even if the admin clicks twice or the network drops half-way.
+ *  - Results: prize is credited once per player to the Winnings wallet; spin / scratch progress is
+ *    counted only now (when the result is declared), not at join time.
+ */
+import { ref, get, set, update, remove, runTransaction } from 'firebase/database';
+import { db } from '../config/firebase';
+import {
+  debitWallet,
+  creditAlloc,
+  creditWallet,
+  readLedgerAlloc,
+  logTx,
+  allocTotal,
+  readAlloc,
+  friendlyError,
+  OpResult,
+} from './wallet';
+import { notifyUser } from './notify';
+import { r2, num, formatTs, makeId, toList } from '../utils/format';
+import type { Match, MatchParticipant, MatchResultRow, WalletAlloc } from '../types';
+
+const STALE_LOCK_MS = 45_000;
+
+export const isValidGameUid = (v: string) => /^[0-9]{5,15}$/.test(v.trim());
+
+/* ------------------------------------------------------------------ */
+/* PLAYER: join                                                         */
+/* ------------------------------------------------------------------ */
+
+export async function joinMatchTx(
+  matchId: string,
+  uid: string,
+  name: string,
+  inGameName: string,
+  inGameId: string
+): Promise<OpResult<{ message: string }>> {
+  const igName = inGameName.trim();
+  const igId = inGameId.trim();
+  if (igName.length < 2 || igName.length > 30) return { ok: false, error: 'Enter a valid in-game name (2-30 characters).' };
+  if (!isValidGameUid(igId)) return { ok: false, error: 'Enter a valid in-game UID (5-15 digits).' };
+
+  try {
+    const msnap = await get(ref(db, `matches/${matchId}`));
+    if (!msnap.exists()) return { ok: false, error: 'Match not found.' };
+    const m = { ...(msnap.val() as Match), id: matchId };
+    if (m.status !== 'upcoming' || (m as any).cancelling) return { ok: false, error: 'Registration for this match is closed.' };
+    if (num(m.filledSlots) >= num(m.totalSlots)) return { ok: false, error: 'Match is full.' };
+
+    /* 1. lock the player's seat (prevents double tap / double join) */
+    const now = Date.now();
+    let resumed: MatchParticipant | null = null;
+    const pRef = ref(db, `matchParticipants/${matchId}/${uid}`);
+    const lock = await runTransaction(pRef, (cur: any) => {
+      resumed = null;
+      if (cur && cur.status !== 'refunded') {
+        if (cur.status === 'joining' && now - num(cur.joinedAt) > STALE_LOCK_MS) {
+          resumed = cur; // previous attempt died half-way: resume it (same payment key => never charged twice)
+          return { ...cur, uid, name, inGameName: igName, inGameId: igId };
+        }
+        return; // joined already, or another attempt is running
+      }
+      return { uid, name, inGameName: igName, inGameId: igId, fee: num(m.entryFee), status: 'joining', joinedAt: now };
+    });
+    if (!lock.committed) {
+      const cur = lock.snapshot.val();
+      return { ok: false, error: cur?.status === 'joining' ? 'Your registration is already in progress…' : 'You have already joined this match!' };
+    }
+    const lockData = lock.snapshot.val() as MatchParticipant & { slotReserved?: boolean };
+    const payKey = `join-${matchId}-${lockData.joinedAt}`;
+
+    const abortJoin = async (decrementSlot: boolean) => {
+      if (decrementSlot) {
+        await runTransaction(ref(db, `matches/${matchId}/filledSlots`), (c: any) => (num(c) > 0 ? num(c) - 1 : c)).catch(() => {});
+      }
+      await remove(pRef).catch(() => {});
+    };
+
+    /* 2. reserve a slot atomically */
+    if (!lockData.slotReserved) {
+      const slot = await runTransaction(ref(db, `matches/${matchId}/filledSlots`), (c: any) => {
+        const cur = num(c);
+        if (cur >= num(m.totalSlots)) return;
+        return cur + 1;
+      });
+      if (!slot.committed) {
+        await abortJoin(false);
+        return { ok: false, error: 'Match is full.' };
+      }
+      await update(pRef, { slotReserved: true }).catch(() => {});
+    }
+
+    /* 3. take the entry fee atomically */
+    const paid = await debitWallet(uid, num(m.entryFee), payKey);
+    if (!paid.ok) {
+      if (!resumed) await abortJoin(true);
+      return { ok: false, error: paid.error };
+    }
+
+    /* 4. confirm everything in ONE atomic write */
+    const joinedRecord = {
+      ...lockData,
+      payKey,
+      paid: paid.alloc,
+      status: 'joined',
+      slotReserved: true,
+    };
+    await update(ref(db), {
+      [`matchParticipants/${matchId}/${uid}`]: joinedRecord,
+      [`userMatches/${uid}/${matchId}`]: {
+        matchId,
+        status: 'joined',
+        fee: num(m.entryFee),
+        inGameName: igName,
+        joinedAt: lockData.joinedAt,
+      },
+    });
+    await logTx(uid, {
+      id: `JOIN-${payKey}`,
+      type: 'match_fee',
+      title: `Joined: ${m.title} (${igName})`,
+      amount: num(m.entryFee),
+      isCredit: false,
+      referenceId: `MATCH-${matchId}`,
+    });
+    return { ok: true, message: `Successfully registered for ${m.title}!` };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: create / edit                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface MatchInput {
+  gameId: string;
+  title: string;
+  map: string;
+  matchType: Match['matchType'];
+  perspective: Match['perspective'];
+  entryFee: number;
+  perKill: number;
+  totalPrize: number;
+  totalSlots: number;
+  startAt: number;
+  rankPrizes?: number[];
+}
+
+const cleanRankPrizes = (a?: number[]) => (a || []).map((x) => r2(num(x))).filter((x) => x > 0);
+
+export async function adminCreateMatch(input: MatchInput): Promise<OpResult<{ id: string }>> {
+  if (!input.title.trim()) return { ok: false, error: 'Enter a match title.' };
+  if (input.entryFee < 0 || input.totalSlots < 1) return { ok: false, error: 'Check entry fee and total slots.' };
+  const id = makeId('M');
+  const match: Match = {
+    id,
+    gameId: input.gameId,
+    title: input.title.trim(),
+    map: input.map.trim() || 'Bermuda',
+    matchType: input.matchType,
+    perspective: input.perspective,
+    entryFee: r2(input.entryFee),
+    perKill: r2(input.perKill),
+    totalPrize: r2(input.totalPrize),
+    totalSlots: Math.floor(input.totalSlots),
+    filledSlots: 0,
+    startAt: input.startAt,
+    scheduleTime: formatTs(input.startAt),
+    status: 'upcoming',
+    rankPrizes: cleanRankPrizes(input.rankPrizes),
+    roomReleased: false,
+    createdAt: Date.now(),
+  };
+  try {
+    await set(ref(db, `matches/${id}`), match);
+    return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminUpdateMatch(match: Match, input: MatchInput): Promise<OpResult> {
+  const joined = num(match.filledSlots);
+  if (joined > 0 && r2(input.entryFee) !== r2(match.entryFee)) {
+    return { ok: false, error: 'Entry fee cannot be changed after players have joined (refunds would not match). Cancel & recreate instead.' };
+  }
+  if (input.totalSlots < joined) return { ok: false, error: `Total slots cannot be less than joined players (${joined}).` };
+  try {
+    await update(ref(db, `matches/${match.id}`), {
+      gameId: input.gameId,
+      title: input.title.trim(),
+      map: input.map.trim(),
+      matchType: input.matchType,
+      perspective: input.perspective,
+      entryFee: r2(input.entryFee),
+      perKill: r2(input.perKill),
+      totalPrize: r2(input.totalPrize),
+      totalSlots: Math.floor(input.totalSlots),
+      startAt: input.startAt,
+      scheduleTime: formatTs(input.startAt),
+      rankPrizes: cleanRankPrizes(input.rankPrizes),
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: room id + password                                            */
+/* ------------------------------------------------------------------ */
+
+async function listParticipants(matchId: string): Promise<MatchParticipant[]> {
+  const snap = await get(ref(db, `matchParticipants/${matchId}`));
+  return toList<any>(snap.val()).map((p) => ({ ...p, uid: p.uid || p.id }));
+}
+
+/**
+ * Saves Room ID + Password in a protected node (only joined players and the admin can read it)
+ * and sends a PRIVATE notification to joined players only. Nothing is broadcast to everyone.
+ */
+export async function adminSetRoom(match: Match, roomId: string, roomPassword: string): Promise<OpResult<{ notified: number }>> {
+  const rid = roomId.trim();
+  const pass = roomPassword.trim();
+  if (!rid || !pass) return { ok: false, error: 'Enter both Room ID and Password.' };
+  if (match.status === 'results' || match.status === 'cancelled') return { ok: false, error: 'This match is already closed.' };
+  const now = Date.now();
+  try {
+    const wasReleased = !!match.roomReleased;
+    await set(ref(db, `matchRooms/${match.id}`), { roomId: rid, roomPassword: pass, releasedAt: now });
+    await update(ref(db, `matches/${match.id}`), { roomReleased: true, roomReleasedAt: now });
+    const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined');
+    await Promise.all(
+      players.map((p) =>
+        notifyUser(
+          p.uid,
+          wasReleased ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑',
+          `${match.title}\nRoom ID: ${rid}\nPassword: ${pass}\nJoin the custom room now!`,
+          'match',
+          `ROOM-${match.id}-${now}`
+        )
+      )
+    );
+    return { ok: true, notified: players.length };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminHideRoom(match: Match): Promise<OpResult> {
+  try {
+    await remove(ref(db, `matchRooms/${match.id}`));
+    await update(ref(db, `matches/${match.id}`), { roomReleased: false, roomReleasedAt: null });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminStartMatch(match: Match): Promise<OpResult> {
+  if (match.status !== 'upcoming') return { ok: false, error: 'Only upcoming matches can be started.' };
+  try {
+    await update(ref(db, `matches/${match.id}`), { status: 'ongoing', startedAt: Date.now() });
+    const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined');
+    await Promise.all(
+      players.map((p) => notifyUser(p.uid, 'Match Started 🎮', `${match.title} is LIVE now. Good luck!`, 'match', `START-${match.id}`))
+    );
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: refund (single player)                                        */
+/* ------------------------------------------------------------------ */
+
+/** Works out exactly which wallets paid a player's entry fee. */
+async function resolvePaidAlloc(match: Match, p: MatchParticipant): Promise<WalletAlloc | null> {
+  const fee = r2(num(match.entryFee));
+  const key = (p as any).payKey as string | undefined;
+  if (key) {
+    const led = await readLedgerAlloc(p.uid, key);
+    if (led && Math.abs(allocTotal(led) - fee) < 0.01) return led; // trusted: written atomically with the debit
+  }
+  if (p.paid) {
+    const paid = readAlloc(p.paid);
+    if (Math.abs(allocTotal(paid) - fee) < 0.01) return paid;
+  }
+  if (p.status === 'joining') return null; // never paid
+  return { bonus: 0, deposit: fee, winnings: 0 }; // paid but record missing -> deposit wallet
+}
+
+export async function refundParticipant(
+  match: Match,
+  p: MatchParticipant,
+  reason: string,
+  opts: { releaseSlot?: boolean } = {}
+): Promise<OpResult<{ amount: number }>> {
+  if (p.status === 'refunded') return { ok: true, amount: 0 };
+  if (p.status === 'settled') return { ok: false, error: 'Result already declared for this player.' };
+  try {
+    const payKey = (p as any).payKey || `join-${match.id}-${p.joinedAt}`;
+    const alloc = await resolvePaidAlloc(match, p);
+    let amount = 0;
+
+    if (alloc && allocTotal(alloc) > 0) {
+      const credit = await creditAlloc(p.uid, alloc, `refund-${payKey}`); // idempotent
+      if (!credit.ok) return { ok: false, error: credit.error };
+      amount = allocTotal(alloc);
+      const parts = [
+        alloc.deposit > 0 ? `₹${alloc.deposit} Deposit` : '',
+        alloc.winnings > 0 ? `₹${alloc.winnings} Winnings` : '',
+        alloc.bonus > 0 ? `₹${alloc.bonus} Bonus` : '',
+      ].filter(Boolean);
+      await logTx(p.uid, {
+        id: `REFUND-${payKey}`,
+        type: 'match_refund',
+        title: `Refund: ${match.title} (${parts.join(' + ')})`,
+        amount,
+        isCredit: true,
+        referenceId: `REFUND-${match.id}`,
+      });
+    }
+
+    await update(ref(db), {
+      [`matchParticipants/${match.id}/${p.uid}/status`]: 'refunded',
+      [`matchParticipants/${match.id}/${p.uid}/refundedAt`]: Date.now(),
+      [`matchParticipants/${match.id}/${p.uid}/refundReason`]: reason || 'Refunded by admin',
+      [`userMatches/${p.uid}/${match.id}/status`]: 'refunded',
+    });
+
+    if (opts.releaseSlot && (p as any).slotReserved !== false) {
+      await runTransaction(ref(db, `matches/${match.id}/filledSlots`), (c: any) => (num(c) > 0 ? num(c) - 1 : c));
+    }
+
+    await notifyUser(
+      p.uid,
+      amount > 0 ? `Refund Credited ₹${amount} 💸` : 'Registration Removed',
+      `${match.title}: ${reason || 'Refunded by admin'}${amount > 0 ? `\n₹${amount} has been returned to the same wallet(s) you paid from.` : ''}`,
+      'reward',
+      `REFUND-${payKey}`
+    );
+    return { ok: true, amount };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/** Refund ONE player and free their slot (match keeps running). */
+export async function adminRemovePlayer(match: Match, p: MatchParticipant, reason: string) {
+  if (match.status === 'results' || match.status === 'cancelled') return { ok: false as const, error: 'Match is already closed.' };
+  return refundParticipant(match, p, reason || 'Removed from match by admin', { releaseSlot: true });
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: cancel whole match + refund everyone                          */
+/* ------------------------------------------------------------------ */
+
+export interface BulkResult {
+  ok: boolean;
+  refunded: number;
+  total: number;
+  amount: number;
+  errors: string[];
+}
+
+export async function adminCancelMatch(match: Match, reason: string): Promise<BulkResult> {
+  const out: BulkResult = { ok: false, refunded: 0, total: 0, amount: 0, errors: [] };
+  const why = reason.trim() || 'Match cancelled by admin';
+  try {
+    const fresh = (await get(ref(db, `matches/${match.id}`))).val() as Match | null;
+    if (!fresh) {
+      out.errors.push('Match not found.');
+      return out;
+    }
+    if (fresh.status === 'results') {
+      out.errors.push('Results are already declared – a finished match cannot be cancelled.');
+      return out;
+    }
+    const m: Match = { ...fresh, id: match.id };
+
+    // Flag first: players can no longer join while refunds are running.
+    await update(ref(db, `matches/${match.id}`), { cancelling: true, cancelReason: why });
+
+    // Two passes: the second one catches anybody who joined while we were refunding.
+    const seen = new Set<string>();
+    for (let pass = 0; pass < 2; pass++) {
+      const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined' || p.status === 'joining');
+      const todo = players.filter((p) => !seen.has(p.uid));
+      if (todo.length === 0) break;
+      for (const p of todo) {
+        seen.add(p.uid);
+        out.total += 1;
+        const r = await refundParticipant(m, p, why);
+        if (r.ok) {
+          out.refunded += 1;
+          out.amount = r2(out.amount + (r.amount || 0));
+        } else out.errors.push(`${p.inGameName || p.name}: ${r.error}`);
+      }
+    }
+
+    if (out.errors.length === 0) {
+      await update(ref(db, `matches/${match.id}`), {
+        status: 'cancelled',
+        cancelledAt: Date.now(),
+        cancelReason: why,
+        cancelling: null,
+        roomReleased: false,
+      });
+      await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
+      out.ok = true;
+    }
+    return out;
+  } catch (e) {
+    out.errors.push(friendlyError(e));
+    return out;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: declare results + pay prizes                                  */
+/* ------------------------------------------------------------------ */
+
+export const suggestPrize = (m: Match, kills: number, rank: number): { killPrize: number; rankPrize: number; prize: number } => {
+  const killPrize = r2(num(kills) * num(m.perKill));
+  const rankPrize = rank > 0 ? r2(num((m.rankPrizes || [])[rank - 1])) : 0;
+  return { killPrize, rankPrize, prize: r2(killPrize + rankPrize) };
+};
+
+export async function adminDeclareResults(match: Match, rowsInput: MatchResultRow[]): Promise<BulkResult> {
+  const out: BulkResult = { ok: false, refunded: 0, total: 0, amount: 0, errors: [] };
+  try {
+    const fresh = (await get(ref(db, `matches/${match.id}`))).val() as (Match & { settling?: boolean }) | null;
+    if (!fresh) {
+      out.errors.push('Match not found.');
+      return out;
+    }
+    if (fresh.status === 'results') {
+      out.errors.push('Results are already declared for this match.');
+      return out;
+    }
+    if (fresh.status === 'cancelled' || (fresh as any).cancelling) {
+      out.errors.push('This match is cancelled.');
+      return out;
+    }
+    const m: Match = { ...fresh, id: match.id };
+
+    // If a previous attempt already saved a prize sheet, ALWAYS reuse it (keeps payouts consistent on retry).
+    const saved = fresh.results ? (Array.isArray(fresh.results) ? fresh.results : Object.values(fresh.results)) : null;
+    const rows: MatchResultRow[] = (saved as MatchResultRow[] | null) || rowsInput;
+
+    const sheet: Record<string, MatchResultRow> = {};
+    rows.forEach((r) => {
+      sheet[r.uid] = {
+        uid: r.uid,
+        inGameName: r.inGameName,
+        rank: Math.max(0, Math.floor(num(r.rank))),
+        kills: Math.max(0, Math.floor(num(r.kills))),
+        killPrize: r2(num(r.killPrize)),
+        rankPrize: r2(num(r.rankPrize)),
+        prize: r2(Math.max(0, num(r.prize))),
+      };
+    });
+    if (!saved) await update(ref(db, `matches/${match.id}`), { results: sheet, settling: true });
+
+    const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined' || p.status === 'settled');
+    const fee = num(m.entryFee);
+
+    for (const p of players) {
+      out.total += 1;
+      const row = sheet[p.uid] || { uid: p.uid, inGameName: p.inGameName, rank: 0, kills: 0, killPrize: 0, rankPrize: 0, prize: 0 };
+      const credit = await creditWallet(p.uid, 'winnings', row.prize > 0 ? row.prize : 0, `win-${match.id}-${(p as any).joinedAt}`, {
+        spinProgress: fee >= 10,
+        scratchProgress: fee >= 5,
+      }).catch((e) => ({ ok: false as const, error: friendlyError(e) }));
+      // creditWallet refuses a 0 amount without progress; entry fee < 5 and no prize => nothing to credit, still mark settled.
+      const nothingToDo = !credit.ok && row.prize <= 0 && fee < 5;
+      if (!credit.ok && !nothingToDo) {
+        out.errors.push(`${p.inGameName || p.name}: ${credit.error}`);
+        continue;
+      }
+      await update(ref(db), {
+        [`matchParticipants/${match.id}/${p.uid}/status`]: 'settled',
+        [`matchParticipants/${match.id}/${p.uid}/kills`]: row.kills,
+        [`matchParticipants/${match.id}/${p.uid}/rank`]: row.rank,
+        [`matchParticipants/${match.id}/${p.uid}/prize`]: row.prize,
+        [`userMatches/${p.uid}/${match.id}/status`]: 'settled',
+        [`userMatches/${p.uid}/${match.id}/kills`]: row.kills,
+        [`userMatches/${p.uid}/${match.id}/rank`]: row.rank,
+        [`userMatches/${p.uid}/${match.id}/prize`]: row.prize,
+      });
+      if (row.prize > 0) {
+        out.amount = r2(out.amount + row.prize);
+        await logTx(p.uid, {
+          id: `WIN-${match.id}`,
+          type: 'match_win',
+          title: `Winnings: ${m.title} (Rank #${row.rank || '-'}, ${row.kills} kills)`,
+          amount: row.prize,
+          isCredit: true,
+          referenceId: `WIN-${match.id}`,
+        });
+      }
+      await notifyUser(
+        p.uid,
+        row.prize > 0 ? `You won ₹${row.prize}! 🏆` : 'Match Result Declared',
+        `${m.title}: Rank #${row.rank || '-'} • ${row.kills} kills${row.prize > 0 ? ` • ₹${row.prize} added to your Winnings wallet.` : '.'}`,
+        'reward',
+        `RES-${match.id}`
+      );
+      out.refunded += 1; // "processed"
+    }
+
+    if (out.errors.length === 0) {
+      const top = Object.values(sheet).filter((r) => r.prize > 0).sort((a, b) => b.prize - a.prize)[0];
+      await update(ref(db, `matches/${match.id}`), {
+        status: 'results',
+        resultsAt: Date.now(),
+        settling: null,
+        roomReleased: false,
+        winner: top ? { playerName: top.inGameName, kills: top.kills, prizeWon: top.prize } : null,
+      });
+      await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
+      out.ok = true;
+    }
+    return out;
+  } catch (e) {
+    out.errors.push(friendlyError(e));
+    return out;
+  }
+}
+
+/** Remove an empty / cancelled match completely. */
+export async function adminDeleteMatch(match: Match): Promise<OpResult> {
+  const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined' || p.status === 'joining' || p.status === 'settled');
+  if (players.length > 0 && match.status !== 'cancelled') {
+    return { ok: false, error: 'This match has players. Cancel it first (everyone is refunded), then delete.' };
+  }
+  try {
+    await remove(ref(db, `matches/${match.id}`));
+    await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}

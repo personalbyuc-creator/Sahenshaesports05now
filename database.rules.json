@@ -1,0 +1,198 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && newData.exists() && ( (!data.exists() && newData.child('depositBalance').val() === 0 && newData.child('winningsBalance').val() === 0 && newData.child('bonusBalance').val() <= 75 && newData.child('spinTickets').val() <= 1 && newData.child('scratchCards').val() <= 1 && newData.child('profile/isVip').val() === false && newData.child('profile/email').val() === auth.token.email.toLowerCase()) || (data.exists() && (data.child('depositBalance').exists() && newData.child('depositBalance').val() <= data.child('depositBalance').val()) && (data.child('winningsBalance').exists() && newData.child('winningsBalance').val() <= data.child('winningsBalance').val()) && newData.child('bonusBalance').val() >= 0 && newData.child('bonusBalance').val() <= 2000 && newData.child('spinTickets').val() <= 100 && newData.child('scratchCards').val() <= 100 && newData.child('profile/isVip').val() === data.child('profile/isVip').val() && newData.child('profile/vipDaysLeft').val() === data.child('profile/vipDaysLeft').val() && newData.child('profile/email').val() === data.child('profile/email').val()) ))",
+        "profile": {
+          ".validate": "newData.hasChildren(['name','email'])"
+        },
+        "depositBalance": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "winningsBalance": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        },
+        "bonusBalance": {
+          ".validate": "newData.isNumber() && newData.val() >= 0"
+        }
+      }
+    },
+    "userTx": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && !data.exists() && newData.exists())",
+          ".validate": "newData.hasChildren(['title','amount','type'])"
+        },
+        ".indexOn": [
+          "createdAt"
+        ]
+      }
+    },
+    "userNotifs": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+        ".indexOn": [
+          "createdAt"
+        ]
+      }
+    },
+    "notifications": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".indexOn": [
+        "createdAt"
+      ]
+    },
+    "matches": {
+      ".read": "auth != null",
+      "$mid": {
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+        "filledSlots": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && (root.child('matchParticipants/'+$mid+'/'+auth.uid+'/status').val() === 'joining') && (newData.val() === data.val() + 1 || newData.val() === data.val() - 1))",
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= newData.parent().child('totalSlots').val()"
+        }
+      }
+    },
+    "matchRooms": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$mid": {
+        ".read": "auth != null && root.child('matchParticipants/'+$mid+'/'+auth.uid+'/status').val() === 'joined'",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+      }
+    },
+    "matchParticipants": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$mid": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && root.child('matches/'+$mid+'/status').val() === 'upcoming' && ((!data.exists() && newData.child('status').val() === 'joining') || (data.child('status').val() === 'refunded' && newData.child('status').val() === 'joining') || (data.child('status').val() === 'joining' && (!newData.exists() || newData.child('status').val() === 'joining' || newData.child('status').val() === 'joined'))))",
+          ".validate": "newData.hasChildren(['uid','status']) && newData.child('uid').val() === $uid"
+        }
+      }
+    },
+    "userMatches": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$mid": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && newData.exists() && newData.child('status').val() === 'joined' && (!data.exists() || data.child('status').val() === 'joined' || data.child('status').val() === 'refunded'))"
+        }
+      }
+    },
+    "depositRequests": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && !data.exists() && newData.child('status').val() === 'pending' && newData.child('uid').val() === auth.uid)"
+        }
+      }
+    },
+    "utrIndex": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$utr": {
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && !data.exists() && newData.val() === auth.uid)"
+      }
+    },
+    "withdrawals": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'creating') || (data.child('status').val() === 'creating' && (!newData.exists() || newData.child('status').val() === 'pending'))))"
+        }
+      }
+    },
+    "storeOrders": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'creating') || (data.child('status').val() === 'creating' && (!newData.exists() || newData.child('status').val() === 'PROCESSING'))))"
+        }
+      }
+    },
+    "products": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+    },
+    "promoCodes": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+        "used": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && newData.val() === data.val() + 1)",
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "redeemedCodes": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$code": {
+          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists()"
+        }
+      }
+    },
+    "inviteCodes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && !data.exists() && newData.val() === auth.uid)"
+      }
+    },
+    "luckyDraws": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$id": {
+        "soldTickets": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && newData.val() === data.val() + 1)"
+        }
+      }
+    },
+    "luckyTickets": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$did": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          "$tid": {
+            ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && auth.uid === $uid && ((!data.exists() && newData.child('status').val() === 'creating') || (data.child('status').val() === 'creating' && (!newData.exists() || newData.child('status').val() === 'ok'))))"
+          }
+        }
+      }
+    },
+    "config": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+    },
+    "challenges": {
+      ".read": "auth != null",
+      "$cid": {
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && ((!data.exists() && newData.child('challenger/userId').val() === auth.uid && newData.child('status').val() === 'creating') || (data.exists() && (data.child('challenger/userId').val() === auth.uid || data.child('opponent/userId').val() === auth.uid || ((data.child('status').val() === 'OPEN' || data.child('status').val() === 'PENDING') && newData.child('opponent/userId').val() === auth.uid))))) ",
+        "status": {
+          ".validate": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || ((newData.val() !== 'CANCELLED' || data.val() === 'OPEN' || data.val() === 'PENDING') && (newData.val() !== 'COMPLETED' || (newData.parent().child('challengerResult').exists() && newData.parent().child('opponentResult').exists())))"
+        }
+      }
+    },
+    "challengeRooms": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$cid": {
+        ".read": "auth != null && (root.child('challenges/'+$cid+'/challenger/userId').val() === auth.uid || root.child('challenges/'+$cid+'/opponent/userId').val() === auth.uid)",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+      }
+    },
+    "challengeSettlements": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+    }
+  }
+}

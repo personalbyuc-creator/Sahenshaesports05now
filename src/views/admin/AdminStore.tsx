@@ -1,0 +1,105 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, Package } from 'lucide-react';
+import { useApp, DEFAULT_PRODUCTS } from '../../context/AppContext';
+import { useDbValue } from '../../hooks/useDb';
+import { ProductOrder, ProductItem } from '../../types';
+import { adminSetOrderStatus, adminSaveProduct } from '../../services/payments';
+import { makeId } from '../../utils/format';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast } from './ui';
+
+export const AdminStore: React.FC = () => {
+  const { products } = useApp();
+  const { data } = useDbValue<Record<string, Record<string, ProductOrder>>>('storeOrders');
+  const toast = useToast();
+  const [sub, setSub] = useState<'orders' | 'products'>('orders');
+  const [edit, setEdit] = useState<ProductItem | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const orders = useMemo(
+    () => Object.values(data || {}).flatMap((o) => Object.values(o || {})).filter((o: any) => o.status !== 'creating').sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)),
+    [data]
+  );
+
+  const setStatus = async (o: ProductOrder, s: ProductOrder['status']) => {
+    if (s === 'CANCELLED' && !confirm(`Cancel and refund ₹${o.productPrice} to ${o.userName}?`)) return;
+    setBusy(o.id);
+    const r = await adminSetOrderStatus(o, s);
+    setBusy(null);
+    r.ok ? toast.show(`Order ${s.toLowerCase()}.`) : toast.show(r.error || 'Error', true);
+  };
+
+  const save = async (p: ProductItem) => {
+    const r = await adminSaveProduct(p);
+    r.ok ? (toast.show('Product saved.'), setEdit(null)) : toast.show(r.error || 'Error', true);
+  };
+
+  const loadDefaults = async () => {
+    for (const p of DEFAULT_PRODUCTS) await adminSaveProduct(p);
+    toast.show('Default products saved to the database – you can now edit them.');
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex bg-[#0a1411] border border-slate-800 rounded-xl p-0.5">
+        {(['orders', 'products'] as const).map((k) => (
+          <button key={k} onClick={() => setSub(k)} className={`flex-1 py-2 text-[11px] font-bold rounded-lg capitalize ${sub === k ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}>{k}</button>
+        ))}
+      </div>
+
+      {sub === 'orders' && (orders.length === 0 ? <Empty text="No store orders yet." /> : orders.map((o) => (
+        <Card key={o.id} className="space-y-2" tone={o.status === 'PROCESSING' ? 'warn' : 'default'}>
+          <div className="flex justify-between items-start gap-2">
+            <div className="min-w-0"><span className="text-[10px] font-mono text-cyan-400">{o.id} • {o.createdAt}</span><h4 className="font-bold text-sm text-slate-100">{o.productTitle}</h4><span className="text-xs font-mono font-bold text-emerald-400">₹{o.productPrice}</span></div>
+            <Badge color={o.status === 'COMPLETED' ? 'green' : o.status === 'CANCELLED' ? 'red' : 'amber'}>{o.status}</Badge>
+          </div>
+          <div className="bg-[#050c0a] border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-0.5">
+            <p><span className="text-slate-400">Player:</span> <b className="text-slate-200">{o.userName}</b></p>
+            <p><span className="text-slate-400">UID:</span> <b className="font-mono text-yellow-400">{o.playerUid}</b> • <span className="text-slate-400">IGN:</span> <b>{o.inGameName}</b></p>
+            <p><span className="text-slate-400">WhatsApp:</span> <b className="text-emerald-400">{o.whatsappNumber}</b></p>
+            {o.deliveryAddress && <p><span className="text-slate-400">Address:</span> {o.deliveryAddress}</p>}
+            {o.notes && <p className="text-slate-400 italic">“{o.notes}”</p>}
+          </div>
+          {(o.status === 'PROCESSING' || o.status === 'PENDING') && (
+            <div className="grid grid-cols-2 gap-2">
+              <Btn small disabled={busy === o.id} onClick={() => setStatus(o, 'COMPLETED')}>Mark delivered</Btn>
+              <Btn small tone="danger" disabled={busy === o.id} onClick={() => setStatus(o, 'CANCELLED')}>Cancel & refund</Btn>
+            </div>
+          )}
+          {o.status === 'CANCELLED' && o.refunded && <p className="text-[10px] text-emerald-400">✔ Refunded to the wallet(s) used.</p>}
+        </Card>
+      )))}
+
+      {sub === 'products' && (
+        <>
+          <div className="flex gap-2">
+            <Btn small full onClick={() => setEdit({ id: makeId('prod'), title: '', category: 'diamonds', price: 0, thumbnail: '💎', description: '', inStock: true })}><Plus className="w-3.5 h-3.5" /> Add product</Btn>
+            <Btn small tone="ghost" onClick={loadDefaults}><Package className="w-3.5 h-3.5" /> Load defaults</Btn>
+          </div>
+          {products.map((p) => (
+            <Card key={p.id} className="flex items-center gap-3">
+              <span className="text-2xl">{p.thumbnail}</span>
+              <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400">₹{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>}</div>
+              <Btn small tone="ghost" onClick={() => setEdit(p)}>Edit</Btn>
+            </Card>
+          ))}
+        </>
+      )}
+
+      {edit && (
+        <Modal title={edit.title || 'New product'} onClose={() => setEdit(null)}>
+          <Field label="Title"><input className={inputCls} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Price ₹"><input type="number" className={inputCls} value={edit.price} onChange={(e) => setEdit({ ...edit, price: Number(e.target.value) })} /></Field>
+            <Field label="Old price ₹"><input type="number" className={inputCls} value={edit.originalPrice || ''} onChange={(e) => setEdit({ ...edit, originalPrice: Number(e.target.value) || undefined })} /></Field>
+            <Field label="Category"><select className={inputCls} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as any })}><option value="diamonds">diamonds</option><option value="pass">pass</option><option value="merch">merch</option><option value="accessories">accessories</option></select></Field>
+            <Field label="Emoji icon"><input className={inputCls} value={edit.thumbnail} onChange={(e) => setEdit({ ...edit, thumbnail: e.target.value })} /></Field>
+          </div>
+          <Field label="Description"><textarea rows={2} className={inputCls} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
+          <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={edit.inStock} onChange={(e) => setEdit({ ...edit, inStock: e.target.checked })} /> In stock</label>
+          <Btn full disabled={!edit.title || edit.price <= 0} onClick={() => save({ ...edit, tag: edit.tag || undefined } as ProductItem)}>Save product</Btn>
+        </Modal>
+      )}
+      {toast.node}
+    </div>
+  );
+};

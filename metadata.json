@@ -1,0 +1,6 @@
+{
+  "name": "Sahensha e-Sport",
+  "description": "Premium esports tournament platform featuring competitive matches, Spin to Win, Scratch Cards, leaderboards, wallet, and rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

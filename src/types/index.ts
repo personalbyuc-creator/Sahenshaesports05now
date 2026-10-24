@@ -1,0 +1,266 @@
+export type ScreenType =
+  | 'login'
+  | 'register'
+  | 'loading'
+  | 'home'
+  | 'matches'
+  | 'hall_of_fame'
+  | 'earn'
+  | 'spin_to_win'
+  | 'scratch_card'
+  | 'refer_earn'
+  | 'lucky_draw'
+  | 'wallet'
+  | 'profile'
+  | 'ai_help'
+  | 'notifications'
+  | 'challenge_mode'
+  | 'challenge_detail'
+  | 'challenge_admin'
+  | 'admin_panel';
+
+export type BottomTab = 'rank' | 'earn' | 'home' | 'wallet' | 'profile';
+
+export interface UserProfile {
+  name: string;
+  email: string;
+  inviteCode: string;
+  isVip: boolean;
+  vipDaysLeft: number;
+  level: number;
+  loginStreak: number;
+  friendsInvited: number;
+  bonusEarned: number;
+  avatarUrl?: string;
+  referredBy?: string;
+}
+
+export type MatchStatus = 'upcoming' | 'ongoing' | 'results' | 'cancelled';
+
+export interface MatchResultRow {
+  uid: string;
+  inGameName: string;
+  rank: number;
+  kills: number;
+  killPrize: number;
+  rankPrize: number;
+  /** Final amount credited to the player's Winnings wallet. */
+  prize: number;
+}
+
+export interface Match {
+  id: string;
+  gameId: string;
+  title: string;
+  map: string;
+  matchType: 'Solo' | 'Duo' | 'Squad';
+  perspective: 'TPP' | 'FPP';
+  entryFee: number;
+  perKill: number;
+  totalPrize: number;
+  /** Display text, e.g. "Today 08:30 PM" (auto generated from startAt when available). */
+  scheduleTime: string;
+  /** Epoch ms of the scheduled start. */
+  startAt?: number;
+  status: MatchStatus;
+  totalSlots: number;
+  filledSlots: number;
+  /** Prize for rank 1, 2, 3 ... (used to pre-fill result sheet). */
+  rankPrizes?: number[];
+  /** True once the admin has released Room ID & Password to joined players. */
+  roomReleased?: boolean;
+  roomReleasedAt?: number;
+  createdAt?: number;
+  cancelReason?: string;
+  cancelledAt?: number;
+  resultsAt?: number;
+  /** Prize sheet saved while results are being credited. */
+  results?: Record<string, MatchResultRow> | MatchResultRow[];
+  winner?: {
+    playerName: string;
+    kills: number;
+    prizeWon: number;
+  };
+}
+
+export interface MatchRoom {
+  roomId: string;
+  roomPassword: string;
+  releasedAt: number;
+}
+
+export type ParticipantStatus = 'joining' | 'joined' | 'settled' | 'refunded';
+
+export interface WalletAlloc {
+  bonus: number;
+  deposit: number;
+  winnings: number;
+}
+
+export interface MatchParticipant {
+  uid: string;
+  name: string;
+  inGameName: string;
+  inGameId: string;
+  fee: number;
+  /** Exactly which wallets paid the entry fee (used to refund the same wallets). */
+  paid?: WalletAlloc;
+  status: ParticipantStatus;
+  joinedAt: number;
+  kills?: number;
+  rank?: number;
+  prize?: number;
+  refundedAt?: number;
+  refundReason?: string;
+}
+
+/** The player's own lightweight mirror of a participation (powers "My Contests"). */
+export interface MyMatchEntry {
+  matchId: string;
+  status: ParticipantStatus;
+  fee: number;
+  inGameName: string;
+  joinedAt: number;
+  prize?: number;
+  kills?: number;
+  rank?: number;
+}
+
+export interface GameItem {
+  id: string;
+  name: string;
+  tagline: string;
+  bannerColor: string;
+  activeMatches: number;
+  thumbnail: string;
+}
+
+export interface Transaction {
+  id: string;
+  type: 'deposit' | 'withdrawal' | 'match_fee' | 'match_win' | 'match_refund' | 'spin_win' | 'scratch_win' | 'bonus' | 'referral' | 'refund' | 'adjustment';
+  title: string;
+  amount: number;
+  isCredit: boolean;
+  timestamp: string;
+  createdAt?: number;
+  status: 'SUCCESS' | 'PENDING' | 'FAILED';
+  referenceId: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  message: string;
+  time: string;
+  createdAt?: number;
+  read: boolean;
+  type?: 'system' | 'match' | 'reward';
+}
+
+export interface LeaderboardPlayer {
+  rank: number;
+  name: string;
+  metric: string;
+  metricValue: string | number;
+  avatarBg: string;
+  isCurrentUser?: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  sender: 'ai' | 'user';
+  text: string;
+  time: string;
+}
+
+export interface LuckyDrawItem {
+  id: string;
+  title: string;
+  prizePool: number;
+  ticketPrice: number;
+  totalTickets: number;
+  soldTickets: number;
+  endTime: string;
+  status: 'upcoming' | 'resulted';
+  winnersCount: number; // Configurable number of winners who will share/receive prize
+  prizePerWinner?: number;
+  winnerName?: string;
+  winnersList?: string[];
+  createdAt?: number;
+}
+
+export interface ProductItem {
+  id: string;
+  title: string;
+  category: 'diamonds' | 'merch' | 'pass' | 'accessories';
+  price: number;
+  originalPrice?: number;
+  thumbnail: string;
+  description: string;
+  inStock: boolean;
+  tag?: string;
+}
+
+export interface ProductOrder {
+  id: string;
+  productId: string;
+  productTitle: string;
+  productPrice: number;
+  userId: string;
+  userName: string;
+  playerUid: string;
+  inGameName: string;
+  whatsappNumber: string;
+  deliveryAddress: string;
+  notes?: string;
+  status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'CANCELLED';
+  createdAt: string;
+  createdAtMs?: number;
+  refunded?: boolean;
+}
+
+export type RequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface DepositRequest {
+  id: string;
+  uid: string;
+  name: string;
+  email: string;
+  amount: number;
+  /** UPI reference / UTR number typed by the player after paying. */
+  utr: string;
+  method: string;
+  status: RequestStatus;
+  createdAt: number;
+  resolvedAt?: number;
+  adminNote?: string;
+}
+
+export interface WithdrawalRequest {
+  id: string;
+  uid: string;
+  name: string;
+  email: string;
+  amount: number;
+  fee: number;
+  netAmount: number;
+  method: 'upi' | 'bank';
+  address: string;
+  isInstant: boolean;
+  /** pending → paid (admin sent money) | rejected (money returned to winnings wallet) */
+  status: 'pending' | 'paid' | 'rejected';
+  createdAt: number;
+  resolvedAt?: number;
+  adminNote?: string;
+  payoutRef?: string;
+}
+
+export interface PromoCode {
+  code: string;
+  type: 'bonus' | 'ticket' | 'scratch';
+  amount: number;
+  maxUses: number;
+  used: number;
+  active: boolean;
+  createdAt?: number;
+}
