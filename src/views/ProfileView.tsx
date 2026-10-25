@@ -119,18 +119,23 @@ export const ProfileView: React.FC = () => {
         </button>
 
         {/* 5. Help & Support */}
-        <button
-          onClick={() => setActiveModal('support')}
+        <a
+          href="https://t.me/sahenshaesports05"
+          target="_blank"
+          rel="noopener noreferrer"
           className="w-full bg-[#08120f] hover:bg-[#0c1a16] border border-slate-800/80 rounded-2xl px-4 py-3.5 flex items-center justify-between text-left transition-colors"
         >
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
               <Headphones className="w-4 h-4" />
             </div>
-            <span className="text-sm font-semibold text-slate-200">Help & Support</span>
+            <div>
+              <span className="text-sm font-semibold text-slate-200 block">Help & Support</span>
+              <span className="text-[10px] text-emerald-400/90 font-mono block">Telegram: @sahenshaesports05</span>
+            </div>
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500" />
-        </button>
+        </a>
 
         {/* 6. Ask Queries to AI */}
         <button
@@ -264,16 +269,34 @@ export const ProfileView: React.FC = () => {
             {user?.isVip ? (
               <div className="space-y-3 text-xs text-slate-200">
                 <p className="text-emerald-400 font-bold">✓ VIP Status Active!</p>
-                <p>Direct WhatsApp VIP Hotline: +91 98765 43210</p>
-                <p>Support: use the AI Help chat to reach the admin team</p>
+                <p>
+                  Official Telegram:{' '}
+                  <a
+                    href="https://t.me/sahenshaesports05"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cyan-400 underline font-bold"
+                  >
+                    @sahenshaesports05
+                  </a>
+                </p>
+                <p>Support: Reach our admin team 24/7 on Telegram</p>
               </div>
             ) : (
               <div className="space-y-3 text-xs text-slate-300">
-                <p className="text-yellow-400 font-semibold">
-                  ⚠️ Direct Admin WhatsApp chat is reserved for VIP Members.
+                <p className="text-emerald-400 font-semibold">
+                  Official Telegram Support:{' '}
+                  <a
+                    href="https://t.me/sahenshaesports05"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-cyan-400 underline font-bold"
+                  >
+                    @sahenshaesports05
+                  </a>
                 </p>
                 <p>
-                  You can still use the <strong>AI Help Assistant</strong> anytime for 24/7 instant support.
+                  You can also use the <strong>AI Help Assistant</strong> anytime for 24/7 instant answers.
                 </p>
                 <button
                   onClick={() => {

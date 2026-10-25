@@ -32,16 +32,26 @@ export const AiHelpView: React.FC = () => {
 
       {/* Screen Title & Subtitle matching Page 19 */}
       <div className="px-5 pt-4 pb-2">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400 flex items-center justify-center text-cyan-400">
-            <Bot className="w-6 h-6 stroke-[2]" />
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400 flex items-center justify-center text-cyan-400">
+              <Bot className="w-6 h-6 stroke-[2]" />
+            </div>
+            <div>
+              <h1 className="font-heading font-black text-xl text-slate-100 tracking-wide">
+                Ask Queries to AI
+              </h1>
+              <p className="text-xs text-slate-400">Instant answers about the app</p>
+            </div>
           </div>
-          <div>
-            <h1 className="font-heading font-black text-xl text-slate-100 tracking-wide">
-              Ask Queries to AI
-            </h1>
-            <p className="text-xs text-slate-400">Instant answers about the app</p>
-          </div>
+          <a
+            href="https://t.me/sahenshaesports05"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-3 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all"
+          >
+            Telegram
+          </a>
         </div>
       </div>
 

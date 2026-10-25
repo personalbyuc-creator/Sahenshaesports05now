@@ -51,15 +51,17 @@ export const HomeView: React.FC = () => {
         </button>
 
         {/* 4. Support */}
-        <button
-          onClick={() => navigateTo('ai_help')}
+        <a
+          href="https://t.me/sahenshaesports05"
+          target="_blank"
+          rel="noopener noreferrer"
           className="flex flex-col items-center group active:scale-95 transition-all"
         >
           <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-cyan-500/80 flex items-center justify-center text-cyan-400 group-hover:border-cyan-300 group-hover:shadow-[0_0_15px_rgba(6,182,212,0.5)] transition-all">
             <Headphones className="w-6 h-6" />
           </div>
           <span className="text-xs font-semibold text-slate-200 mt-2">Support</span>
-        </button>
+        </a>
       </div>
 
       {/* NEW: Dedicated Free Fire Challenge Mode Banner */}
