@@ -236,6 +236,7 @@ export interface GatewayOrder {
   status: 'created' | 'pending' | 'success' | 'failed' | 'mismatch';
   createdAt: number;
   paidAt?: number;
+  paymentUrl?: string;
   utr?: string;
   txnId?: string;
   note?: string;

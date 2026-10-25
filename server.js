@@ -209,8 +209,8 @@ function createZapService(deps) {
 // server.ts
 dotenv.config({ path: [".env.local", ".env"] });
 var PORT = Number(process.env.PORT) || 3e3;
-var DATABASE_URL = process.env.FIREBASE_DATABASE_URL || "https://sahensha-e-sport-5e2f7-default-rtdb.asia-southeast1.firebasedatabase.app";
-var PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "sahensha-e-sport-5e2f7";
+var DATABASE_URL = process.env.FIREBASE_DATABASE_URL || "https://sahenshaesports05-b3e70-default-rtdb.asia-southeast1.firebasedatabase.app";
+var PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "sahenshaesports05-b3e70";
 var zap = null;
 var setupError = "";
 function setup() {

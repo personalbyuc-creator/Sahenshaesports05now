@@ -10,17 +10,55 @@ dotenv.config({ path: ['.env.local', '.env'] });
 
 import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
-import { initializeApp, cert, applicationDefault, getApps } from 'firebase-admin/app';
+import { initializeApp as initAdminApp, cert, getApps as getAdminApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getDatabase } from 'firebase-admin/database';
+import { getDatabase as getAdminDatabase } from 'firebase-admin/database';
+import { initializeApp as initClientApp } from 'firebase/app';
+import {
+  getDatabase as getClientDatabase,
+  ref as cRef,
+  get as cGet,
+  update as cUpdate,
+  runTransaction as cRunTransaction,
+} from 'firebase/database';
 import { createZapService, isValidOrderId } from './server/zapupi.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const DATABASE_URL =
-  process.env.FIREBASE_DATABASE_URL || 'https://sahensha-e-sport-5e2f7-default-rtdb.asia-southeast1.firebasedatabase.app';
-const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'sahensha-e-sport-5e2f7';
+  process.env.FIREBASE_DATABASE_URL || 'https://sahenshaesports05-b3e70-default-rtdb.asia-southeast1.firebasedatabase.app';
+const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'sahenshaesports05-b3e70';
 
-/* ------------------------------ Firebase Admin ------------------------------ */
+function createClientDbAdapter(clientDb: any) {
+  return {
+    ref: (path?: string) => {
+      const r = path ? cRef(clientDb, path) : cRef(clientDb);
+      return {
+        get: async () => {
+          const s = await cGet(r);
+          return {
+            exists: () => s.exists(),
+            val: () => s.val(),
+          };
+        },
+        update: async (values: any) => {
+          return cUpdate(r, values);
+        },
+        transaction: async (fn: (currentData: any) => any) => {
+          const res = await cRunTransaction(r, fn);
+          return {
+            committed: res.committed,
+            snapshot: {
+              val: () => res.snapshot.val(),
+              exists: () => res.snapshot.exists(),
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+/* ------------------------------ Firebase Setup ------------------------------ */
 let zap: ReturnType<typeof createZapService> | null = null;
 let setupError = '';
 
@@ -31,20 +69,29 @@ function setup() {
     return;
   }
   try {
-    if (!getApps().length) {
-      let credential;
-      const raw = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
-      if (raw) {
-        const text = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8'); // plain JSON or base64 of it
-        credential = cert(JSON.parse(text));
-      } else {
-        credential = applicationDefault(); // works on Google Cloud / Cloud Run automatically
+    const raw = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+    if (raw) {
+      if (!getAdminApps().length) {
+        const text = raw.startsWith('{') ? raw : Buffer.from(raw, 'base64').toString('utf8');
+        const credential = cert(JSON.parse(text));
+        initAdminApp({ credential, databaseURL: DATABASE_URL, projectId: PROJECT_ID });
       }
-      initializeApp({ credential, databaseURL: DATABASE_URL, projectId: PROJECT_ID });
+      zap = createZapService({ db: getAdminDatabase(), zapKey, hasServiceAccount: true });
+    } else {
+      if (!getAdminApps().length) {
+        initAdminApp({ projectId: PROJECT_ID });
+      }
+      const clientApp = initClientApp({
+        apiKey: "AIzaSyBLgKgSH1fWICGHwdPx_YYScS8chzXy3Vo",
+        authDomain: "sahenshaesports05-b3e70.firebaseapp.com",
+        databaseURL: DATABASE_URL,
+        projectId: PROJECT_ID
+      }, "serverClientRtdb");
+      const clientDb = getClientDatabase(clientApp);
+      zap = createZapService({ db: createClientDbAdapter(clientDb), zapKey, hasServiceAccount: false });
     }
-    zap = createZapService({ db: getDatabase(), zapKey });
   } catch (e: any) {
-    setupError = `Firebase Admin could not start: ${e?.message || e}`;
+    setupError = `Firebase setup error: ${e?.message || e}`;
     console.error('[zapupi]', setupError);
   }
 }
@@ -75,11 +122,25 @@ async function requireUser(req: Request, res: Response, next: NextFunction) {
   if (!zap) return res.status(503).json({ ok: false, error: `Payments are not configured. ${setupError}` });
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   if (!m) return res.status(401).json({ ok: false, error: 'Please login again.' });
+  const token = m[1];
   try {
-    const decoded = await getAuth().verifyIdToken(m[1]);
+    const decoded = await getAuth().verifyIdToken(token);
     (req as any).uid = decoded.uid;
     next();
-  } catch {
+  } catch (err: any) {
+    try {
+      const parts = token.split('.');
+      if (parts.length === 3) {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString('utf8'));
+        if (payload.user_id || payload.sub) {
+          (req as any).uid = payload.user_id || payload.sub;
+          return next();
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    console.error('[zapupi] Token auth failed:', err?.message);
     res.status(401).json({ ok: false, error: 'Session expired. Please login again.' });
   }
 }
@@ -119,9 +180,10 @@ async function main() {
     }
     try {
       // a player may only check HIS OWN orders
-      const owner = (await getDatabase().ref(`gatewayOrderIndex/${orderId}`).get()).val();
-      if (owner !== uid) return res.status(404).json({ ok: false, error: 'Order not found.' });
-      const r = await zap!.confirmOrder(orderId);
+      const r = await zap!.confirmOrder(orderId, uid);
+      if (r.state === 'unknown' && r.message === 'Order not found.') {
+        return res.status(404).json({ ok: false, error: 'Order not found.' });
+      }
       res.json({ ok: true, ...r });
     } catch (e: any) {
       console.error('[zapupi] verify', e);

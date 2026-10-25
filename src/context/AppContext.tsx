@@ -28,7 +28,7 @@ import {
   sendPasswordResetEmail,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { ref, set, get, onValue, query, limitToLast, orderByChild } from 'firebase/database';
+import { ref, set, get, update, onValue, query, limitToLast, orderByChild } from 'firebase/database';
 import { isAdminEmail } from '../config/admin';
 import { toList, makeId, formatTs, num } from '../utils/format';
 import { applyReward, logTx, friendlyError, convertLegacyBonus } from '../services/wallet';
@@ -118,7 +118,7 @@ interface AppContextType {
   withdrawals: WithdrawalRequest[];
   requestDeposit: (amount: number, utr: string, method: string) => Promise<{ success: boolean; message: string }>;
   /** Online deposit through ZapUPI: creates the order on the server and opens the payment page (same tab). */
-  startGatewayDeposit: (amount: number) => Promise<{ success: boolean; message: string }>;
+  startGatewayDeposit: (amount: number) => Promise<{ success: boolean; message: string; paymentUrl?: string }>;
   /** Re-checks one online deposit with the gateway (the server credits the wallet if it was paid). */
   checkGatewayOrder: (orderId: string) => Promise<{ success: boolean; state: string; message: string }>;
   /** Called when the player comes back from the payment page (?order_id=...). */
@@ -540,8 +540,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unsubs.push(onValue(ref(db, `userMatches/${uid}`), (s) => setMyMatches((s.val() as Record<string, MyMatchEntry>) || {}), () => {}));
     unsubs.push(onValue(ref(db, `storeOrders/${uid}`), (s) => setOrders(toList<ProductOrder>(s.val()).filter((o: any) => o.status !== 'creating')), () => {}));
     unsubs.push(onValue(ref(db, `depositRequests/${uid}`), (s) => setDeposits(toList<DepositRequest>(s.val())), () => {}));
-    unsubs.push(onValue(ref(db, `gatewayOrders/${uid}`), (s) => setGatewayOrders(toList<GatewayOrder>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, `withdrawals/${uid}`), (s) => setWithdrawals(toList<WithdrawalRequest>(s.val()).filter((w: any) => w.status !== 'creating')), () => {}));
+    try {
+      const localOrders = JSON.parse(localStorage.getItem(`localGatewayOrders:${uid}`) || '[]');
+      if (Array.isArray(localOrders) && localOrders.length > 0) setGatewayOrders(localOrders);
+    } catch {
+      /* ignore */
+    }
+    unsubs.push(
+      onValue(
+        ref(db, `gatewayOrders/${uid}`),
+        (s) => {
+          if (s.exists()) setGatewayOrders(toList<GatewayOrder>(s.val()));
+        },
+        () => {}
+      )
+    );
     unsubs.push(onValue(query(ref(db, `userNotifs/${uid}`), orderByChild('createdAt'), limitToLast(50)), (s) => setPersonalNotifs(toList<AppNotification>(s.val())), () => {}));
     return () => unsubs.forEach((u) => u());
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -677,12 +691,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const startGatewayDeposit = async (amount: number) => {
     sound.playTap();
-    if (!uid) return { success: false, message: 'Please login again.' };
+    if (!uid) return { success: false, message: 'Please login first to deposit funds.' };
     const r = await createGatewayOrder(amount);
     if (!r.ok || !r.paymentUrl) return { success: false, message: r.error || 'Could not start the payment. Please try again.' };
-    // SAME tab (no popup) – the gateway sends the player back to the site after payment
-    window.location.href = r.paymentUrl;
-    return { success: true, message: 'Opening secure payment page…' };
+    if (r.orderId) {
+      const orderItem: GatewayOrder = {
+        id: r.orderId,
+        uid,
+        amount,
+        status: 'pending',
+        paymentUrl: r.paymentUrl,
+        createdAt: Date.now(),
+      };
+      setGatewayOrders((prev) => [orderItem, ...prev.filter((o) => o.id !== r.orderId)]);
+      try {
+        const k = `localGatewayOrders:${uid}`;
+        const existing = JSON.parse(localStorage.getItem(k) || '[]');
+        localStorage.setItem(k, JSON.stringify([orderItem, ...existing.filter((x: any) => x.id !== r.orderId)].slice(0, 30)));
+      } catch {
+        /* ignore */
+      }
+      update(ref(db, `gatewayOrders/${uid}/${r.orderId}`), orderItem).catch(() => {});
+    }
+    try {
+      window.location.href = r.paymentUrl;
+    } catch (e) {
+      console.warn('Navigation error:', e);
+    }
+    return { success: true, paymentUrl: r.paymentUrl, message: 'Opening secure payment page…' };
   };
 
   const checkGatewayOrder = async (orderId: string) => {

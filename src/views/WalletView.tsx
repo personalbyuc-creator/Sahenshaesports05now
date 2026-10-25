@@ -30,6 +30,7 @@ export const WalletView: React.FC = () => {
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [depositAmount, setDepositAmount] = useState<number>(100);
   const [depositMsg, setDepositMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [gatewayUrl, setGatewayUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const autoChecked = useRef<Set<string>>(new Set());
@@ -62,8 +63,10 @@ export const WalletView: React.FC = () => {
     if (busy) return;
     setBusy(true);
     setDepositMsg(null);
+    setGatewayUrl(null);
     const res = await startGatewayDeposit(depositAmount);
     if (res.success) {
+      if (res.paymentUrl) setGatewayUrl(res.paymentUrl);
       setDepositMsg({ text: res.message }); // page is navigating to the payment screen – keep the button locked
       setTimeout(() => setBusy(false), 8000); // (in case the player comes back with the browser back button)
       return;
@@ -442,6 +445,17 @@ export const WalletView: React.FC = () => {
               >
                 {busy ? 'Opening payment…' : `Pay ₹${depositAmount || 0}`}
               </button>
+
+              {gatewayUrl && (
+                <a
+                  href={gatewayUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block text-center w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-3 px-2 rounded-xl text-xs uppercase tracking-wider shadow-lg animate-pulse"
+                >
+                  👉 Tap Here to Open Payment Gateway
+                </a>
+              )}
             </form>
           </div>
         </div>

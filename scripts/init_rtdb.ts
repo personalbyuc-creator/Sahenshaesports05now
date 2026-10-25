@@ -3,14 +3,14 @@ import { getAuth, signInWithEmailAndPassword } from "firebase/auth";
 import { getDatabase, ref, get, set } from "firebase/database";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAiJwPWkXgvVky0Ad3bq21DrN7Ut9yxurc",
-  authDomain: "sahensha-e-sport-5e2f7.firebaseapp.com",
-  databaseURL: "https://sahensha-e-sport-5e2f7-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "sahensha-e-sport-5e2f7",
-  storageBucket: "sahensha-e-sport-5e2f7.firebasestorage.app",
-  messagingSenderId: "765869121626",
-  appId: "1:765869121626:web:67603c37ed08cea6793863",
-  measurementId: "G-F3QS9NMEKX"
+  apiKey: "AIzaSyBLgKgSH1fWICGHwdPx_YYScS8chzXy3Vo",
+  authDomain: "sahenshaesports05-b3e70.firebaseapp.com",
+  databaseURL: "https://sahenshaesports05-b3e70-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "sahenshaesports05-b3e70",
+  storageBucket: "sahenshaesports05-b3e70.firebasestorage.app",
+  messagingSenderId: "335894386907",
+  appId: "1:335894386907:web:c9880609b42727b9ed54fe",
+  measurementId: "G-VPXS9H4LY3"
 };
 
 const app = initializeApp(firebaseConfig);

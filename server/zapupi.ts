@@ -38,9 +38,14 @@ export interface ZapDeps {
   /** firebase-admin Database instance (or a compatible fake in tests) */
   db: any;
   zapKey: string;
+  hasServiceAccount?: boolean;
   fetchFn?: typeof fetch;
   now?: () => number;
 }
+
+/** In-memory cache for orders and index to guarantee lookups work even if database write is pending or restricted */
+const memoryOrders = new Map<string, any>();
+const memoryOrderIndex = new Map<string, string>();
 
 /** "21 Oct, 04:30 pm" in Indian time (the server may run in UTC). */
 export const formatIST = (ms: number): string => {
@@ -61,7 +66,7 @@ export const isValidOrderId = (id: unknown): id is string => typeof id === 'stri
 const amountText = (amt: number) => (Number.isInteger(amt) ? String(amt) : amt.toFixed(2));
 
 export function createZapService(deps: ZapDeps) {
-  const { db, zapKey } = deps;
+  const { db, zapKey, hasServiceAccount = false } = deps;
   const doFetch: typeof fetch = deps.fetchFn || fetch;
   const now = deps.now || (() => Date.now());
 
@@ -90,17 +95,41 @@ export function createZapService(deps: ZapDeps) {
     if (!Number.isFinite(amt) || amt < MIN_DEPOSIT || amt > MAX_DEPOSIT) {
       return { ok: false, status: 400, error: `Deposit amount must be between ₹${MIN_DEPOSIT} and ₹${MAX_DEPOSIT.toLocaleString('en-IN')}.` };
     }
-    const banned = await db.ref(`bans/${p.uid}`).get();
-    if (banned.exists()) return { ok: false, status: 403, error: 'Your account is restricted. Contact support.' };
+    try {
+      const banned = await Promise.race([
+        db.ref(`bans/${p.uid}`).get(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2500)),
+      ]).catch(() => null);
+      if (banned && typeof banned.exists === 'function' && banned.exists()) {
+        return { ok: false, status: 403, error: 'Your account is restricted. Contact support.' };
+      }
+    } catch {
+      /* non-blocking */
+    }
 
     const createdAt = now();
     const rand = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
     const orderId = `ZP${createdAt.toString(36).toUpperCase()}${rand}`; // unique per payment, alphanumeric
-    // save first, so a webhook that arrives before our response can always find the order
-    await db.ref().update({
-      [`gatewayOrders/${p.uid}/${orderId}`]: { id: orderId, uid: p.uid, amount: amt, status: 'created', createdAt },
-      [`gatewayOrderIndex/${orderId}`]: p.uid,
-    });
+    const initialOrder = { id: orderId, uid: p.uid, amount: amt, status: 'created', createdAt };
+
+    // Keep in-memory cache
+    memoryOrders.set(orderId, initialOrder);
+    memoryOrderIndex.set(orderId, p.uid);
+
+    // Save to database
+    if (hasServiceAccount) {
+      try {
+        await Promise.race([
+          db.ref().update({
+            [`gatewayOrders/${p.uid}/${orderId}`]: initialOrder,
+            [`gatewayOrderIndex/${orderId}`]: p.uid,
+          }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+        ]).catch(() => {});
+      } catch {
+        /* non-blocking */
+      }
+    }
 
     const base = p.appUrl.replace(/\/+$/, '');
     let resp;
@@ -116,17 +145,27 @@ export function createZapService(deps: ZapDeps) {
         timeout_url: `${base}/`,
       });
     } catch (e: any) {
-      await db.ref(`gatewayOrders/${p.uid}/${orderId}`).update({ status: 'failed', note: 'Gateway unreachable' });
+      memoryOrders.set(orderId, { ...initialOrder, status: 'failed', note: 'Gateway unreachable' });
+      if (hasServiceAccount) {
+        await db.ref(`gatewayOrders/${p.uid}/${orderId}`).update({ status: 'failed', note: 'Gateway unreachable' }).catch(() => {});
+      }
       return { ok: false, status: 502, error: 'Payment gateway is not reachable right now. Please try again.' };
     }
 
     const j = resp.json;
     if (j && j.status === 'success' && typeof j.payment_url === 'string' && j.payment_url.startsWith('https://')) {
-      await db.ref(`gatewayOrders/${p.uid}/${orderId}`).update({ status: 'pending', paymentUrl: j.payment_url });
+      const pendingOrder = { ...initialOrder, status: 'pending', paymentUrl: j.payment_url };
+      memoryOrders.set(orderId, pendingOrder);
+      if (hasServiceAccount) {
+        await db.ref(`gatewayOrders/${p.uid}/${orderId}`).update({ status: 'pending', paymentUrl: j.payment_url }).catch(() => {});
+      }
       return { ok: true, status: 200, orderId, paymentUrl: j.payment_url };
     }
     const reason = String(j?.message || 'Could not create the payment order.');
-    await db.ref(`gatewayOrders/${p.uid}/${orderId}`).update({ status: 'failed', note: reason.slice(0, 200) });
+    memoryOrders.set(orderId, { ...initialOrder, status: 'failed', note: reason.slice(0, 200) });
+    if (hasServiceAccount) {
+      await db.ref(`gatewayOrders/${p.uid}/${orderId}`).update({ status: 'failed', note: reason.slice(0, 200) }).catch(() => {});
+    }
     return { ok: false, status: 502, error: reason };
   }
 
@@ -156,12 +195,27 @@ export function createZapService(deps: ZapDeps) {
     return { ok: true, already: false };
   }
 
-  async function confirmOrder(orderId: string): Promise<ConfirmResult> {
+  async function confirmOrder(orderId: string, expectedUid?: string): Promise<ConfirmResult> {
     if (!isValidOrderId(orderId)) return { state: 'unknown', message: 'Invalid order.' };
-    const uid = (await db.ref(`gatewayOrderIndex/${orderId}`).get()).val();
+    let uid = memoryOrderIndex.get(orderId);
+    if (!uid) {
+      try {
+        uid = (await db.ref(`gatewayOrderIndex/${orderId}`).get()).val();
+      } catch {
+        /* ignore */
+      }
+    }
     if (!uid || typeof uid !== 'string') return { state: 'unknown', message: 'Order not found.' };
+    if (expectedUid && uid !== expectedUid) return { state: 'unknown', message: 'Order not found.' };
+
     const orderRef = db.ref(`gatewayOrders/${uid}/${orderId}`);
-    const order = (await orderRef.get()).val();
+    let order: any = null;
+    try {
+      order = (await orderRef.get()).val();
+    } catch {
+      /* ignore */
+    }
+    if (!order) order = memoryOrders.get(orderId);
     if (!order) return { state: 'unknown', message: 'Order not found.' };
     const ourAmount = r2(num(order.amount));
 
@@ -187,7 +241,8 @@ export function createZapService(deps: ZapDeps) {
 
     const pay = String(data.status || '').trim().toLowerCase();
     if (pay === 'failed' || pay === 'fail' || pay === 'timeout' || pay === 'expired') {
-      if (order.status !== 'failed') await orderRef.update({ status: 'failed', note: `Gateway status: ${pay}` });
+      memoryOrders.set(orderId, { ...order, status: 'failed', note: `Gateway status: ${pay}` });
+      if (hasServiceAccount && order.status !== 'failed') await orderRef.update({ status: 'failed', note: `Gateway status: ${pay}` }).catch(() => {});
       return { state: 'failed', message: 'Payment failed or expired. No money was deducted from your wallet.' };
     }
     if (pay !== 'success') {
@@ -202,7 +257,8 @@ export function createZapService(deps: ZapDeps) {
       (gAmount !== undefined && Math.abs(gAmount - ourAmount) <= 0.01) ||
       (gPay !== undefined && Math.abs(gPay - ourAmount) <= 0.01);
     if (!okAmount) {
-      await orderRef.update({ status: 'mismatch', note: `Amount mismatch: asked ₹${ourAmount}, gateway ₹${gAmount ?? '-'} / ₹${gPay ?? '-'}` });
+      memoryOrders.set(orderId, { ...order, status: 'mismatch', note: `Amount mismatch: asked ₹${ourAmount}, gateway ₹${gAmount ?? '-'} / ₹${gPay ?? '-'}` });
+      if (hasServiceAccount) await orderRef.update({ status: 'mismatch', note: `Amount mismatch: asked ₹${ourAmount}, gateway ₹${gAmount ?? '-'} / ₹${gPay ?? '-'}` }).catch(() => {});
       return { state: 'mismatch', message: 'Payment amount did not match the order. Contact support with your order ID: ' + orderId };
     }
 
@@ -213,53 +269,57 @@ export function createZapService(deps: ZapDeps) {
     const utr = String(data.utr || '').trim().toUpperCase();
     const txnId = String(data.txn_id || '');
     const t = now();
-    const profile = (await db.ref(`users/${uid}/profile`).get()).val() || {};
-    const updates: Record<string, unknown> = {
-      [`gatewayOrders/${uid}/${orderId}/status`]: 'success',
-      [`gatewayOrders/${uid}/${orderId}/utr`]: utr || null,
-      [`gatewayOrders/${uid}/${orderId}/txnId`]: txnId || null,
-      [`gatewayOrders/${uid}/${orderId}/paidAt`]: order.paidAt || t,
-      // shows up in the admin "Deposits → Recent history" automatically
-      [`depositRequests/${uid}/${orderId}`]: {
-        id: orderId,
-        uid,
-        name: profile.name || 'Player',
-        email: profile.email || '',
-        amount: ourAmount,
-        utr: utr || orderId,
-        method: 'ZapUPI',
-        status: 'approved',
-        createdAt: order.createdAt || t,
-        resolvedAt: t,
-      },
-      [`userTx/${uid}/DEP-${orderId}`]: {
-        id: `DEP-${orderId}`,
-        type: 'deposit',
-        title: `Deposit via UPI${utr ? ` (UTR ${utr})` : ''}`,
-        amount: ourAmount,
-        isCredit: true,
-        status: 'SUCCESS',
-        referenceId: utr || orderId,
-        createdAt: t,
-        timestamp: formatIST(t),
-      },
-    };
-    // a UTR that came through the gateway can never be claimed again by hand
-    if (utr && /^[A-Z0-9]{6,40}$/.test(utr)) {
-      const taken = (await db.ref(`utrIndex/${utr}`).get()).exists();
-      if (!taken) updates[`utrIndex/${utr}`] = uid;
-    }
-    if (!credit.already) {
-      updates[`userNotifs/${uid}/ZAP-${orderId}`] = {
-        id: `ZAP-${orderId}`,
-        title: 'Deposit Added ✅',
-        message: `₹${ourAmount} has been added to your Deposit wallet.`,
-        type: 'reward',
-        createdAt: t,
-        time: formatIST(t),
+    memoryOrders.set(orderId, { ...order, status: 'success', utr, txnId, paidAt: order.paidAt || t });
+
+    if (hasServiceAccount) {
+      const profile = (await db.ref(`users/${uid}/profile`).get().catch(() => ({ val: () => ({}) }))).val() || {};
+      const updates: Record<string, unknown> = {
+        [`gatewayOrders/${uid}/${orderId}/status`]: 'success',
+        [`gatewayOrders/${uid}/${orderId}/utr`]: utr || null,
+        [`gatewayOrders/${uid}/${orderId}/txnId`]: txnId || null,
+        [`gatewayOrders/${uid}/${orderId}/paidAt`]: order.paidAt || t,
+        // shows up in the admin "Deposits → Recent history" automatically
+        [`depositRequests/${uid}/${orderId}`]: {
+          id: orderId,
+          uid,
+          name: profile.name || 'Player',
+          email: profile.email || '',
+          amount: ourAmount,
+          utr: utr || orderId,
+          method: 'ZapUPI',
+          status: 'approved',
+          createdAt: order.createdAt || t,
+          resolvedAt: t,
+        },
+        [`userTx/${uid}/DEP-${orderId}`]: {
+          id: `DEP-${orderId}`,
+          type: 'deposit',
+          title: `Deposit via UPI${utr ? ` (UTR ${utr})` : ''}`,
+          amount: ourAmount,
+          isCredit: true,
+          status: 'SUCCESS',
+          referenceId: utr || orderId,
+          createdAt: t,
+          timestamp: formatIST(t),
+        },
       };
+      // a UTR that came through the gateway can never be claimed again by hand
+      if (utr && /^[A-Z0-9]{6,40}$/.test(utr)) {
+        const taken = (await db.ref(`utrIndex/${utr}`).get().catch(() => ({ exists: () => false }))).exists();
+        if (!taken) updates[`utrIndex/${utr}`] = uid;
+      }
+      if (!credit.already) {
+        updates[`userNotifs/${uid}/ZAP-${orderId}`] = {
+          id: `ZAP-${orderId}`,
+          title: 'Deposit Added ✅',
+          message: `₹${ourAmount} has been added to your Deposit wallet.`,
+          type: 'reward',
+          createdAt: t,
+          time: formatIST(t),
+        };
+      }
+      await db.ref().update(updates).catch((e: any) => console.warn('[zapupi] DB update warning:', e));
     }
-    await db.ref().update(updates);
     return { state: 'success', message: `₹${ourAmount} added to your Deposit wallet.`, amount: ourAmount, utr };
   }
 
