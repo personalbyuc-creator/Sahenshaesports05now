@@ -66,6 +66,13 @@ export const WalletView: React.FC = () => {
     setDepositMsg(null);
     setGatewayUrl(null);
     const res = await startGatewayDeposit(depositAmount);
+    if (res.success && res.popup) {
+      // payment popup is open inside the app – free the button, the wallet updates by itself
+      setBusy(false);
+      setShowDepositModal(false);
+      setDepositAmount(0);
+      return;
+    }
     if (res.success) {
       if (res.paymentUrl) setGatewayUrl(res.paymentUrl);
       setDepositMsg({ text: res.message }); // page is navigating to the payment screen – keep the button locked

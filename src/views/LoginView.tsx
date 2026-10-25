@@ -39,7 +39,7 @@ export const LoginView: React.FC = () => {
       <div className="absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-cyan-500/10 blur-3xl pointer-events-none" />
 
       <div className="flex flex-col items-center justify-center mb-8 relative">
-        <CrestLogo variant="minimal" size="lg" className="mb-5" />
+        <CrestLogo size="xl" className="mb-5" />
         <h1 className="font-heading font-bold text-3xl tracking-wide text-center text-[#10e5a5] drop-shadow-[0_0_14px_rgba(16,229,165,0.45)] leading-tight">
           Sahensha e-Sport
         </h1>

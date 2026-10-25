@@ -88,3 +88,15 @@
 /* hide scrollbar on horizontally scrollable pill rows */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* loading screen */
+@keyframes loader-bar {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(380%); }
+}
+.animate-loader-bar { animation: loader-bar 1.4s infinite ease-in-out; }
+@keyframes loader-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.04); }
+}
+.animate-loader-float { animation: loader-float 2.2s infinite ease-in-out; }

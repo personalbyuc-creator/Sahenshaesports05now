@@ -33,11 +33,10 @@ import { isAdminEmail } from '../config/admin';
 import { toList, makeId, formatTs, num } from '../utils/format';
 import { applyReward, logTx, friendlyError, convertLegacyBonus } from '../services/wallet';
 import { joinMatchTx } from '../services/matches';
-import { createGatewayOrder, verifyGatewayOrder } from '../services/zapupi';
+import { createGatewayOrder, verifyGatewayOrder, openZapPayment } from '../services/zapupi';
 import { readStaff, StaffDoc, GameDoc } from '../services/admin';
 import { setAuditActor } from '../services/audit';
 import {
-  submitDepositRequest,
   submitWithdrawal,
   redeemPromoCode,
   placeStoreOrder,
@@ -116,13 +115,12 @@ interface AppContextType {
   transactions: Transaction[];
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
-  requestDeposit: (amount: number, utr: string, method: string) => Promise<{ success: boolean; message: string }>;
   /** Online deposit through ZapUPI: creates the order on the server and opens the payment page (same tab). */
-  startGatewayDeposit: (amount: number) => Promise<{ success: boolean; message: string; paymentUrl?: string }>;
+  startGatewayDeposit: (amount: number) => Promise<{ success: boolean; message: string; paymentUrl?: string; popup?: boolean }>;
   /** Re-checks one online deposit with the gateway (the server credits the wallet if it was paid). */
   checkGatewayOrder: (orderId: string) => Promise<{ success: boolean; state: string; message: string }>;
   /** Called when the player comes back from the payment page (?order_id=...). */
-  handleGatewayReturn: (orderId: string) => Promise<void>;
+  handleGatewayReturn: (orderId: string, opts?: { stay?: boolean }) => Promise<void>;
   gatewayOrders: GatewayOrder[];
   gatewayNotice: { text: string; error?: boolean } | null;
   clearGatewayNotice: () => void;
@@ -343,7 +341,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (snap.exists()) return;
 
     const email = (fbUser.email || '').toLowerCase();
-    const myCode = 'HENSHA' + Math.floor(1000 + Math.random() * 9000);
+    const myCode = 'SAHENSHA' + Math.floor(1000 + Math.random() * 9000);
     const profile: UserProfile = {
       name: displayName?.trim() || fbUser.displayName || email.split('@')[0] || 'Player',
       email,
@@ -675,13 +673,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /* ------------------------------- wallet ------------------------------- */
   const who = () => ({ uid: uid as string, name: user?.name || 'Player', email: user?.email || firebaseUser?.email || '' });
 
-  const requestDeposit = async (amount: number, utr: string, method: string) => {
-    sound.playTap();
-    if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await submitDepositRequest(who(), amount, utr, method);
-    if (!r.ok) return { success: false, message: r.error || 'Failed to submit deposit request.' };
-    return { success: true, message: `Deposit request of ₹${amount} submitted. Your wallet will be credited as soon as the admin verifies the payment (usually within a few minutes).` };
-  };
 
   const startGatewayDeposit = async (amount: number) => {
     sound.playTap();
@@ -689,12 +680,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const r = await createGatewayOrder(amount);
     if (!r.ok || !r.paymentUrl) return { success: false, message: r.error || 'Could not start the payment. Please try again.' };
     // the order record is written by the server only (players cannot create or edit gateway orders)
+    const orderId = r.orderId as string;
+    const paymentUrl = r.paymentUrl as string;
+    // 1) preferred: payment popup inside the app (no page change)
+    const opened = await openZapPayment(paymentUrl, {
+      onSuccess: () => void handleGatewayReturn(orderId, { stay: true }),
+      onFailed: () => void handleGatewayReturn(orderId, { stay: true }),
+      onTimeout: () => void handleGatewayReturn(orderId, { stay: true }),
+    });
+    if (opened) return { success: true, popup: true, paymentUrl, message: 'Complete the payment in the secure window. Your wallet updates automatically.' };
+    // 2) fallback: normal redirect to the payment page
     try {
-      window.location.href = r.paymentUrl;
+      window.location.href = paymentUrl;
     } catch (e) {
       console.warn('Navigation error:', e);
     }
-    return { success: true, paymentUrl: r.paymentUrl, message: 'Opening secure payment page…' };
+    return { success: true, paymentUrl, message: 'Opening secure payment page…' };
   };
 
   const checkGatewayOrder = async (orderId: string) => {
@@ -704,13 +705,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: r.state === 'success', state: String(r.state), message: r.message || '' };
   };
 
-  const handleGatewayReturn = async (orderId: string) => {
+  const handleGatewayReturn = async (orderId: string, opts: { stay?: boolean } = {}) => {
     const r = await checkGatewayOrder(orderId);
     setGatewayNotice({
       text: r.success ? `✅ ${r.message}` : r.state === 'pending' ? `⏳ ${r.message}` : `❌ ${r.message}`,
       error: !r.success && r.state !== 'pending',
     });
-    navigateTo('wallet');
+    if (!opts.stay) navigateTo('wallet');
   };
 
   const clearGatewayNotice = () => setGatewayNotice(null);
@@ -891,7 +892,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         transactions,
         deposits,
         withdrawals,
-        requestDeposit,
         startGatewayDeposit,
         checkGatewayOrder,
         handleGatewayReturn,

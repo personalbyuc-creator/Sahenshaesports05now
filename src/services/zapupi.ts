@@ -39,3 +39,64 @@ export async function createGatewayOrder(amount: number) {
 export async function verifyGatewayOrder(orderId: string) {
   return post<{ state: GatewayState; message: string; amount: number; utr: string }>('verify', { orderId });
 }
+
+/* ------------------------------------------------------------------ */
+/* In-page payment popup (ZapUPI web-kit)                               */
+/* ------------------------------------------------------------------ */
+const KIT_URL = 'https://zapupi.com/single-html-web-kit.js';
+let kitPromise: Promise<any | null> | null = null;
+
+/** Loads the ZapUPI browser kit once. Resolves to window.ZapUPI, or null if it cannot be loaded. */
+export function loadZapKit(): Promise<any | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  const w = window as any;
+  if (w.ZapUPI) return Promise.resolve(w.ZapUPI);
+  if (kitPromise) return kitPromise;
+  kitPromise = new Promise((resolve) => {
+    const done = (v: any) => {
+      if (!v) kitPromise = null; // allow a retry next time
+      resolve(v);
+    };
+    const timer = setTimeout(() => done(w.ZapUPI || null), 7000);
+    const el = document.createElement('script');
+    el.src = KIT_URL;
+    el.async = true;
+    el.onload = () => {
+      clearTimeout(timer);
+      done(w.ZapUPI || null);
+    };
+    el.onerror = () => {
+      clearTimeout(timer);
+      done(null);
+    };
+    document.head.appendChild(el);
+  });
+  return kitPromise;
+}
+
+/**
+ * Opens the UPI / QR payment popup INSIDE the app (player stays on our page).
+ * The popup callbacks are only a "go and check" signal: the wallet is credited by our server after it
+ * has asked ZapUPI itself – so a fake callback can never add money.
+ * Returns false when the popup could not be opened (caller falls back to the normal redirect).
+ */
+export async function openZapPayment(
+  paymentUrl: string,
+  cb: { onSuccess: () => void; onFailed: () => void; onTimeout: () => void }
+): Promise<boolean> {
+  const kit = await loadZapKit();
+  if (!kit || typeof kit.loadPayment !== 'function') return false;
+  try {
+    if (typeof kit.setPaymentCallbacks === 'function') {
+      kit.setPaymentCallbacks({
+        onSuccess: () => cb.onSuccess(),
+        onFailed: () => cb.onFailed(),
+        onTimeout: () => cb.onTimeout(),
+      });
+    }
+    kit.loadPayment(paymentUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}

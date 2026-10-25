@@ -60,7 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             </span>
             <div className="relative overflow-hidden w-full whitespace-nowrap">
               <span className="font-heading font-bold text-sm tracking-widest text-emerald-400 uppercase drop-shadow-[0_0_8px_rgba(52,211,153,0.6)]">
-                HENSHA E-SPORT
+                SAHENSHA ESPORTS
               </span>
             </div>
           </div>

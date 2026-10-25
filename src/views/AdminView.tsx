@@ -7,6 +7,8 @@ import { Stat, Card, Btn, useToast, DialogHost } from './admin/ui';
 import { useDbValue } from '../hooks/useDb';
 import { AdminCategories } from './admin/AdminCategories';
 import { AdminStaff } from './admin/AdminStaff';
+import { auth } from '../config/firebase';
+import { formatTs } from '../utils/format';
 import { AdminMatches } from './admin/AdminMatches';
 import { AdminMoney, useMoneyQueues } from './admin/AdminMoney';
 import { AdminUsers } from './admin/AdminUsers';
@@ -34,6 +36,22 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
   const { matches, games } = useApp();
   const { challenges } = useChallenge();
   const usersCount = Object.keys(useDbValue<Record<string, any>>('users').data || {}).length;
+  const cleanup = useDbValue<{ at?: number; deleted?: Record<string, number> }>('config/cleanup').data;
+  const [cleaning, setCleaning] = useState(false);
+  const [cleanMsg, setCleanMsg] = useState('');
+  const runCleanup = async () => {
+    setCleaning(true);
+    setCleanMsg('');
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/cleanup', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const j = await res.json().catch(() => null);
+      setCleanMsg(j?.ok ? `Done – removed ${Object.values<number>(j.deleted || {}).reduce((a, b) => a + b, 0)} old records.` : j?.error || 'Cleanup is not available here (works on the live Vercel site).');
+    } catch {
+      setCleanMsg('Cleanup is not available here (works on the live Vercel site).');
+    }
+    setCleaning(false);
+  };
   const { deposits, withdrawals } = useMoneyQueues();
   const pd = deposits.filter((d) => d.status === 'pending');
   const pw = withdrawals.filter((w) => w.status === 'pending');
@@ -51,6 +69,13 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
       </div>
       {(pd.length > 0 || pw.length > 0) && <Btn full tone="amber" onClick={() => go('money')}>Open money queue</Btn>}
       {disputes > 0 && <Btn full tone="danger" onClick={() => go('duels')}>⚠️ {disputes} challenge dispute(s)</Btn>}
+      <Card className="space-y-2">
+        <h4 className="text-[11px] font-bold text-cyan-400 uppercase tracking-wider">Auto cleanup (keeps the database light)</h4>
+        <p className="text-[11px] text-slate-400 leading-relaxed">Every night old notifications (24 h), wallet history & admin logs (7 days) and old finished payment records (30 days) are deleted. Matches and results are never deleted.</p>
+        <p className="text-[11px] text-slate-500">Last cleanup: {cleanup?.at ? formatTs(cleanup.at) : 'not run yet'}{cleanup?.deleted ? ` • removed ${Object.values(cleanup.deleted).reduce((a, b) => a + b, 0)} records` : ''}</p>
+        <Btn full tone="ghost" disabled={cleaning} onClick={runCleanup}>{cleaning && <Loader2 className="w-4 h-4 animate-spin" />} Clean now</Btn>
+        {cleanMsg && <p className="text-[11px] text-amber-300">{cleanMsg}</p>}
+      </Card>
       <Card>
         <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider mb-1.5">How match day works</h4>
         <ol className="text-[11px] text-slate-400 space-y-1 list-decimal pl-4">
