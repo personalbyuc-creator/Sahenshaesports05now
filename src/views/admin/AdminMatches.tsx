@@ -22,6 +22,7 @@ import {
 import { scheduleLabel, toLocalInput, fromLocalInput, r2, num, toList } from '../../utils/format';
 import { DEFAULT_RULES } from '../MatchDetailView';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
+import { NumInput } from '../../components/NumInput';
 
 const statusBadge = (m: Match) => {
   if ((m as any).cancelling) return <Badge color="red">Refunding…</Badge>;
@@ -109,11 +110,11 @@ const MatchForm: React.FC<{ match?: Match; allowed?: string[]; onClose: () => vo
             </select>
           </Field>
           <Field label="Entry fee ₹" hint={locked ? 'Locked: players already joined' : undefined}>
-            <input type="number" min="0" disabled={locked} className={inputCls} value={f.entryFee} onChange={(e) => set({ entryFee: Number(e.target.value) })} />
+            <NumInput  min="0" disabled={locked} className={inputCls} value={f.entryFee} onChange={(e) => set({ entryFee: Number(e.target.value) })} />
           </Field>
-          <Field label="Per kill ₹"><input type="number" min="0" className={inputCls} value={f.perKill} onChange={(e) => set({ perKill: Number(e.target.value) })} /></Field>
-          <Field label="Total prize pool ₹"><input type="number" min="0" className={inputCls} value={f.totalPrize} onChange={(e) => set({ totalPrize: Number(e.target.value) })} /></Field>
-          <Field label="Total slots"><input type="number" min="1" className={inputCls} value={f.totalSlots} onChange={(e) => set({ totalSlots: Number(e.target.value) })} /></Field>
+          <Field label="Per kill ₹"><NumInput  min="0" className={inputCls} value={f.perKill} onChange={(e) => set({ perKill: Number(e.target.value) })} /></Field>
+          <Field label="Total prize pool ₹"><NumInput  min="0" className={inputCls} value={f.totalPrize} onChange={(e) => set({ totalPrize: Number(e.target.value) })} /></Field>
+          <Field label="Total slots"><NumInput  min="1" className={inputCls} value={f.totalSlots} onChange={(e) => set({ totalSlots: Number(e.target.value) })} /></Field>
         </div>
         <Field label="Start date & time">
           <input type="datetime-local" required className={inputCls} value={f.startText} onChange={(e) => set({ startText: e.target.value })} />
@@ -199,9 +200,9 @@ const ResultSheet: React.FC<{ match: Match; players: MatchParticipant[]; onClose
           <div key={r.p.uid} className="bg-[#050c0a] border border-slate-800 rounded-xl p-2.5 space-y-2">
             <div className="flex justify-between text-xs"><span className="font-bold text-slate-100 truncate">{r.p.inGameName}</span><span className="font-mono text-slate-500">{r.p.inGameId || ''}</span></div>
             <div className="grid grid-cols-3 gap-2">
-              <Field label="Rank"><input type="number" min="0" disabled={locked} className={inputCls} value={r.rank || ''} onChange={(e) => update(i, { rank: num(e.target.value) })} /></Field>
-              <Field label="Kills"><input type="number" min="0" disabled={locked} className={inputCls} value={r.kills || ''} onChange={(e) => update(i, { kills: num(e.target.value) })} /></Field>
-              <Field label="Prize ₹"><input type="number" min="0" disabled={locked} className={`${inputCls} text-emerald-300 font-bold`} value={r.prizeText} onChange={(e) => update(i, { prizeText: e.target.value, auto: false })} /></Field>
+              <Field label="Rank"><NumInput  min="0" disabled={locked} className={inputCls} value={r.rank || ''} onChange={(e) => update(i, { rank: num(e.target.value) })} /></Field>
+              <Field label="Kills"><NumInput  min="0" disabled={locked} className={inputCls} value={r.kills || ''} onChange={(e) => update(i, { kills: num(e.target.value) })} /></Field>
+              <Field label="Prize ₹"><NumInput  min="0" disabled={locked} className={`${inputCls} text-emerald-300 font-bold`} value={r.prizeText} onChange={(e) => update(i, { prizeText: e.target.value, auto: false })} /></Field>
             </div>
           </div>
         ))}

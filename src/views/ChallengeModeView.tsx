@@ -20,6 +20,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useChallenge } from '../context/ChallengeContext';
 import { TopBar } from '../components/TopBar';
+import { NumInput } from '../components/NumInput';
 import {
   GameCategory,
   ChallengeType,
@@ -708,8 +709,8 @@ export const ChallengeModeView: React.FC = () => {
                     </button>
                   ))}
                 </div>
-                <input
-                  type="number"
+                <NumInput
+                  
                   min="10"
                   max="5000"
                   value={entryFee}

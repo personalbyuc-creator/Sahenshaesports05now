@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Plus, Check, Fingerprint, Cpu, ArrowUpRight, ArrowDownLeft, ShieldCheck, History } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatTs } from '../utils/format';
+import { NumInput } from '../components/NumInput';
 
 export const WalletView: React.FC = () => {
   const {
@@ -28,7 +29,7 @@ export const WalletView: React.FC = () => {
 
   // Modals
   const [showDepositModal, setShowDepositModal] = useState(false);
-  const [depositAmount, setDepositAmount] = useState<number>(100);
+  const [depositAmount, setDepositAmount] = useState<number>(0);
   const [depositMsg, setDepositMsg] = useState<{ text: string; error?: boolean } | null>(null);
   const [gatewayUrl, setGatewayUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +37,7 @@ export const WalletView: React.FC = () => {
   const autoChecked = useRef<Set<string>>(new Set());
 
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
-  const [withdrawAmount, setWithdrawAmount] = useState<number>(100);
+  const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
   const [withdrawMethod, setWithdrawMethod] = useState<'upi' | 'bank'>('upi');
   const [payoutAddress, setPayoutAddress] = useState('');
   const [isInstantWithdraw, setIsInstantWithdraw] = useState(false);
@@ -420,8 +421,8 @@ export const WalletView: React.FC = () => {
               )}
               <div>
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">AMOUNT (₹)</label>
-                <input
-                  type="number"
+                <NumInput
+                  
                   min="10"
                   max="50000"
                   value={depositAmount}
@@ -500,8 +501,8 @@ export const WalletView: React.FC = () => {
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
                   AMOUNT TO WITHDRAW (₹) (Min ₹50)
                 </label>
-                <input
-                  type="number"
+                <NumInput
+                  
                   min="50"
                   max={winningsBalance}
                   value={withdrawAmount}

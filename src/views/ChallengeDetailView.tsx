@@ -18,6 +18,7 @@ import { useApp } from '../context/AppContext';
 import { useChallenge } from '../context/ChallengeContext';
 import { TopBar } from '../components/TopBar';
 import { sound } from '../utils/sound';
+import { NumInput } from '../components/NumInput';
 
 export const ChallengeDetailView: React.FC = () => {
   const { navigateTo } = useApp();
@@ -460,8 +461,8 @@ export const ChallengeDetailView: React.FC = () => {
                     <span className="text-[9px] text-slate-400 block mb-0.5">
                       {challenge.challenger.displayName}
                     </span>
-                    <input
-                      type="number"
+                    <NumInput
+                      
                       min="0"
                       max="15"
                       value={scoreChallenger}
@@ -473,8 +474,8 @@ export const ChallengeDetailView: React.FC = () => {
                     <span className="text-[9px] text-slate-400 block mb-0.5">
                       {challenge.opponent?.displayName || 'Opponent'}
                     </span>
-                    <input
-                      type="number"
+                    <NumInput
+                      
                       min="0"
                       max="15"
                       value={scoreOpponent}

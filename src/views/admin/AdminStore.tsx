@@ -6,6 +6,7 @@ import { ProductOrder, ProductItem } from '../../types';
 import { adminSetOrderStatus, adminSaveProduct } from '../../services/payments';
 import { makeId } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
+import { NumInput } from '../../components/NumInput';
 
 export const AdminStore: React.FC = () => {
   const { products } = useApp();
@@ -89,8 +90,8 @@ export const AdminStore: React.FC = () => {
         <Modal title={edit.title || 'New product'} onClose={() => setEdit(null)}>
           <Field label="Title"><input className={inputCls} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Price ₹"><input type="number" className={inputCls} value={edit.price} onChange={(e) => setEdit({ ...edit, price: Number(e.target.value) })} /></Field>
-            <Field label="Old price ₹"><input type="number" className={inputCls} value={edit.originalPrice || ''} onChange={(e) => setEdit({ ...edit, originalPrice: Number(e.target.value) || undefined })} /></Field>
+            <Field label="Price ₹"><NumInput  className={inputCls} value={edit.price} onChange={(e) => setEdit({ ...edit, price: Number(e.target.value) })} /></Field>
+            <Field label="Old price ₹"><NumInput  className={inputCls} value={edit.originalPrice || ''} onChange={(e) => setEdit({ ...edit, originalPrice: Number(e.target.value) || undefined })} /></Field>
             <Field label="Category"><select className={inputCls} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as any })}><option value="diamonds">diamonds</option><option value="pass">pass</option><option value="merch">merch</option><option value="accessories">accessories</option></select></Field>
             <Field label="Emoji icon"><input className={inputCls} value={edit.thumbnail} onChange={(e) => setEdit({ ...edit, thumbnail: e.target.value })} /></Field>
           </div>

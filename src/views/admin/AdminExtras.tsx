@@ -8,6 +8,7 @@ import { broadcastNotification } from '../../services/notify';
 import { ref, set } from 'firebase/database';
 import { db } from '../../config/firebase';
 import { Card, Badge, Btn, Field, inputCls, Empty, useToast, askConfirm, askPrompt } from './ui';
+import { NumInput } from '../../components/NumInput';
 
 export const AdminLuckyDraw: React.FC = () => {
   const { luckyDraws } = useApp();
@@ -41,10 +42,10 @@ export const AdminLuckyDraw: React.FC = () => {
         <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Gift className="w-4 h-4 text-emerald-400" /> New lucky draw</h3>
         <Field label="Title"><input required className={inputCls} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Royal Pass + 5000 Diamonds" /></Field>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Prize pool ₹"><input type="number" className={inputCls} value={f.pool} onChange={(e) => setF({ ...f, pool: e.target.value })} /></Field>
-          <Field label="Ticket ₹"><input type="number" className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
-          <Field label="Winners"><input type="number" className={inputCls} value={f.winners} onChange={(e) => setF({ ...f, winners: e.target.value })} /></Field>
-          <Field label="Total tickets"><input type="number" className={inputCls} value={f.tickets} onChange={(e) => setF({ ...f, tickets: e.target.value })} /></Field>
+          <Field label="Prize pool ₹"><NumInput  className={inputCls} value={f.pool} onChange={(e) => setF({ ...f, pool: e.target.value })} /></Field>
+          <Field label="Ticket ₹"><NumInput  className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          <Field label="Winners"><NumInput  className={inputCls} value={f.winners} onChange={(e) => setF({ ...f, winners: e.target.value })} /></Field>
+          <Field label="Total tickets"><NumInput  className={inputCls} value={f.tickets} onChange={(e) => setF({ ...f, tickets: e.target.value })} /></Field>
         </div>
         <Field label="Ends (text shown to players)"><input className={inputCls} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></Field>
         <p className="text-[10px] text-slate-500">Each winner gets ₹{Math.floor((+f.pool || 0) / Math.max(1, +f.winners || 1))}, paid to the Winnings wallet.</p>
@@ -92,8 +93,8 @@ export const AdminPromos: React.FC = () => {
         <div className="grid grid-cols-2 gap-2">
           <Field label="Code"><input required className={`${inputCls} uppercase font-mono`} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SAHENSHA50" /></Field>
           <Field label="Reward"><div className="text-xs text-slate-300 bg-[#080d1a] border border-[#1c2740] rounded-xl px-3 py-3">Cash ₹ → Deposit wallet</div></Field>
-          <Field label="Amount"><input type="number" className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
-          <Field label="Max uses (0 = ∞)"><input type="number" className={inputCls} value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} /></Field>
+          <Field label="Amount"><NumInput  className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+          <Field label="Max uses (0 = ∞)"><NumInput  className={inputCls} value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} /></Field>
         </div>
         <Btn type="submit" full>Save code</Btn>
         <p className="text-[10px] text-slate-500">Each player can use a code once. Codes live in the database – nothing is hard-coded in the app any more.</p>

@@ -5,6 +5,7 @@ import { DepositRequest, WithdrawalRequest } from '../../types';
 import { adminApproveDeposit, adminRejectDeposit, adminMarkWithdrawalPaid, adminRejectWithdrawal } from '../../services/payments';
 import { formatTs, relativeTime } from '../../utils/format';
 import { Card, Badge, Btn, Empty, useToast, askConfirm, askPrompt } from './ui';
+import { NumInput } from '../../components/NumInput';
 
 const flatten2 = <T,>(val: Record<string, Record<string, T>> | null): T[] =>
   Object.values(val || {}).flatMap((inner) => Object.values(inner || {})) as T[];
@@ -64,7 +65,7 @@ export const AdminMoney: React.FC = () => {
               </div>
               <p className="text-[10px] text-slate-500">Check this UTR in your bank/UPI app first. Credit exactly what you received.</p>
               <div className="flex gap-2 items-center">
-                <input type="number" className="w-24 bg-[#050c0a] border border-slate-700 rounded-xl px-2 py-2 text-xs font-mono text-slate-100" value={amounts[d.id] ?? d.amount} onChange={(e) => setAmounts({ ...amounts, [d.id]: e.target.value })} />
+                <NumInput  className="w-24 bg-[#050c0a] border border-slate-700 rounded-xl px-2 py-2 text-xs font-mono text-slate-100" value={amounts[d.id] ?? d.amount} onChange={(e) => setAmounts({ ...amounts, [d.id]: e.target.value })} />
                 <Btn small full disabled={busy === d.id} onClick={() => run(d.id, () => adminApproveDeposit(d, Number(amounts[d.id] ?? d.amount)), `₹${amounts[d.id] ?? d.amount} credited to ${d.name}.`)}>{busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Approve</Btn>
                 <Btn small tone="danger" disabled={busy === d.id} onClick={async () => { const n = await askPrompt('Reason for rejecting (shown to player):', 'Payment not received'); if (n !== null) run(d.id, () => adminRejectDeposit(d, n), 'Deposit rejected.'); }}><X className="w-3.5 h-3.5" /></Btn>
               </div>

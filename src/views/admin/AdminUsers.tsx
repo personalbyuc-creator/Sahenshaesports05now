@@ -12,6 +12,7 @@ import { ref, update } from 'firebase/database';
 import { db } from '../../config/firebase';
 import { makeId, num, formatTs, toList } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
+import { NumInput } from '../../components/NumInput';
 
 interface UserRow {
   uid: string;
@@ -107,7 +108,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
             <h4 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">Add / deduct money</h4>
             <div className="flex gap-2">
               <select className={`${inputCls} !w-auto`} value={kind} onChange={(e) => setKind(e.target.value as WalletKind)}><option value="deposit">Deposit</option><option value="winnings">Winnings</option></select>
-              <input type="number" min="0" className={`${inputCls} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <NumInput  min="0" className={`${inputCls} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} />
             </div>
             <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (shown to player, optional)" />
             <div className="grid grid-cols-2 gap-2">
