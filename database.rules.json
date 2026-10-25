@@ -233,16 +233,15 @@
     "gatewayOrders": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
       "$uid": {
-        ".read": "auth != null && (auth.uid === $uid || auth.token.email == 'sahenshaesports05@gmail.com')",
-        ".write": "auth != null && (auth.uid === $uid || auth.token.email == 'sahenshaesports05@gmail.com')"
+        ".read": "auth != null && auth.uid === $uid",
+        ".indexOn": [
+          "createdAt"
+        ]
       }
     },
     "gatewayOrderIndex": {
-      ".read": "auth != null",
-      "$orderId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
-      }
+      ".read": false,
+      ".write": false
     }
   }
 }

@@ -28,7 +28,7 @@ import {
   sendPasswordResetEmail,
   User as FirebaseUser,
 } from 'firebase/auth';
-import { ref, set, get, update, onValue, query, limitToLast, orderByChild } from 'firebase/database';
+import { ref, set, get, onValue, query, limitToLast, orderByChild } from 'firebase/database';
 import { isAdminEmail } from '../config/admin';
 import { toList, makeId, formatTs, num } from '../utils/format';
 import { applyReward, logTx, friendlyError, convertLegacyBonus } from '../services/wallet';
@@ -541,17 +541,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unsubs.push(onValue(ref(db, `storeOrders/${uid}`), (s) => setOrders(toList<ProductOrder>(s.val()).filter((o: any) => o.status !== 'creating')), () => {}));
     unsubs.push(onValue(ref(db, `depositRequests/${uid}`), (s) => setDeposits(toList<DepositRequest>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, `withdrawals/${uid}`), (s) => setWithdrawals(toList<WithdrawalRequest>(s.val()).filter((w: any) => w.status !== 'creating')), () => {}));
-    try {
-      const localOrders = JSON.parse(localStorage.getItem(`localGatewayOrders:${uid}`) || '[]');
-      if (Array.isArray(localOrders) && localOrders.length > 0) setGatewayOrders(localOrders);
-    } catch {
-      /* ignore */
-    }
     unsubs.push(
       onValue(
         ref(db, `gatewayOrders/${uid}`),
         (s) => {
-          if (s.exists()) setGatewayOrders(toList<GatewayOrder>(s.val()));
+          setGatewayOrders(toList<GatewayOrder>(s.val()));
         },
         () => {}
       )
@@ -694,25 +688,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!uid) return { success: false, message: 'Please login first to deposit funds.' };
     const r = await createGatewayOrder(amount);
     if (!r.ok || !r.paymentUrl) return { success: false, message: r.error || 'Could not start the payment. Please try again.' };
-    if (r.orderId) {
-      const orderItem: GatewayOrder = {
-        id: r.orderId,
-        uid,
-        amount,
-        status: 'pending',
-        paymentUrl: r.paymentUrl,
-        createdAt: Date.now(),
-      };
-      setGatewayOrders((prev) => [orderItem, ...prev.filter((o) => o.id !== r.orderId)]);
-      try {
-        const k = `localGatewayOrders:${uid}`;
-        const existing = JSON.parse(localStorage.getItem(k) || '[]');
-        localStorage.setItem(k, JSON.stringify([orderItem, ...existing.filter((x: any) => x.id !== r.orderId)].slice(0, 30)));
-      } catch {
-        /* ignore */
-      }
-      update(ref(db, `gatewayOrders/${uid}/${r.orderId}`), orderItem).catch(() => {});
-    }
+    // the order record is written by the server only (players cannot create or edit gateway orders)
     try {
       window.location.href = r.paymentUrl;
     } catch (e) {

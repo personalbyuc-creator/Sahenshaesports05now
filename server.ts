@@ -128,6 +128,10 @@ async function requireUser(req: Request, res: Response, next: NextFunction) {
     (req as any).uid = decoded.uid;
     next();
   } catch (err: any) {
+    // DEV ONLY (AI Studio preview): never accept unsigned tokens in production
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(401).json({ ok: false, error: 'Session expired. Please login again.' });
+    }
     try {
       const parts = token.split('.');
       if (parts.length === 3) {
