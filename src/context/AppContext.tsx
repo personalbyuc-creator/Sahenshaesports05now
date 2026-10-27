@@ -12,6 +12,11 @@ import {
   ProductItem,
   ProductOrder,
   MyMatchEntry,
+  BannerItem,
+  SocialLink,
+  ReferralConfig,
+  ReferralStats,
+  DEFAULT_REFERRAL,
   DepositRequest,
   GatewayOrder,
   WithdrawalRequest,
@@ -35,6 +40,7 @@ import { applyReward, logTx, friendlyError, convertLegacyBonus } from '../servic
 import { joinMatchTx } from '../services/matches';
 import { createGatewayOrder, verifyGatewayOrder, openZapPayment } from '../services/zapupi';
 import { readStaff, StaffDoc, GameDoc } from '../services/admin';
+import { captureReferralFromUrl, getPendingReferral, clearPendingReferral, claimReferral, checkReferral } from '../services/referral';
 import { setAuditActor } from '../services/audit';
 import {
   submitWithdrawal,
@@ -97,6 +103,8 @@ interface AppContextType {
   adminNeedsVerification: boolean;
   /** Active staff member (limited panel for assigned categories) */
   isStaff: boolean;
+  /** true when the logged in person may use this admin section (admin = everything, staff = ticked permissions) */
+  can: (perm: string) => boolean;
   staffCats: string[];
   staffName: string;
   banNotice: string | null;
@@ -143,6 +151,14 @@ interface AppContextType {
   executeSpin: () => Promise<WheelSegment>;
   executeScratch: () => Promise<{ amount: number; type: 'deposit' | 'coins' | 'spin' }>;
 
+  // Home banners, social / support links, referral
+  banners: BannerItem[];
+  socialLinks: SocialLink[];
+  referralConfig: ReferralConfig;
+  referralStats: ReferralStats;
+  referralInfo: { referredBy?: string; welcomeAmount?: number; rewarded?: boolean } | null;
+  pendingReferralCode: string;
+
   // Matches & Games
   games: GameItem[];
   matches: Match[];
@@ -183,6 +199,11 @@ export const DEFAULT_GAMES: GameDoc[] = [
   { id: 'hh', name: 'hh', tagline: 'Custom Elite Squads & Duos', kind: 'Tournament', image: '', bannerColor: 'from-emerald-950 to-teal-900', thumbnail: '150 × 150', order: 0 },
   { id: 'bgmi', name: 'Battle Royale MAX', tagline: 'Erangel / Miramar Classic', kind: 'Tournament', image: '', bannerColor: 'from-amber-950 to-orange-900', thumbnail: 'BGMI', order: 1 },
   { id: 'freefire', name: 'Free Fire e-Sport', tagline: 'Bermuda Clash Squad 4v4', kind: 'Tournament', image: '', bannerColor: 'from-cyan-950 to-blue-900', thumbnail: 'FF MAX', order: 2 },
+];
+
+export const DEFAULT_BANNERS: BannerItem[] = [
+  { id: 'default-win', type: 'text', title: 'Play • Compete • Win', subtitle: 'Join daily Free Fire tournaments and win real cash prizes every day.', theme: 'emerald', linkType: 'screen', linkValue: 'home', active: true, order: 0 },
+  { id: 'default-refer', type: 'text', title: 'Refer & Earn', subtitle: 'Invite friends – they get ₹5 on joining, you get rewarded when they play.', theme: 'cyan', linkType: 'screen', linkValue: 'refer_earn', active: true, order: 1 },
 ];
 
 export const DEFAULT_PRODUCTS: ProductItem[] = [
@@ -250,6 +271,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [dbProducts, setDbProducts] = useState<ProductItem[]>([]);
   const [dbGames, setDbGames] = useState<GameDoc[]>([]);
   const [gamesConfigured, setGamesConfigured] = useState(false);
+  const [dbBanners, setDbBanners] = useState<BannerItem[]>([]);
+  const [bannersConfigured, setBannersConfigured] = useState(false);
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+  const [referralConfig, setReferralConfig] = useState<ReferralConfig>(DEFAULT_REFERRAL);
+  const [referralStats, setReferralStats] = useState<ReferralStats>({ invited: 0, rewarded: 0, earned: 0 });
+  const [referralInfo, setReferralInfo] = useState<{ referredBy?: string; welcomeAmount?: number; rewarded?: boolean } | null>(null);
   const [staffDoc, setStaffDoc] = useState<StaffDoc | null>(null);
   const [banNotice, setBanNotice] = useState<string | null>(null);
   const staffRef = useRef<StaffDoc | null>(null);
@@ -267,6 +294,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const isStaff = !!staffDoc && staffDoc.active && !isAdminEmail(firebaseUser?.email);
   const staffCats = useMemo(() => Object.keys(staffDoc?.cats || {}), [staffDoc]);
+  // staff created before permissions existed only had categories → they keep matches access
+  const staffPerms = useMemo<Record<string, boolean>>(() => staffDoc?.perms || (staffDoc ? { matches: true } : {}), [staffDoc]);
+  const can = (perm: string): boolean => isAdmin || (isStaff && staffPerms[perm] === true);
 
   /* ----------------------------- navigation ----------------------------- */
   const tabFor = (screen: ScreenType): BottomTab | null =>
@@ -397,7 +427,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), pass);
       await ensureUserNode(cred.user, name, inviteCode);
       await sendEmailVerification(cred.user).catch(() => {});
-      return { ok: true, info: 'Account created! A verification link was sent to your email.' };
+      let info = 'Account created! A verification link was sent to your email.';
+      const code = (inviteCode || getPendingReferral()).trim();
+      if (code) {
+        const r = await claimReferral(code);
+        if (r.ok) info = `Account created! ${r.message || 'Referral applied.'}`;
+        clearPendingReferral();
+      }
+      return { ok: true, info };
     } catch (e) {
       return { ok: false, error: friendlyAuthError(e) };
     }
@@ -472,11 +509,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setDbProducts([]);
       setDbGames([]);
       setGamesConfigured(false);
+      setDbBanners([]);
+      setSocialLinks([]);
       setGlobalNotifs([]);
       return;
     }
     const unsubs: (() => void)[] = [];
     unsubs.push(onValue(ref(db, 'matches'), (s) => setMatches(toList<Match>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, 'banners'), (s) => setDbBanners(toList<BannerItem>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, 'config/bannersConfigured'), (s) => setBannersConfigured(s.val() === true), () => {}));
+    unsubs.push(onValue(ref(db, 'socialLinks'), (s) => setSocialLinks(toList<SocialLink>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, 'config/referral'), (s) => setReferralConfig({ ...DEFAULT_REFERRAL, ...(s.val() || {}) }), () => {}));
     unsubs.push(onValue(ref(db, 'games'), (s) => setDbGames(toList<GameDoc>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'config/gamesConfigured'), (s) => setGamesConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'luckyDraws'), (s) => setLuckyDraws(toList<LuckyDrawItem>(s.val())), () => {}));
@@ -548,10 +591,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         () => {}
       )
     );
+    unsubs.push(onValue(ref(db, `referralStats/${uid}`), (s) => setReferralStats({ invited: 0, rewarded: 0, earned: 0, ...(s.val() || {}) }), () => {}));
+    unsubs.push(onValue(ref(db, `referrals/${uid}`), (s) => setReferralInfo(s.exists() ? { referredBy: s.val().code, welcomeAmount: s.val().welcomeAmount, rewarded: !!s.val().rewarded } : null), () => {}));
     unsubs.push(onValue(query(ref(db, `userNotifs/${uid}`), orderByChild('createdAt'), limitToLast(50)), (s) => setPersonalNotifs(toList<AppNotification>(s.val())), () => {}));
     return () => unsubs.forEach((u) => u());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
+
+  // ?ref=CODE from a shared invite link
+  useEffect(() => {
+    captureReferralFromUrl();
+  }, []);
+
+  // silent referral progress check (pays the friend who invited this player once the conditions are met)
+  useEffect(() => {
+    if (!uid || isStaff) return;
+    const t = setTimeout(() => void checkReferral(), 4000);
+    return () => clearTimeout(t);
+  }, [uid, isStaff]);
 
   // staff record + live ban check
   useEffect(() => {
@@ -632,6 +689,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const products = dbProducts.length > 0 ? dbProducts : DEFAULT_PRODUCTS;
 
+  // Home banners come from the database; two built-in text banners show until the admin saves their own
+  const banners = useMemo<BannerItem[]>(() => {
+    const src = dbBanners.length > 0 || bannersConfigured ? dbBanners : DEFAULT_BANNERS;
+    return src.filter((b) => b.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  }, [dbBanners, bannersConfigured]);
+
   const spinEarnedCoins = useMemo(() => transactions.filter((t) => t.type === 'spin_win').reduce((s, t) => s + t.amount, 0), [transactions]);
   const scratchEarnedCoins = useMemo(() => transactions.filter((t) => t.type === 'scratch_win').reduce((s, t) => s + t.amount, 0), [transactions]);
 
@@ -711,6 +774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       text: r.success ? `✅ ${r.message}` : r.state === 'pending' ? `⏳ ${r.message}` : `❌ ${r.message}`,
       error: !r.success && r.state !== 'pending',
     });
+    if (r.success) void checkReferral();
     if (!opts.stay) navigateTo('wallet');
   };
 
@@ -765,6 +829,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName);
     if (!r.ok) return { success: false, message: r.error || 'Failed to join match.' };
     sound.playCoin();
+    void checkReferral();
     return { success: true, message: r.message || 'Joined match successfully.' };
   };
 
@@ -876,6 +941,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         isAdmin,
         adminNeedsVerification,
         isStaff,
+        can,
         staffCats,
         staffName: staffDoc?.name || '',
         banNotice,
@@ -909,6 +975,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         scratchMatchProgress: scratchMatchCount,
         executeSpin,
         executeScratch,
+        banners,
+        socialLinks,
+        referralConfig,
+        referralStats,
+        referralInfo,
+        pendingReferralCode: getPendingReferral(),
         games,
         matches: sortedMatches,
         myMatches,

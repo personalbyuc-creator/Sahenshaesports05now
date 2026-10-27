@@ -17,6 +17,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SocialLinksSection } from '../components/SocialLinksSection';
 
 export const ProfileView: React.FC = () => {
   const { user, logout, navigateTo, isAdmin, adminNeedsVerification, isStaff } = useApp();
@@ -118,24 +119,8 @@ export const ProfileView: React.FC = () => {
           </div>
         </button>
 
-        {/* 5. Help & Support */}
-        <a
-          href="https://t.me/sahenshaesports05"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full bg-[#08120f] hover:bg-[#0c1a16] border border-slate-800/80 rounded-2xl px-4 py-3.5 flex items-center justify-between text-left transition-colors"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-              <Headphones className="w-4 h-4" />
-            </div>
-            <div>
-              <span className="text-sm font-semibold text-slate-200 block">Help & Support</span>
-              <span className="text-[10px] text-emerald-400/90 font-mono block">Telegram: @sahenshaesports05</span>
-            </div>
-          </div>
-          <ChevronRight className="w-4 h-4 text-slate-500" />
-        </a>
+        {/* 5. Community & Help & Support (admin controlled) */}
+        <SocialLinksSection />
 
         {/* 6. Ask Queries to AI */}
         <button

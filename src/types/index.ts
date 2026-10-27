@@ -285,3 +285,55 @@ export interface PromoCode {
   active: boolean;
   createdAt?: number;
 }
+
+export type BannerTheme = 'emerald' | 'cyan' | 'amber' | 'purple' | 'rose';
+export type BannerLinkType = 'none' | 'url' | 'match' | 'category' | 'screen';
+
+export interface BannerItem {
+  id: string;
+  /** image banner (picture URL) or text banner (coloured card with title + subtitle) */
+  type: 'image' | 'text';
+  image?: string;
+  title?: string;
+  subtitle?: string;
+  theme?: BannerTheme;
+  linkType: BannerLinkType;
+  /** url | match id | category id | screen name (wallet, refer_earn, challenge_mode, spin_to_win …) */
+  linkValue?: string;
+  active: boolean;
+  order: number;
+  createdAt?: number;
+}
+
+export interface SocialLink {
+  id: string;
+  title: string;
+  url: string;
+  /** preset icon id (youtube, telegram …) */
+  icon: string;
+  /** custom logo (image link or a small uploaded image as data URL) */
+  iconUrl?: string;
+  /** channel = "join / follow us" , support = help & contact */
+  kind: 'channel' | 'support';
+  note?: string;
+  active: boolean;
+  order: number;
+}
+
+export interface ReferralConfig {
+  enabled: boolean;
+  /** ₹ the new player gets (Deposit wallet) the moment he joins with a referral code */
+  welcomeAmount: number;
+  /** ₹ the referrer gets after the friend has deposited minDeposit AND joined minMatches match(es) */
+  referrerReward: number;
+  minDeposit: number;
+  minMatches: number;
+}
+
+export const DEFAULT_REFERRAL: ReferralConfig = { enabled: true, welcomeAmount: 5, referrerReward: 10, minDeposit: 20, minMatches: 1 };
+
+export interface ReferralStats {
+  invited: number;
+  rewarded: number;
+  earned: number;
+}

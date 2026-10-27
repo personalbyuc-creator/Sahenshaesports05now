@@ -76,7 +76,8 @@ const isLegacyMock = (c: ChallengeItem) =>
   [c.challenger?.userId, c.opponent?.userId].some((u) => u === 'current-user' || (u || '').startsWith('usr-bot-'));
 
 export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { firebaseUser, user, isAdmin, showToast } = useApp();
+  const { firebaseUser, user, isAdmin: isRealAdmin, can, showToast } = useApp();
+  const isAdmin = isRealAdmin || can('duels'); // staff with the Duels permission can run room / dispute actions
   const myId = firebaseUser?.uid || '';
   const [raw, setRaw] = useState<ChallengeItem[]>([]);
   const [rooms, setRooms] = useState<Record<string, { roomId: string; roomPassword: string; releasedAt?: number }>>({});
@@ -360,7 +361,7 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   };
 
   const setAdminCommissionPercent = (percent: number) => {
-    if (!isAdmin) return;
+    if (!isRealAdmin) return;
     setCommission(percent);
     set(ref(db, 'config/commission'), percent).catch(() => {});
   };

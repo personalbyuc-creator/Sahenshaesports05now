@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Search, UserPlus, ShieldCheck, Activity, Sparkles, KeyRound, Power, Pencil, Loader2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useDbList } from '../../hooks/useDb';
-import { adminCreateStaff, adminUpdateStaff, adminStaffPasswordReset, generatePassword, StaffDoc, GameDoc } from '../../services/admin';
+import { adminCreateStaff, adminUpdateStaff, adminStaffPasswordReset, generatePassword, PERM_LIST, StaffDoc, GameDoc } from '../../services/admin';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast } from './ui';
 
 interface AuditRow { id: string; action: string; detail: string; actorName: string; role: string; time: string; createdAt: number }
@@ -15,7 +15,7 @@ export const AdminStaff: React.FC = () => {
   const [sub, setSub] = useState<'accounts' | 'logs'>('accounts');
   const [q, setQ] = useState('');
   const [form, setForm] = useState<null | { mode: 'new' | 'edit'; s?: StaffDoc }>(null);
-  const [f, setF] = useState({ name: '', username: '', email: '', password: generatePassword(), cats: [] as string[] });
+  const [f, setF] = useState({ name: '', username: '', email: '', password: generatePassword(), cats: [] as string[], perms: {} as Record<string, boolean> });
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
 
@@ -26,11 +26,11 @@ export const AdminStaff: React.FC = () => {
   const sortedLogs = [...logs].sort((a, b) => b.createdAt - a.createdAt);
 
   const openNew = () => {
-    setF({ name: '', username: '', email: '', password: generatePassword(), cats: [] });
+    setF({ name: '', username: '', email: '', password: generatePassword(), cats: [], perms: { matches: true } });
     setForm({ mode: 'new' });
   };
   const openEdit = (s: StaffDoc) => {
-    setF({ name: s.name, username: s.username, email: s.email, password: '', cats: Object.keys(s.cats || {}).filter(exists) });
+    setF({ name: s.name, username: s.username, email: s.email, password: '', cats: Object.keys(s.cats || {}).filter(exists), perms: s.perms || { matches: true } });
     setForm({ mode: 'edit', s });
   };
   const toggleCat = (id: string) => setF((p) => ({ ...p, cats: p.cats.includes(id) ? p.cats.filter((c) => c !== id) : [...p.cats, id] }));
@@ -38,13 +38,13 @@ export const AdminStaff: React.FC = () => {
   const submit = async () => {
     setBusy(true);
     if (form?.mode === 'new') {
-      const r = await adminCreateStaff({ name: f.name, username: f.username, email: f.email, password: f.password, categories: f.cats });
+      const r = await adminCreateStaff({ name: f.name, username: f.username, email: f.email, password: f.password, categories: f.cats, perms: f.perms });
       setBusy(false);
       if (!r.ok) return toast.show(r.error || 'Failed', true);
       setCreated({ email: f.email.trim().toLowerCase(), password: f.password });
       setForm(null);
     } else if (form?.s) {
-      const r = await adminUpdateStaff(form.s, { name: f.name, username: f.username, categories: f.cats });
+      const r = await adminUpdateStaff(form.s, { name: f.name, username: f.username, categories: f.perms.matches ? f.cats : [], perms: f.perms });
       setBusy(false);
       if (!r.ok) return toast.show(r.error || 'Failed', true);
       toast.show('Staff updated.');
@@ -86,8 +86,9 @@ export const AdminStaff: React.FC = () => {
                 <div className="min-w-0"><h4 className="font-bold text-sm text-slate-100 truncate">{s.name}</h4><span className="text-[11px] text-slate-400 block truncate">{s.email} • @{s.username}</span></div>
                 <Badge color={s.active ? 'green' : 'red'}>{s.active ? 'Active' : 'Disabled'}</Badge>
               </div>
+              <div className="flex flex-wrap gap-1.5">{Object.keys(s.perms || { matches: true }).map((k) => <Badge key={k} color="purple">{PERM_LIST.find((p) => p.key === k)?.label || k}</Badge>)}</div>
               <div className="flex flex-wrap gap-1.5">{Object.keys(s.cats || {}).filter(exists).map((c) => <Badge key={c} color="cyan">{nameOf(c)}</Badge>)}
-                {Object.keys(s.cats || {}).filter(exists).length === 0 && <Badge color="red">No category (deleted)</Badge>}</div>
+                {(s.perms ? s.perms.matches : true) && Object.keys(s.cats || {}).filter(exists).length === 0 && <Badge color="red">No category</Badge>}</div>
               <div className="grid grid-cols-3 gap-2">
                 <Btn small tone="ghost" onClick={() => openEdit(s)}><Pencil className="w-3.5 h-3.5" /> Edit</Btn>
                 <Btn small tone={s.active ? 'danger' : 'primary'} onClick={async () => { const r = await adminUpdateStaff(s, { active: !s.active }); toast.show(r.ok ? (s.active ? 'Staff disabled – cannot login.' : 'Staff enabled.') : r.error || 'Failed', !r.ok); }}><Power className="w-3.5 h-3.5" /> {s.active ? 'Disable' : 'Enable'}</Btn>
@@ -121,7 +122,19 @@ export const AdminStaff: React.FC = () => {
             </div>
           )}
           <div className="bg-[#080d1a] border border-[#1c2740] rounded-2xl p-3 space-y-2">
-            <div className="flex justify-between text-[11px] font-bold"><span className="text-cyan-300 uppercase tracking-wider">Category access *</span>
+            <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider block">What can this staff open? *</span>
+            <div className="grid grid-cols-2 gap-2">
+              {PERM_LIST.map((p) => { const on = !!f.perms[p.key]; return (
+                <button type="button" key={p.key} onClick={() => setF({ ...f, perms: { ...f.perms, [p.key]: !on } })} className={`flex items-start gap-2 px-2.5 py-2 rounded-xl border text-left ${on ? 'bg-cyan-950/50 border-cyan-400' : 'bg-[#0d1424] border-[#1c2740]'}`}>
+                  <span className={`mt-0.5 w-4 h-4 rounded border flex items-center justify-center shrink-0 text-[10px] ${on ? 'bg-cyan-400 border-cyan-400 text-slate-950' : 'border-slate-600'}`}>{on && '✓'}</span>
+                  <span className="min-w-0"><span className={`text-[11px] font-bold uppercase block ${on ? 'text-slate-100' : 'text-slate-400'}`}>{p.label}</span><span className="text-[9px] text-slate-500 block leading-tight">{p.hint}</span></span>
+                </button>); })}
+            </div>
+            <p className="text-[10px] text-slate-500">Staff Management, Settings and Auto-cleanup always stay admin-only.</p>
+          </div>
+          {f.perms.matches && (
+          <div className="bg-[#080d1a] border border-[#1c2740] rounded-2xl p-3 space-y-2">
+            <div className="flex justify-between text-[11px] font-bold"><span className="text-cyan-300 uppercase tracking-wider">Match categories *</span>
               <span><button type="button" className="text-cyan-300" onClick={() => setF({ ...f, cats: gamesList.map((g: any) => g.id) })}>Select all</button> <span className="text-slate-600">|</span> <button type="button" className="text-slate-400" onClick={() => setF({ ...f, cats: [] })}>Clear</button></span></div>
             <p className="text-[11px] text-slate-400">Staff can ONLY see, create, edit and manage matches / room IDs / results of the categories ticked here.</p>
             {gamesList.length === 0 && <p className="text-[11px] text-amber-300">No categories yet – create them in the Categories tab first.</p>}
@@ -131,6 +144,7 @@ export const AdminStaff: React.FC = () => {
                   <span className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${on ? 'bg-cyan-400 border-cyan-400 text-slate-950' : 'border-slate-600'}`}>{on && '✓'}</span><span className="truncate">{g.name}</span></button>); })}
             </div>
           </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Btn tone="ghost" onClick={() => setForm(null)}>Cancel</Btn>
             <Btn disabled={busy} onClick={submit}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{form.mode === 'new' ? 'Create staff account' : 'Save'}</Btn>

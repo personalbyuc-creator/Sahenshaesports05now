@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { DollarSign, Trophy, Wallet, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2, Swords, Flame } from 'lucide-react';
+import { DollarSign, Trophy, Wallet, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { HomeBanners } from '../components/HomeBanners';
 
 export const HomeView: React.FC = () => {
-  const { navigateTo, matches, userJoinedMatchIds, games } = useApp();
+  const { navigateTo, matches, userJoinedMatchIds, games, socialLinks } = useApp();
+  const supportUrl = socialLinks.filter((l) => l.active !== false && l.kind === 'support').sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]?.url || 'https://t.me/sahenshaesports05';
   const [contestFilter, setContestFilter] = useState<'upcoming' | 'ongoing' | 'results'>('upcoming');
 
   // Only matches the player actually joined (previously Ongoing/Results showed everyone's matches)
@@ -11,6 +13,9 @@ export const HomeView: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col px-4 pt-4 pb-28 space-y-6 select-none">
+      {/* Auto-sliding banners (admin: Banners tab) */}
+      <HomeBanners />
+
       {/* 4 Circular Action Buttons matching Page 4 */}
       <div className="grid grid-cols-4 gap-2 pt-1">
         {/* 1. Earn */}
@@ -50,9 +55,9 @@ export const HomeView: React.FC = () => {
           </span>
         </button>
 
-        {/* 4. Support */}
+        {/* 4. Support (first active support link from Admin → Links) */}
         <a
-          href="https://t.me/sahenshaesports05"
+          href={supportUrl}
           target="_blank"
           rel="noopener noreferrer"
           className="flex flex-col items-center group active:scale-95 transition-all"
@@ -62,47 +67,6 @@ export const HomeView: React.FC = () => {
           </div>
           <span className="text-xs font-semibold text-slate-200 mt-2">Support</span>
         </a>
-      </div>
-
-      {/* NEW: Dedicated Free Fire Challenge Mode Banner */}
-      <div
-        onClick={() => navigateTo('challenge_mode' as any)}
-        className="w-full rounded-2xl bg-gradient-to-r from-[#7c2d12] via-[#431407] to-[#1c1917] border-2 border-orange-500/80 p-4 cursor-pointer hover:border-orange-400 shadow-[0_0_20px_rgba(249,115,22,0.35)] active:scale-[0.98] transition-all relative overflow-hidden group"
-      >
-        <div className="flex items-center justify-between relative z-10">
-          <div className="space-y-1">
-            <div className="flex items-center gap-1.5">
-              <span className="bg-orange-500 text-slate-950 font-black text-[9px] px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1">
-                <Flame className="w-3 h-3 fill-slate-950" />
-                NEW MODE
-              </span>
-              <span className="text-[10px] text-amber-300 font-bold">
-                CS • BR • Lone Wolf
-              </span>
-            </div>
-            <h3 className="font-heading font-black text-lg text-slate-100 tracking-wide uppercase group-hover:text-orange-300 transition-colors">
-              FREE FIRE CHALLENGE MODE
-            </h3>
-            <p className="text-[11px] text-orange-200/90 leading-tight">
-              1v1, 2v2, 4v4 Instant Duels • Custom Stakes • UID Challenges
-            </p>
-          </div>
-
-          <div className="w-11 h-11 rounded-2xl bg-orange-500/20 border border-orange-400/80 flex items-center justify-center text-orange-400 shrink-0 group-hover:scale-110 transition-transform">
-            <Swords className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="mt-3 pt-2.5 border-t border-orange-500/30 flex items-center justify-between text-xs relative z-10">
-          <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-            Live Open Challenges Waiting
-          </span>
-          <span className="text-orange-300 font-bold text-xs flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-            <span>Enter Arena</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </span>
-        </div>
       </div>
 
       {/* MY CONTESTS Section matching Page 4 */}

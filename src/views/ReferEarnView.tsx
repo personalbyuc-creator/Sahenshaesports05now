@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { Copy, Check, Share2, Users, DollarSign, Zap, Trophy, Box } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { sound } from '../utils/sound';
 
 export const ReferEarnView: React.FC = () => {
-  const { user } = useApp();
+  const { user, referralConfig: cfg, referralStats, referralInfo } = useApp();
   const [copied, setCopied] = useState(false);
 
-  const inviteCode = user?.inviteCode || 'HENSHA88';
-  const inviteLink = `https://sahensha.esport.app/join?ref=${inviteCode}`;
+  const inviteCode = user?.inviteCode || '';
+  const inviteLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/?ref=${inviteCode}`;
 
   const handleCopy = () => {
     sound.playTap();
@@ -20,7 +20,7 @@ export const ReferEarnView: React.FC = () => {
 
   const handleShare = (platform: 'whatsapp' | 'telegram' | 'native') => {
     sound.playTap();
-    const text = `Join me on Sahensha e-Sport! Play daily tournaments, win real cash and spin the wheel! Use my invite code: ${inviteCode}\n${inviteLink}`;
+    const text = `Join me on Sahensha e-Sport! Play daily tournaments and win real cash.${cfg.enabled && cfg.welcomeAmount > 0 ? ` Join with my link and get ₹${cfg.welcomeAmount} free!` : ''} My code: ${inviteCode}\n${inviteLink}`;
     if (platform === 'whatsapp') {
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
     } else if (platform === 'telegram') {
@@ -71,37 +71,46 @@ export const ReferEarnView: React.FC = () => {
 
         {/* Info Card with Bright Lime / Green Border matching Page 14 */}
         <div className="w-full bg-[#071310] border-2 border-[#84cc16] rounded-2xl p-4 space-y-3 shadow-[0_0_15px_rgba(132,204,22,0.2)]">
-          <div className="flex items-start gap-2.5">
-            <span className="text-sm">⚡</span>
-            <p className="text-xs text-slate-200 leading-snug">
-              Share your code with friends so they can join Sahensha e-Sport tournaments.
-            </p>
-          </div>
-
-          <div className="flex items-start gap-2.5">
-            <span className="text-sm">🏆</span>
-            <p className="text-xs text-slate-200 leading-snug">
-              Friends can enter your code while registering.
-            </p>
-          </div>
+          {cfg.enabled ? (
+            <>
+              <div className="flex items-start gap-2.5">
+                <span className="text-sm">🎁</span>
+                <p className="text-xs text-slate-200 leading-snug">Your friend joins with your link or code and gets <b className="text-[#84cc16]">₹{cfg.welcomeAmount}</b> in the Deposit wallet instantly.</p>
+              </div>
+              <div className="flex items-start gap-2.5">
+                <span className="text-sm">🏆</span>
+                <p className="text-xs text-slate-200 leading-snug">You get <b className="text-[#84cc16]">₹{cfg.referrerReward}</b> after your friend deposits <b>₹{cfg.minDeposit}+</b> and joins {cfg.minMatches} match{cfg.minMatches === 1 ? '' : 'es'}.</p>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-start gap-2.5">
+              <span className="text-sm">⚡</span>
+              <p className="text-xs text-slate-200 leading-snug">Share your code with friends so they can join Sahensha e-Sport tournaments.</p>
+            </div>
+          )}
+          {referralInfo?.referredBy && (
+            <div className="flex items-start gap-2.5 pt-1 border-t border-slate-800/80">
+              <span className="text-sm">✅</span>
+              <p className="text-[11px] text-slate-300 leading-snug">You joined with code <b className="font-mono text-emerald-400">{referralInfo.referredBy}</b>{referralInfo.welcomeAmount ? ` and received ₹${referralInfo.welcomeAmount}.` : '.'}</p>
+            </div>
+          )}
         </div>
 
         {/* Two Stat Boxes: Friends Invited matching Page 14 */}
-        <div className="w-full grid grid-cols-2 gap-3">
-          {/* FRIENDS INVITED */}
-          <div className="bg-[#091512] border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
-            <Users className="w-6 h-6 text-[#10e5a5] mb-2" />
-            <span className="font-cyber font-bold text-2xl text-slate-100">
-              {user?.friendsInvited || 0}
-            </span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">
-              FRIENDS INVITED
-            </span>
-          </div>
-
+        <div className="w-full grid grid-cols-3 gap-2.5">
+          {[
+            [referralStats.invited, 'Joined', 'text-slate-100'],
+            [referralStats.rewarded, 'Rewarded', 'text-emerald-400'],
+            [`₹${referralStats.earned}`, 'Earned', 'text-yellow-400'],
+          ].map(([v, l]) => (
+            <div key={l as string} className="bg-[#091512] border border-slate-800 rounded-2xl py-3.5 flex flex-col items-center justify-center text-center">
+              <span className={`font-cyber font-bold text-xl ${((v as any) && '') || ''} ${l === 'Rewarded' ? 'text-emerald-400' : l === 'Earned' ? 'text-yellow-400' : 'text-slate-100'}`}>{v}</span>
+              <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mt-1">{l}</span>
+            </div>
+          ))}
         </div>
 
-        {/* SHARE YOUR INVITE LINK Box matching Page 14 */}
+        {/* SHARE YOUR INVITE CODE & LINK Box matching Page 14 */}
         <div className="w-full bg-[#071310] border border-slate-800 rounded-2xl p-4 space-y-3">
           <span className="text-[11px] font-heading font-bold text-slate-400 uppercase tracking-wider text-center block">
             SHARE YOUR INVITE LINK
@@ -129,6 +138,7 @@ export const ReferEarnView: React.FC = () => {
             </button>
           </div>
 
+          <p className="text-[10px] text-slate-500 font-mono break-all text-center">{inviteLink}</p>
           <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               onClick={() => handleShare('whatsapp')}

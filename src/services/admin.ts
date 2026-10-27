@@ -6,6 +6,7 @@ import { db } from '../config/firebase';
 import { friendlyError, OpResult } from './wallet';
 import { logAudit } from './audit';
 import { makeId } from '../utils/format';
+import type { BannerItem, SocialLink, ReferralConfig } from '../types';
 
 /* ------------------------------ games / categories ------------------------------ */
 export interface GameDoc {
@@ -99,8 +100,22 @@ export async function adminUnbanUser(uid: string, name: string): Promise<OpResul
 }
 
 /* ------------------------------------ staff ------------------------------------ */
+export const PERM_LIST: { key: string; label: string; hint: string }[] = [
+  { key: 'matches', label: 'Matches', hint: 'create / run matches of the ticked categories' },
+  { key: 'categories', label: 'Categories', hint: 'add, edit, delete game categories' },
+  { key: 'money', label: 'Money', hint: 'see deposits & withdrawals only' },
+  { key: 'players', label: 'Players', hint: 'see players, wallets, ban, history' },
+  { key: 'store', label: 'Store', hint: 'store orders & products' },
+  { key: 'duels', label: 'Duels', hint: 'challenge mode rooms & disputes' },
+  { key: 'draw', label: 'Lucky Draw', hint: 'create & draw lucky draws' },
+  { key: 'codes', label: 'Codes', hint: 'promo codes' },
+  { key: 'broadcast', label: 'Broadcast', hint: 'send notifications to everyone' },
+  { key: 'content', label: 'Banners & Links', hint: 'home banners, social & support links' },
+];
+
 export interface StaffDoc {
   id?: string;
+  perms?: Record<string, boolean>;
   uid: string;
   name: string;
   username: string;
@@ -116,10 +131,11 @@ export const generatePassword = () => `Staff@${Math.floor(100000 + Math.random()
  * Creates the staff login. A second, temporary Firebase app is used so the admin stays logged in
  * (creating a user on the main app would sign the admin out).
  */
-export async function adminCreateStaff(input: { name: string; username: string; email: string; password: string; categories: string[] }): Promise<OpResult<{ uid: string }>> {
+export async function adminCreateStaff(input: { name: string; username: string; email: string; password: string; categories: string[]; perms: Record<string, boolean> }): Promise<OpResult<{ uid: string }>> {
   const email = input.email.trim().toLowerCase();
   if (input.name.trim().length < 2 || !email || input.password.length < 6) return { ok: false, error: 'Enter name, a valid email and a password of 6+ characters.' };
-  if (input.categories.length === 0) return { ok: false, error: 'Select at least one category for this staff member.' };
+  if (!Object.values(input.perms).some(Boolean)) return { ok: false, error: 'Tick at least one permission for this staff member.' };
+  if (input.perms.matches && input.categories.length === 0) return { ok: false, error: 'Matches permission needs at least one category.' };
   const secName = `staff-creator-${Date.now()}`;
   const sec = initializeApp(getApp().options, secName);
   try {
@@ -133,7 +149,8 @@ export async function adminCreateStaff(input: { name: string; username: string; 
       username: input.username.trim() || email.split('@')[0],
       email,
       active: true,
-      cats: Object.fromEntries(input.categories.map((c) => [c, true])),
+      cats: Object.fromEntries((input.perms.matches ? input.categories : []).map((c) => [c, true])),
+      perms: Object.fromEntries(Object.entries(input.perms).filter(([, v]) => v)),
       createdAt: Date.now(),
     };
     await set(ref(db, `staff/${uid}`), doc);
@@ -148,15 +165,17 @@ export async function adminCreateStaff(input: { name: string; username: string; 
   }
 }
 
-export async function adminUpdateStaff(s: StaffDoc, patch: Partial<Pick<StaffDoc, 'active' | 'name' | 'username'>> & { categories?: string[] }): Promise<OpResult> {
+export async function adminUpdateStaff(s: StaffDoc, patch: Partial<Pick<StaffDoc, 'active' | 'name' | 'username'>> & { categories?: string[]; perms?: Record<string, boolean> }): Promise<OpResult> {
   try {
     const upd: Record<string, any> = {};
     if (patch.active !== undefined) upd.active = patch.active;
     if (patch.name) upd.name = patch.name;
     if (patch.username) upd.username = patch.username;
     if (patch.categories) upd.cats = Object.fromEntries(patch.categories.map((c) => [c, true]));
+    if (patch.perms) upd.perms = Object.fromEntries(Object.entries(patch.perms).filter(([, v]) => v));
     await update(ref(db, `staff/${s.uid}`), upd);
     if (patch.categories) await set(ref(db, `staff/${s.uid}/cats`), upd.cats);
+    if (patch.perms) await set(ref(db, `staff/${s.uid}/perms`), upd.perms);
     void logAudit('staff.update', `${s.name}: ${Object.keys(patch).join(', ')}`);
     return { ok: true };
   } catch (e) {
@@ -182,3 +201,110 @@ export const readStaff = async (uid: string): Promise<StaffDoc | null> => {
     return null;
   }
 };
+
+/* ----------------------------- banners ----------------------------- */
+export async function adminSaveBanner(b: Partial<BannerItem> & { type: BannerItem['type'] }, nextOrder: number): Promise<OpResult<{ id: string }>> {
+  if (b.type === 'image' && !(b.image || '').trim()) return { ok: false, error: 'Paste the banner image link.' };
+  if (b.type === 'text' && !(b.title || '').trim()) return { ok: false, error: 'Enter a banner title.' };
+  const id = b.id || makeId('BN');
+  try {
+    const doc: BannerItem = {
+      id,
+      type: b.type,
+      image: (b.image || '').trim(),
+      title: (b.title || '').trim(),
+      subtitle: (b.subtitle || '').trim(),
+      theme: b.theme || 'emerald',
+      linkType: b.linkType || 'none',
+      linkValue: (b.linkValue || '').trim(),
+      active: b.active !== false,
+      order: b.order ?? nextOrder,
+      createdAt: b.createdAt || Date.now(),
+    };
+    await set(ref(db, `banners/${id}`), doc);
+    await set(ref(db, 'config/bannersConfigured'), true).catch(() => {});
+    void logAudit(b.id ? 'banner.edit' : 'banner.create', doc.title || doc.image || id);
+    return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminDeleteBanner(id: string): Promise<OpResult> {
+  try {
+    await remove(ref(db, `banners/${id}`));
+    await set(ref(db, 'config/bannersConfigured'), true).catch(() => {});
+    void logAudit('banner.delete', id);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/** Swap two neighbours and rewrite the order 0..n-1 (same logic for banners and links). */
+export async function adminMoveOrdered(path: 'banners' | 'socialLinks', list: { id: string }[], index: number, dir: -1 | 1): Promise<void> {
+  const j = index + dir;
+  if (j < 0 || j >= list.length) return;
+  const next = [...list];
+  [next[index], next[j]] = [next[j], next[index]];
+  const upd: Record<string, number> = {};
+  next.forEach((x, i) => {
+    upd[`${path}/${x.id}/order`] = i;
+  });
+  await update(ref(db), upd);
+}
+
+/* ----------------------------- social / support links ----------------------------- */
+export async function adminSaveLink(l: Partial<SocialLink> & { title: string; url: string }, nextOrder: number): Promise<OpResult<{ id: string }>> {
+  const title = l.title.trim();
+  let url = l.url.trim();
+  if (title.length < 2) return { ok: false, error: 'Enter a name for the link.' };
+  if (!url) return { ok: false, error: 'Enter the link.' };
+  if (!/^(https?:\/\/|mailto:|tel:)/i.test(url)) url = `https://${url}`;
+  const id = l.id || makeId('LK');
+  try {
+    const doc: SocialLink = {
+      id,
+      title,
+      url,
+      icon: l.icon || 'link',
+      iconUrl: (l.iconUrl || '').trim() || undefined,
+      kind: l.kind || 'channel',
+      note: (l.note || '').trim() || undefined,
+      active: l.active !== false,
+      order: l.order ?? nextOrder,
+    } as SocialLink;
+    await set(ref(db, `socialLinks/${id}`), JSON.parse(JSON.stringify(doc)));
+    void logAudit(l.id ? 'link.edit' : 'link.create', `${title} (${doc.kind})`);
+    return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminDeleteLink(id: string, title: string): Promise<OpResult> {
+  try {
+    await remove(ref(db, `socialLinks/${id}`));
+    void logAudit('link.delete', title);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminSaveReferralConfig(c: ReferralConfig): Promise<OpResult> {
+  const clean: ReferralConfig = {
+    enabled: !!c.enabled,
+    welcomeAmount: Math.max(0, Math.min(500, Number(c.welcomeAmount) || 0)),
+    referrerReward: Math.max(0, Math.min(1000, Number(c.referrerReward) || 0)),
+    minDeposit: Math.max(0, Math.min(10000, Number(c.minDeposit) || 0)),
+    minMatches: Math.max(0, Math.min(20, Math.floor(Number(c.minMatches) || 0))),
+  };
+  try {
+    await set(ref(db, 'config/referral'), clean);
+    void logAudit('referral.config', `welcome ₹${clean.welcomeAmount}, referrer ₹${clean.referrerReward}, min deposit ₹${clean.minDeposit}, ${clean.minMatches} match`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}

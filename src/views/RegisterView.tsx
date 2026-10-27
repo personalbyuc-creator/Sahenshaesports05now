@@ -7,7 +7,8 @@ export const RegisterView: React.FC = () => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
+  const { pendingReferralCode, referralConfig } = useApp();
+  const [inviteCode, setInviteCode] = useState(pendingReferralCode || '');
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -99,12 +100,13 @@ export const RegisterView: React.FC = () => {
             <label className="text-[11px] font-bold text-slate-400 tracking-wider uppercase block">
               INVITE CODE (OPTIONAL)
             </label>
+            {referralConfig.enabled && referralConfig.welcomeAmount > 0 && <span className="text-[10px] text-emerald-400 font-semibold">Get ₹{referralConfig.welcomeAmount} free</span>}
           </div>
           <input
             type="text"
             value={inviteCode}
             onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-            placeholder="Ex: AXPY"
+            placeholder="Friend's code"
             className="w-full bg-[#0d1614] border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-2.5 text-slate-100 placeholder-slate-500 text-sm uppercase font-mono tracking-wider focus:outline-none transition-colors"
           />
         </div>

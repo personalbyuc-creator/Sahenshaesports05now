@@ -43,3 +43,9 @@ The deposit now opens the ZapUPI payment window INSIDE the app (browser kit `htt
 | Internal wallet markers | 45 days |
 **Never deleted:** matches (any status), joined players, results, wallets, pending requests, users, bans, staff.
 To change the times edit `RETENTION` at the top of `api/cleanup.ts`.
+
+## Referral (api/referral/[action].ts)
+Uses the same `FIREBASE_SERVICE_ACCOUNT` variable. Rules (Admin → Settings → Referral): new player gets welcome cash (default ₹5, Deposit wallet) the moment he registers with a friend's link/code; the friend who invited gets the referrer reward (default ₹10) only after the new player deposited ₹20+ AND joined 1 match. Invite link format: `https://YOUR-SITE.vercel.app/?ref=CODE`.
+
+## Admin sections
+Banners (Home carousel, 3-second slide), Links (social channels + support, on/off), Settings (referral), Staff (permissions per section: Matches, Categories, Money, Players, Store, Duels, Lucky Draw, Codes, Broadcast, Banners & Links). Staff Management, Settings and Auto-cleanup stay admin-only.
