@@ -279,7 +279,11 @@ export const EarnView: React.FC = () => {
                   <div key={item.id ? `${item.id}-${index}` : index} className="bg-[#050c0a] border border-slate-800 rounded-xl p-3 flex justify-between items-center">
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="text-base">{item.thumbnail}</span>
+                        {safeExternalUrl(item.imageUrl) ? (
+                          <img src={safeExternalUrl(item.imageUrl) as string} alt="" referrerPolicy="no-referrer" className="w-10 h-10 rounded-lg object-cover bg-slate-900 shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                        ) : (
+                          <span className="text-base">{item.thumbnail}</span>
+                        )}
                         <h4 className="font-bold text-slate-100">{item.title}</h4>
                       </div>
                       <p className="text-[10px] text-slate-400 mt-1 line-clamp-2">{item.description}</p>

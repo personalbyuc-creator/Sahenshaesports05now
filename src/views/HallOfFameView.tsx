@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Trophy,
   Star,
@@ -13,58 +13,86 @@ import {
 } from 'lucide-react';
 import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
-import { LeaderboardPlayer } from '../types';
+import { LeaderboardPlayer, MatchResultRow } from '../types';
 
 export const HallOfFameView: React.FC = () => {
-  const { user } = useApp();
+  const { user, matches, firebaseUser } = useApp();
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showRewardsModal, setShowRewardsModal] = useState(false);
 
-  // Sample real leaderboard data for each category
+  // ---- REAL leaderboard data ----
+  // Everything below is built from declared match results (public) – no fake / sample players.
+  const GRADIENTS = [
+    'from-purple-600 to-indigo-600',
+    'from-amber-500 to-red-600',
+    'from-cyan-500 to-blue-600',
+    'from-emerald-500 to-teal-600',
+    'from-pink-500 to-rose-600',
+    'from-yellow-500 to-amber-600',
+  ];
+  const gradFor = (key: string) => GRADIENTS[Array.from(key).reduce((h, c) => h + c.charCodeAt(0), 0) % GRADIENTS.length];
+  const myUid = firebaseUser?.uid || '';
+
+  const stats = useMemo(() => {
+    type Row = { uid: string; name: string; matches: number; wins: number; earned: number; weekly: number };
+    const map: Record<string, Row> = {};
+    const weekAgo = Date.now() - 7 * 86400000;
+    for (const m of matches) {
+      if (m.status !== 'results' || !m.results) continue;
+      const rows = (Array.isArray(m.results) ? m.results : Object.values(m.results)) as MatchResultRow[];
+      const when = m.resultsAt || m.startAt || 0;
+      for (const r of rows) {
+        if (!r || !r.uid) continue;
+        const row = (map[r.uid] ||= { uid: r.uid, name: r.inGameName || 'Player', matches: 0, wins: 0, earned: 0, weekly: 0 });
+        const prize = Number(r.prize) || 0;
+        row.matches += 1;
+        if (prize > 0) row.wins += 1;
+        row.earned += prize;
+        if (when >= weekAgo) row.weekly += prize;
+        if (r.inGameName) row.name = r.inGameName;
+      }
+    }
+    return Object.values(map);
+  }, [matches]);
+
+  const build = (
+    label: string,
+    value: (r: (typeof stats)[number]) => number,
+    format: (n: number) => string,
+    myFallback?: { value: number; text: string }
+  ): LeaderboardPlayer[] => {
+    const ranked = stats.filter((r) => value(r) > 0).sort((a, b) => value(b) - value(a));
+    const top: LeaderboardPlayer[] = ranked.slice(0, 20).map((r, i) => ({
+      rank: i + 1,
+      name: r.uid === myUid ? user?.name || r.name : r.name,
+      metric: label,
+      metricValue: format(value(r)),
+      avatarBg: gradFor(r.uid),
+      isCurrentUser: r.uid === myUid,
+    }));
+    if (myUid && !top.some((p) => p.isCurrentUser)) {
+      const idx = ranked.findIndex((r) => r.uid === myUid);
+      if (idx >= 0) {
+        top.push({ rank: idx + 1, name: user?.name || 'You', metric: label, metricValue: format(value(ranked[idx])), avatarBg: gradFor(myUid), isCurrentUser: true });
+      } else if (myFallback) {
+        top.push({ rank: 0, name: user?.name || 'You', metric: label, metricValue: myFallback.text, avatarBg: gradFor(myUid), isCurrentUser: true });
+      }
+    }
+    return top;
+  };
+
+  const xpOf = (r: { matches: number; wins: number }) => r.matches * 10 + r.wins * 20;
+  const inr = (n: number) => `₹${Math.round(n * 100) / 100}`;
+
   const leaderboardsData: Record<string, LeaderboardPlayer[]> = {
-    'TOP LEVELS': [
-      { rank: 1, name: 'VampireKing_X', metric: 'Level', metricValue: 'Level 84', avatarBg: 'from-purple-600 to-indigo-600' },
-      { rank: 2, name: 'Soul_Mortal99', metric: 'Level', metricValue: 'Level 79', avatarBg: 'from-amber-500 to-red-600' },
-      { rank: 3, name: 'SniperQueen', metric: 'Level', metricValue: 'Level 72', avatarBg: 'from-cyan-500 to-blue-600' },
-      { rank: 4, name: 'ThunderBolt', metric: 'Level', metricValue: 'Level 65', avatarBg: 'from-emerald-500 to-teal-600' },
-      { rank: 14, name: user?.name || 'Player One', metric: 'Level', metricValue: `Level ${user?.level || 18}`, avatarBg: 'from-teal-500 to-emerald-600', isCurrentUser: true },
-    ],
-    'MOST MATCHES': [
-      { rank: 1, name: 'NightFury_OP', metric: 'Matches', metricValue: '842 Played', avatarBg: 'from-red-600 to-orange-600' },
-      { rank: 2, name: 'DevilGamer', metric: 'Matches', metricValue: '710 Played', avatarBg: 'from-purple-600 to-pink-600' },
-      { rank: 3, name: 'ApexPredator', metric: 'Matches', metricValue: '625 Played', avatarBg: 'from-blue-600 to-cyan-600' },
-      { rank: 18, name: user?.name || 'Player One', metric: 'Matches', metricValue: '28 Played', avatarBg: 'from-teal-500 to-emerald-600', isCurrentUser: true },
-    ],
-    'TOP EARNINGS': [
-      { rank: 1, name: 'GodL_Jonathan', metric: 'Earnings', metricValue: '₹48,250', avatarBg: 'from-amber-400 to-yellow-600' },
-      { rank: 2, name: 'Dynamo_Hydra', metric: 'Earnings', metricValue: '₹34,120', avatarBg: 'from-red-500 to-rose-600' },
-      { rank: 3, name: 'ScoutOP', metric: 'Earnings', metricValue: '₹29,800', avatarBg: 'from-cyan-400 to-blue-600' },
-      { rank: 42, name: user?.name || 'Player One', metric: 'Earnings', metricValue: '₹510', avatarBg: 'from-teal-500 to-emerald-600', isCurrentUser: true },
-    ],
-    'LOGIN STREAK': [
-      { rank: 1, name: 'AlwaysOnline', metric: 'Streak', metricValue: '142 Days', avatarBg: 'from-orange-500 to-red-600' },
-      { rank: 2, name: 'PhoenixClaw', metric: 'Streak', metricValue: '118 Days', avatarBg: 'from-amber-500 to-orange-600' },
-      { rank: 3, name: 'ZenithLegend', metric: 'Streak', metricValue: '95 Days', avatarBg: 'from-pink-500 to-rose-600' },
-      { rank: 22, name: user?.name || 'Player One', metric: 'Streak', metricValue: `${user?.loginStreak || 12} Days`, avatarBg: 'from-teal-500 to-emerald-600', isCurrentUser: true },
-    ],
-    'TOP REFERRALS': [
-      { rank: 1, name: 'CryptoHunter', metric: 'Referrals', metricValue: '215 Friends', avatarBg: 'from-emerald-500 to-cyan-600' },
-      { rank: 2, name: 'SocialGuru_99', metric: 'Referrals', metricValue: '164 Friends', avatarBg: 'from-blue-500 to-indigo-600' },
-      { rank: 3, name: 'ViralKing', metric: 'Referrals', metricValue: '120 Friends', avatarBg: 'from-yellow-500 to-amber-600' },
-      { rank: 35, name: user?.name || 'Player One', metric: 'Referrals', metricValue: `${user?.friendsInvited || 3} Friends`, avatarBg: 'from-teal-500 to-emerald-600', isCurrentUser: true },
-    ],
-    'WEEKLY LEADERBOARD': [
-      { rank: 1, name: 'GodL_Jonathan', metric: 'Weekly', metricValue: '₹8,450', avatarBg: 'from-amber-400 to-yellow-600' },
-      { rank: 2, name: 'ShadowSniper', metric: 'Weekly', metricValue: '₹6,200', avatarBg: 'from-emerald-500 to-teal-600' },
-      { rank: 3, name: 'BlazeWarrior', metric: 'Weekly', metricValue: '₹4,900', avatarBg: 'from-cyan-400 to-blue-600' },
-      { rank: 4, name: 'ToxicBeast', metric: 'Weekly', metricValue: '₹3,750', avatarBg: 'from-purple-500 to-pink-600' },
-    ],
-    'OVERALL LEADERBOARD': [
-      { rank: 1, name: 'GodL_Jonathan', metric: 'All-Time', metricValue: '₹148,250', avatarBg: 'from-amber-400 to-yellow-600' },
-      { rank: 2, name: 'Soul_Mortal99', metric: 'All-Time', metricValue: '₹112,400', avatarBg: 'from-red-500 to-rose-600' },
-      { rank: 3, name: 'Dynamo_Hydra', metric: 'All-Time', metricValue: '₹98,500', avatarBg: 'from-blue-500 to-cyan-600' },
-      { rank: 4, name: 'ScoutOP', metric: 'All-Time', metricValue: '₹84,200', avatarBg: 'from-emerald-500 to-teal-600' },
-    ],
+    'TOP LEVELS': build('Level', (r) => xpOf(r), (n) => `Level ${1 + Math.floor(n / 50)}`),
+    'MOST MATCHES': build('Matches', (r) => r.matches, (n) => `${n} Played`),
+    'TOP EARNINGS': build('Earnings', (r) => r.earned, inr),
+    // Login streak and referral counts are private per player – only your own real value can be shown.
+    'LOGIN STREAK': user && user.loginStreak > 0 ? [{ rank: 0, name: user.name, metric: 'Streak', metricValue: `${user.loginStreak} Days`, avatarBg: gradFor(myUid), isCurrentUser: true }] : [],
+    'TOP REFERRALS': user && user.friendsInvited > 0 ? [{ rank: 0, name: user.name, metric: 'Referrals', metricValue: `${user.friendsInvited} Friends`, avatarBg: gradFor(myUid), isCurrentUser: true }] : [],
+    'WEEKLY LEADERBOARD': build('Weekly', (r) => r.weekly, inr),
+    'OVERALL LEADERBOARD': build('All-Time', (r) => r.earned, inr),
   };
 
   return (
@@ -209,9 +237,14 @@ export const HallOfFameView: React.FC = () => {
             </div>
 
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {(leaderboardsData[selectedCategory] || []).length === 0 && (
+                <p className="text-center text-xs text-slate-400 py-8">
+                  No real players on this board yet. It fills up as matches are completed.
+                </p>
+              )}
               {(leaderboardsData[selectedCategory] || []).map((player) => (
                 <div
-                  key={player.name}
+                  key={`${player.rank}-${player.name}`}
                   className={`p-3 rounded-xl border flex items-center justify-between transition-all ${
                     player.isCurrentUser
                       ? 'bg-emerald-950/60 border-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.3)]'
@@ -230,7 +263,7 @@ export const HallOfFameView: React.FC = () => {
                           : 'text-slate-500'
                       }`}
                     >
-                      #{player.rank}
+                      {player.rank > 0 ? `#${player.rank}` : '—'}
                     </span>
                     <div
                       className={`w-9 h-9 rounded-full bg-gradient-to-tr ${player.avatarBg} flex items-center justify-center font-bold text-xs text-white shadow-sm`}

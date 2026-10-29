@@ -69,6 +69,7 @@ const AppContent: React.FC = () => {
   const screensWithCustomTopBar = [
     'login',
     'register',
+    'profile',
     'matches',
     'match_detail',
     'spin_to_win',

@@ -330,8 +330,22 @@ export async function adminSaveProduct(p: ProductItem): Promise<OpResult> {
     const rawLink = (p.linkUrl || '').trim();
     const link = rawLink ? safeExternalUrl(rawLink) : null;
     if (rawLink && !link) return { ok: false, error: 'Redirect link must be a valid website address (https://…).' };
-    const clean: ProductItem = { ...p, linkUrl: link || undefined };
+    const rawImg = (p.imageUrl || '').trim();
+    const img = rawImg ? safeExternalUrl(rawImg) : null;
+    if (rawImg && !img) return { ok: false, error: 'Image URL must be a valid https:// link.' };
+    const clean: ProductItem = { ...p, linkUrl: link || undefined, imageUrl: img || undefined };
     await set(ref(db, `products/${p.id}`), JSON.parse(JSON.stringify(clean))); // strips undefined (not allowed by Firebase)
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminDeleteProduct(id: string): Promise<OpResult> {
+  try {
+    await remove(ref(db, `products/${id}`));
+    // Remember that the store was customised, so deleted built-in products never come back.
+    try { await set(ref(db, 'config/productsConfigured'), true); } catch { /* staff may not have config access */ }
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

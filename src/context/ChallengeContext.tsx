@@ -164,7 +164,7 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       ...(p.targetUid ? { targetUid: p.targetUid } : {}),
       entryFee: p.entryFee,
       prizePool: calculateChallengePrizePool(p.entryFee, commission),
-      rules: p.rules,
+      rules: { ...p.rules, customNote: p.rules.customNote || '' },
       scheduledTime: 'Within 15 mins of accept',
       status: p.isPublicOpen ? 'OPEN' : 'PENDING',
       createdAt: 'Just now',

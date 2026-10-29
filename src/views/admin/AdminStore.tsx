@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Package } from 'lucide-react';
+import { Plus, Package, Trash2 } from 'lucide-react';
 import { useApp, DEFAULT_PRODUCTS } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { ProductOrder, ProductItem } from '../../types';
-import { adminSetOrderStatus, adminSaveProduct } from '../../services/payments';
+import { adminSetOrderStatus, adminSaveProduct, adminDeleteProduct } from '../../services/payments';
 import { makeId, safeExternalUrl, siteName } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
 import { NumInput } from '../../components/NumInput';
@@ -15,6 +15,9 @@ export const AdminStore: React.FC = () => {
   const [sub, setSub] = useState<'orders' | 'products'>('orders');
   const [edit, setEdit] = useState<ProductItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  const { data: dbProductsRaw } = useDbValue<Record<string, ProductItem>>('products');
+  const dbHasProducts = !!dbProductsRaw && Object.keys(dbProductsRaw).length > 0;
 
   const orders = useMemo(
     () => Object.values(data || {}).flatMap((o) => Object.values(o || {})).filter((o: any) => o.status !== 'creating').sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)),
@@ -33,6 +36,16 @@ export const AdminStore: React.FC = () => {
     if ((p.linkUrl || '').trim() && !safeExternalUrl(p.linkUrl)) return toast.show('Redirect link must be a valid website address (https://…).', true);
     const r = await adminSaveProduct(p);
     r.ok ? (toast.show('Product saved.'), setEdit(null)) : toast.show(r.error || 'Error', true);
+  };
+
+  const removeProduct = async (p: ProductItem) => {
+    if (!await askConfirm(`Delete "${p.title}" permanently? Players will no longer see it in the store.`)) return;
+    setBusy(p.id);
+    // If the store is still showing the built-in defaults, save the others first so only this one disappears.
+    if (!dbHasProducts) for (const d of DEFAULT_PRODUCTS) if (d.id !== p.id) await adminSaveProduct(d);
+    const r = await adminDeleteProduct(p.id);
+    setBusy(null);
+    r.ok ? toast.show('Product deleted.') : toast.show(r.error || 'Error', true);
   };
 
   const loadDefaults = async () => {
@@ -79,9 +92,10 @@ export const AdminStore: React.FC = () => {
           </div>
           {products.map((p) => (
             <Card key={p.id} className="flex items-center gap-3">
-              <span className="text-2xl">{p.thumbnail}</span>
+              {p.imageUrl ? <img src={p.imageUrl} alt="" referrerPolicy="no-referrer" className="w-12 h-12 rounded-lg object-cover bg-slate-900 shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : <span className="text-2xl">{p.thumbnail}</span>}
               <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400">₹{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>} {p.linkUrl && <Badge color="amber">🔗 {siteName(p.linkUrl) || 'Link'}</Badge>}</div>
               <Btn small tone="ghost" onClick={() => setEdit(p)}>Edit</Btn>
+              <Btn small tone="danger" disabled={busy === p.id} onClick={() => removeProduct(p)}><Trash2 className="w-3.5 h-3.5" /></Btn>
             </Card>
           ))}
         </>
@@ -96,6 +110,10 @@ export const AdminStore: React.FC = () => {
             <Field label="Category"><select className={inputCls} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as any })}><option value="diamonds">diamonds</option><option value="pass">pass</option><option value="merch">merch</option><option value="accessories">accessories</option></select></Field>
             <Field label="Emoji icon"><input className={inputCls} value={edit.thumbnail} onChange={(e) => setEdit({ ...edit, thumbnail: e.target.value })} /></Field>
           </div>
+          <Field label="Image URL (optional)">
+            <input className={inputCls} value={edit.imageUrl || ''} onChange={(e) => setEdit({ ...edit, imageUrl: e.target.value })} placeholder="https://… product image link" />
+          </Field>
+          {safeExternalUrl(edit.imageUrl) && <img src={safeExternalUrl(edit.imageUrl) as string} alt="preview" referrerPolicy="no-referrer" className="w-24 h-24 rounded-xl object-cover border border-slate-700" />}
           <Field label="Description"><textarea rows={2} className={inputCls} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
           <Field label="Redirect link (optional)">
             <input className={inputCls} value={edit.linkUrl || ''} onChange={(e) => setEdit({ ...edit, linkUrl: e.target.value })} placeholder="https://www.amazon.in/… or Flipkart / any shop link" />

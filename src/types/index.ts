@@ -209,6 +209,8 @@ export interface ProductItem {
   price: number;
   originalPrice?: number;
   thumbnail: string;
+  /** Optional product picture URL (https). Shown instead of the emoji icon when set. */
+  imageUrl?: string;
   description: string;
   inStock: boolean;
   tag?: string;

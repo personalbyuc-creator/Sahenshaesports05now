@@ -287,6 +287,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [gamesConfigured, setGamesConfigured] = useState(false);
   const [dbBanners, setDbBanners] = useState<BannerItem[]>([]);
   const [bannersConfigured, setBannersConfigured] = useState(false);
+  const [productsConfigured, setProductsConfigured] = useState(false);
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
   const [referralConfig, setReferralConfig] = useState<ReferralConfig>(DEFAULT_REFERRAL);
   const [bonusConfig, setBonusConfig] = useState<BonusConfig>(DEFAULT_BONUS);
@@ -536,6 +537,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const unsubs: (() => void)[] = [];
     unsubs.push(onValue(ref(db, 'matches'), (s) => setMatches(toList<Match>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'banners'), (s) => setDbBanners(toList<BannerItem>(s.val())), () => {}));
+    unsubs.push(onValue(ref(db, 'config/productsConfigured'), (s) => setProductsConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'config/bannersConfigured'), (s) => setBannersConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'socialLinks'), (s) => setSocialLinks(toList<SocialLink>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'config/referral'), (s) => setReferralConfig({ ...DEFAULT_REFERRAL, ...(s.val() || {}) }), () => {}));
@@ -739,7 +741,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [myMatches]
   );
 
-  const products = dbProducts.length > 0 ? dbProducts : DEFAULT_PRODUCTS;
+  const products = dbProducts.length > 0 || productsConfigured ? dbProducts : DEFAULT_PRODUCTS;
 
   // Home banners come from the database; two built-in text banners show until the admin saves their own
   const banners = useMemo<BannerItem[]>(() => {
