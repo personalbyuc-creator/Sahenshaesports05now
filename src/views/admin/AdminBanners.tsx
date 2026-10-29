@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Plus, ArrowUp, ArrowDown, Pencil, Trash2, Eye, EyeOff, Download } from 'lucide-react';
 import { useApp, DEFAULT_BANNERS } from '../../context/AppContext';
 import { useDbList } from '../../hooks/useDb';
-import { BannerItem, BannerLinkType, BannerTheme } from '../../types';
+import { BannerItem, BannerLinkType, BannerTheme, BannerSection, BANNER_SECTIONS } from '../../types';
 import { adminSaveBanner, adminDeleteBanner, adminMoveOrdered } from '../../services/admin';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm } from './ui';
 
@@ -59,7 +59,7 @@ export const AdminBanners: React.FC = () => {
           <h3 className="font-heading font-bold text-sm text-slate-100 uppercase tracking-wider">Home banners</h3>
           <p className="text-[11px] text-slate-400">{banners.length} banner(s) • slide every 3 seconds • live for all players</p>
         </div>
-        <Btn small onClick={() => setEdit({ type: 'image', linkType: 'none', theme: 'emerald', active: true })}><Plus className="w-3.5 h-3.5" /> Add</Btn>
+        <Btn small onClick={() => setEdit({ type: 'image', linkType: 'none', theme: 'emerald', section: 'home', active: true })}><Plus className="w-3.5 h-3.5" /> Add</Btn>
       </div>
 
       {banners.length === 0 ? (
@@ -80,6 +80,7 @@ export const AdminBanners: React.FC = () => {
             <div className="flex items-center gap-1.5 flex-wrap">
               <Badge color="slate">#{i + 1}</Badge>
               <Badge color="cyan">{b.type}</Badge>
+              <Badge color="amber">{BANNER_SECTIONS.find(([v]) => v === (b.section || 'home'))?.[1] || 'Home'}</Badge>
               {b.linkType !== 'none' && <Badge color="purple">{b.linkType}: {(b.linkValue || '').slice(0, 18)}</Badge>}
               {!b.active && <Badge color="red">Hidden</Badge>}
             </div>
@@ -114,7 +115,12 @@ export const AdminBanners: React.FC = () => {
           <Field label="Subtitle (optional)"><input className={inputCls} value={edit.subtitle || ''} onChange={(e) => setEdit({ ...edit, subtitle: e.target.value })} placeholder="Prize pool ₹5000 • Starts 9 PM" /></Field>
           {(edit.image || edit.type === 'image') && edit.image && <img src={edit.image} alt="preview" className="w-full h-28 object-cover rounded-xl border border-[#1c2740]" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
 
-          <Field label="When a player taps the banner">
+          <Field label="Show this banner on" hint="Pick the page. A page with no banner shows none.">
+            <select className={inputCls} value={edit.section || 'home'} onChange={(e) => setEdit({ ...edit, section: e.target.value as BannerSection })}>
+              {BANNER_SECTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </Field>
+          <Field label="When a player taps the banner (optional)" hint="Leave as ‘Nothing’ for a banner without a link.">
             <select className={inputCls} value={edit.linkType || 'none'} onChange={(e) => setEdit({ ...edit, linkType: e.target.value as BannerLinkType, linkValue: '' })}>
               <option value="none">Nothing</option>
               <option value="url">Open a website / redirect link</option>
@@ -133,7 +139,7 @@ export const AdminBanners: React.FC = () => {
           {edit.linkType === 'screen' && (
             <Field label="App page"><select className={inputCls} value={edit.linkValue || ''} onChange={(e) => setEdit({ ...edit, linkValue: e.target.value })}><option value="">Select page…</option>{SCREENS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
           )}
-          <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={edit.active !== false} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Show on Home</label>
+          <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={edit.active !== false} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Show banner</label>
           <div className="grid grid-cols-2 gap-2">
             <Btn tone="ghost" onClick={() => setEdit(null)}>Cancel</Btn>
             <Btn disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save banner'}</Btn>

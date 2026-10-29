@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Copy, Check } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { sound } from '../utils/sound';
@@ -37,6 +38,7 @@ export const ReferEarnView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-[#060b09] pb-24 select-none">
       <TopBar title="REFER & EARN" showBack />
+      <HomeBanners section="refer_earn" className="mx-4 mt-3" />
 
       <div className="flex-1 px-4 py-4 flex flex-col items-center max-w-md mx-auto w-full space-y-4">
         {/* 3D Isometric Cubes Graphic matching Page 14 */}

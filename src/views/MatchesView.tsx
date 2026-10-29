@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Frown, Award, Clock, Users, XCircle, RotateCcw, ChevronRight } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { RoomPanel, ResultsPanel, JoinModal } from '../components/MatchParts';
@@ -35,6 +36,7 @@ export const MatchesView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col min-h-screen bg-[#060b09] pb-24 select-none">
       <TopBar title={`${(game?.name || selectedGameId).toUpperCase()} MATCHES`} showBack />
+      <HomeBanners section="matches" className="mx-4 mt-3" />
 
       <div className="px-4 pt-3 pb-2">
         <div className="flex bg-[#0a1411] border border-slate-800 rounded-2xl p-1 gap-1">

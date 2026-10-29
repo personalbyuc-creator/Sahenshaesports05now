@@ -37,11 +37,11 @@ test('calculateChallengePrizePool applies 20% default and 25% editable platform 
   assert.equal(fin25.winnerPrize, 150);
 });
 
-test('isValidFreeFireUid validates 6-12 digit IDs', () => {
+test('isValidFreeFireUid accepts any non-empty in-game name', () => {
   assert.equal(isValidFreeFireUid('12345678'), true);
   assert.equal(isValidFreeFireUid('98765432101'), true);
-  assert.equal(isValidFreeFireUid('12345'), false); // too short
-  assert.equal(isValidFreeFireUid('abc123456'), false); // contains letters
+  assert.equal(isValidFreeFireUid('Sahensha420'), true);
+  assert.equal(isValidFreeFireUid('   '), false);
   assert.equal(isValidFreeFireUid(''), false);
 });
 

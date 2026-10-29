@@ -16,6 +16,7 @@ import {
   Sparkles,
   Check,
 } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { SocialLinksSection } from '../components/SocialLinksSection';
 
@@ -26,6 +27,7 @@ export const ProfileView: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col px-4 pt-3 pb-28 space-y-4 select-none">
+      <HomeBanners section="profile" className="" />
       {/* Player name (VIP members get a crown) */}
       {user && (
         <div className="flex items-center gap-3 px-1">

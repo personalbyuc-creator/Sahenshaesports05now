@@ -144,6 +144,9 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const find = (id: string) => raw.find((c) => c.id === id);
   const fail = (e: unknown): Res => ({ success: false, message: friendlyError(e) });
 
+  // Firebase rejects `undefined` anywhere in the object ("set failed: value argument contains undefined")
+  const stripUndefined = <T,>(v: T): T => JSON.parse(JSON.stringify(v === undefined ? null : v));
+
   const createChallenge: ChallengeContextType['createChallenge'] = async (p) => {
     sound.playTap();
     if (!myId) return { success: false, message: 'Please login again.' };
@@ -168,7 +171,7 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       createdAtMs: Date.now(),
     };
     try {
-      await set(ref(db, `challenges/${id}`), { ...item, status: 'creating' });
+      await set(ref(db, `challenges/${id}`), stripUndefined({ ...item, status: 'creating' }));
       const paid = await debitWallet(myId, p.entryFee, `chal-${id}-c`, { bonusPct: 0 });
       if (!paid.ok) {
         await remove(ref(db, `challenges/${id}`)).catch(() => {});
@@ -181,7 +184,7 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         challengeId: id,
         message: p.isPublicOpen
           ? `Open Challenge ${id} created! ₹${p.entryFee} stake locked. Waiting for a player to accept.`
-          : `Challenge ${id} sent to Free Fire UID ${p.targetUid}! ₹${p.entryFee} stake locked.`,
+          : `Challenge ${id} sent to ${p.targetUid}! ₹${p.entryFee} stake locked.`,
       };
     } catch (e) {
       return fail(e);
@@ -193,7 +196,7 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const c = find(id);
     if (!c || !myId) return { success: false, message: 'Challenge not found.' };
     if (c.challenger.userId === myId) return { success: false, message: 'You cannot accept your own challenge.' };
-    if (c.targetUid && myFfUid.trim() !== c.targetUid) return { success: false, message: 'This challenge was sent to a different Free Fire UID.' };
+    if (c.targetUid && myFfUid.trim().toLowerCase() !== c.targetUid.trim().toLowerCase()) return { success: false, message: 'This challenge was sent to a different player name.' };
     try {
       // 1. claim the seat (only one player can win the race)
       const claim = await runTransaction(ref(db, `challenges/${id}`), (cur: any) => {

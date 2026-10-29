@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Plus, Check, Fingerprint, Cpu, ArrowUpRight, ArrowDownLeft, ShieldCheck, History, Gift, ChevronRight } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { formatTs } from '../utils/format';
 import { NumInput } from '../components/NumInput';
@@ -126,6 +127,7 @@ export const WalletView: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col px-4 pt-3 pb-28 space-y-5 select-none">
+      <HomeBanners section="wallet" className="" />
       {/* WALLET Header matching Page 16 */}
       <div className="pt-1">
         <h1 className="font-heading font-black text-xl text-slate-100 tracking-wider uppercase">

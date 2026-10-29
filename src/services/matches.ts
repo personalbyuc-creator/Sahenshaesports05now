@@ -98,7 +98,11 @@ export async function joinMatchTx(
     }
 
     /* 3. take the entry fee atomically */
-    const paid = await debitWallet(uid, num(m.entryFee), payKey, { bonusPct: await getBonusPct() });
+    // FREE match (entry fee ₹0): nothing to charge – each player can take only 1 slot (seat lock above)
+    const isFree = !(r2(num(m.entryFee)) > 0);
+    const paid: any = isFree
+      ? { ok: true, alloc: { bonus: 0, deposit: 0, winnings: 0 }, already: false }
+      : await debitWallet(uid, num(m.entryFee), payKey, { bonusPct: await getBonusPct() });
     if (!paid.ok) {
       if (!resumed) await abortJoin(true);
       return { ok: false, error: paid.error };
@@ -123,7 +127,7 @@ export async function joinMatchTx(
         joinedAt: lockData.joinedAt,
       },
     });
-    await logTx(uid, {
+    if (!isFree) await logTx(uid, {
       id: `JOIN-${payKey}`,
       type: 'match_fee',
       title: `Joined: ${m.title} (${igName})`,

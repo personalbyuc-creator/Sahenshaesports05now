@@ -296,6 +296,18 @@ export interface PromoCode {
 
 export type BannerTheme = 'emerald' | 'cyan' | 'amber' | 'purple' | 'rose';
 export type BannerLinkType = 'none' | 'url' | 'match' | 'category' | 'screen';
+/** Where the banner is shown. Missing = 'home' (old banners). */
+export type BannerSection = 'home' | 'matches' | 'earn' | 'wallet' | 'challenge_mode' | 'refer_earn' | 'hall_of_fame' | 'profile';
+export const BANNER_SECTIONS: [BannerSection, string][] = [
+  ['home', 'Home'],
+  ['matches', 'Matches'],
+  ['challenge_mode', 'Challenge Mode'],
+  ['earn', 'Earn / Store'],
+  ['wallet', 'Wallet'],
+  ['refer_earn', 'Refer & Earn'],
+  ['hall_of_fame', 'Leaderboard'],
+  ['profile', 'Profile'],
+];
 
 export interface BannerItem {
   id: string;
@@ -305,6 +317,8 @@ export interface BannerItem {
   title?: string;
   subtitle?: string;
   theme?: BannerTheme;
+  /** which page shows this banner (default home) */
+  section?: BannerSection;
   linkType: BannerLinkType;
   /** url | match id | category id | screen name (wallet, refer_earn, challenge_mode, spin_to_win …) */
   linkValue?: string;

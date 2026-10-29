@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Copy,
 } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { useChallenge } from '../context/ChallengeContext';
 import { TopBar } from '../components/TopBar';
@@ -29,7 +30,7 @@ import {
 } from '../types/challenges';
 
 export const ChallengeModeView: React.FC = () => {
-  const { navigateTo, totalBalance, isAdmin } = useApp();
+  const { navigateTo, totalBalance, isAdmin, user } = useApp();
   const {
     challenges,
     categoryConfigs,
@@ -76,7 +77,7 @@ export const ChallengeModeView: React.FC = () => {
     if (activeTab === 'INCOMING') {
       return (
         c.status === 'PENDING' &&
-        (c.targetUid === challengerUid || c.opponent?.userId === myId)
+        ((c.targetUid || '').trim().toLowerCase() === challengerUid.trim().toLowerCase() || c.opponent?.userId === myId)
       );
     }
     if (activeTab === 'SENT') {
@@ -101,7 +102,7 @@ export const ChallengeModeView: React.FC = () => {
       headshotOnly,
       mapName: customMap,
       rounds,
-      customNote: customNote.trim() || undefined,
+      customNote: customNote.trim(),
     };
 
     const res = await createChallenge({
@@ -128,7 +129,7 @@ export const ChallengeModeView: React.FC = () => {
   };
 
   const handleAccept = async (challengeId: string) => {
-    const res = await acceptChallenge(challengeId, challengerUid);
+    const res = await acceptChallenge(challengeId, challengerUid.trim() || user?.name || 'Player');
     setToastMsg({ text: res.message, error: !res.success });
     setTimeout(() => setToastMsg(null), 4000);
   };
@@ -208,6 +209,7 @@ export const ChallengeModeView: React.FC = () => {
         </button>}
       </div>
 
+      <HomeBanners section="challenge_mode" className="mx-4 mt-3" />
       {/* Toast message */}
       {toastMsg && (
         <div className="px-4 pt-2">
@@ -361,7 +363,7 @@ export const ChallengeModeView: React.FC = () => {
         ) : (
           filteredChallenges.map((item) => {
             const isChallenger = item.challenger.userId === myId;
-            const isTarget = item.targetUid === challengerUid || item.opponent?.userId === myId;
+            const isTarget = (item.targetUid || '').trim().toLowerCase() === challengerUid.trim().toLowerCase() || item.opponent?.userId === myId;
 
             return (
               <div
@@ -408,7 +410,7 @@ export const ChallengeModeView: React.FC = () => {
                         {item.challenger.displayName}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        UID: {item.challenger.freeFireUid}
+                        {item.challenger.freeFireUid}
                       </span>
                     </div>
                   </div>
@@ -422,7 +424,7 @@ export const ChallengeModeView: React.FC = () => {
                         {item.opponent?.displayName || (item.isPublicOpen ? 'Open to Anyone' : 'Invited Player')}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        {item.opponent?.freeFireUid ? `UID: ${item.opponent.freeFireUid}` : item.targetUid ? `UID: ${item.targetUid}` : 'Awaiting Match'}
+                        {item.opponent?.freeFireUid ? `${item.opponent.freeFireUid}` : item.targetUid ? `${item.targetUid}` : 'Awaiting Match'}
                       </span>
                     </div>
                     <div
@@ -651,7 +653,7 @@ export const ChallengeModeView: React.FC = () => {
                         : 'border-slate-800 bg-[#050c0a] text-slate-400'
                     }`}
                   >
-                    Direct Challenge (UID)
+                    Direct Challenge (Name)
                   </button>
                 </div>
 
@@ -660,7 +662,7 @@ export const ChallengeModeView: React.FC = () => {
                     <input
                       type="text"
                       required
-                      placeholder="Enter Opponent's Free Fire UID (e.g. 581920491)"
+                      placeholder="Opponent's in-game name"
                       value={targetUid}
                       onChange={(e) => setTargetUid(e.target.value)}
                       className="w-full bg-[#050c0a] border border-cyan-500/60 rounded-xl px-3 py-2 text-slate-100 font-mono"
@@ -672,11 +674,12 @@ export const ChallengeModeView: React.FC = () => {
               {/* Challenger UID */}
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
-                  YOUR FREE FIRE UID
+                  YOUR IN-GAME NAME
                 </label>
                 <input
                   type="text"
                   required
+                  placeholder="Your in-game name"
                   value={challengerUid}
                   onChange={(e) => setChallengerUid(e.target.value)}
                   className="w-full bg-[#050c0a] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono"

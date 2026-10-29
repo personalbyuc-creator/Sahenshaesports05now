@@ -215,6 +215,7 @@ export async function adminSaveBanner(b: Partial<BannerItem> & { type: BannerIte
       title: (b.title || '').trim(),
       subtitle: (b.subtitle || '').trim(),
       theme: b.theme || 'emerald',
+      section: b.section || 'home',
       linkType: b.linkType || 'none',
       linkValue: (b.linkValue || '').trim(),
       active: b.active !== false,

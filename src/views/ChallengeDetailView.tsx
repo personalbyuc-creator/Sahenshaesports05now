@@ -163,7 +163,7 @@ export const ChallengeDetailView: React.FC = () => {
                 {challenge.challenger.displayName}
               </h4>
               <span className="font-mono text-[10px] text-emerald-400 mt-0.5">
-                FF UID: {challenge.challenger.freeFireUid}
+                {challenge.challenger.freeFireUid}
               </span>
             </div>
 
@@ -183,7 +183,7 @@ export const ChallengeDetailView: React.FC = () => {
                 {challenge.opponent?.displayName || (challenge.isPublicOpen ? 'Awaiting Accept' : 'Invited Player')}
               </h4>
               <span className="font-mono text-[10px] text-cyan-400 mt-0.5">
-                {challenge.opponent ? `FF UID: ${challenge.opponent.freeFireUid}` : challenge.targetUid ? `Target UID: ${challenge.targetUid}` : 'Open Lobby'}
+                {challenge.opponent ? `${challenge.opponent.freeFireUid}` : challenge.targetUid ? `Target: ${challenge.targetUid}` : 'Open Lobby'}
               </span>
             </div>
           </div>

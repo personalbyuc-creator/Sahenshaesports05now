@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { CrestLogo } from './CrestLogo';
-import { BannerItem, BannerTheme, ScreenType } from '../types';
+import { BannerItem, BannerSection, BannerTheme, ScreenType } from '../types';
 
 const THEMES: Record<BannerTheme, { bg: string; glow: string; chip: string }> = {
   emerald: { bg: 'from-[#052e22] via-[#064e3b] to-[#022c22]', glow: 'bg-emerald-400/25', chip: 'bg-emerald-400 text-slate-950' },
@@ -13,8 +13,10 @@ const THEMES: Record<BannerTheme, { bg: string; glow: string; chip: string }> = 
 };
 
 /** Home carousel: slides every 3 seconds, swipe to change, tap to open the banner's link. */
-export const HomeBanners: React.FC = () => {
-  const { banners, navigateTo, openMatch } = useApp();
+export const HomeBanners: React.FC<{ section?: BannerSection; className?: string }> = ({ section = 'home', className = '' }) => {
+  const { banners: allBanners, navigateTo, openMatch } = useApp();
+  // each page shows only the banners the admin set for that page – nothing set = nothing shown
+  const banners = React.useMemo(() => allBanners.filter((b) => (b.section || 'home') === section), [allBanners, section]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchX = useRef<number | null>(null);
@@ -61,7 +63,7 @@ export const HomeBanners: React.FC = () => {
   };
 
   return (
-    <div className="relative select-none" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+    <div className={`relative select-none ${className}`} onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
       <div className="overflow-hidden rounded-3xl border border-emerald-900/60 shadow-[0_8px_30px_rgba(0,0,0,0.45)]" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         <div className="flex transition-transform duration-500 ease-out" style={{ transform: `translateX(-${index * 100}%)` }}>
           {banners.map((b) => {

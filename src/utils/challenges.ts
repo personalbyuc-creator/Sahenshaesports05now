@@ -99,11 +99,11 @@ export function calculateChallengeFinancials(entryFee: number, commissionPercent
 }
 
 /**
- * Validates Free Fire UID format (numeric, between 6 and 12 digits)
+ * Validates the in-game name / ID (any text, just not empty)
  */
 export function isValidFreeFireUid(uid: string): boolean {
-  const clean = uid.trim();
-  return /^[0-9]{6,12}$/.test(clean);
+  // Any in-game name / ID is accepted now (no 6-12 digit rule) – only must not be empty
+  return uid.trim().length > 0;
 }
 
 /**
@@ -119,15 +119,15 @@ export function validateChallengeCreation(params: {
   userBalance: number;
 }): { valid: boolean; error?: string } {
   if (!isValidFreeFireUid(params.challengerUid)) {
-    return { valid: false, error: 'Enter a valid Free Fire Character UID (6 to 12 digits).' };
+    return { valid: false, error: 'Enter your in-game name.' };
   }
 
   if (!params.isPublicOpen) {
     if (!params.targetUid || !isValidFreeFireUid(params.targetUid)) {
-      return { valid: false, error: 'Target Opponent Free Fire UID is invalid or empty.' };
+      return { valid: false, error: 'Enter the opponent’s in-game name.' };
     }
-    if (params.targetUid.trim() === params.challengerUid.trim()) {
-      return { valid: false, error: 'You cannot challenge your own Free Fire UID.' };
+    if (params.targetUid.trim().toLowerCase() === params.challengerUid.trim().toLowerCase()) {
+      return { valid: false, error: 'You cannot challenge yourself.' };
     }
   }
 

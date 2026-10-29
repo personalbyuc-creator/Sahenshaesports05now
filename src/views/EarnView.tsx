@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Gift, Disc, Sparkles, Users, Ticket, ShoppingCart, ExternalLink } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { safeExternalUrl, siteName } from '../utils/format';
 
@@ -44,6 +45,7 @@ export const EarnView: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col px-4 pt-4 pb-28 space-y-4 select-none">
+      <HomeBanners section="earn" className="" />
       {/* Top Banner matching Page 8: Gift box + Earn Rewards */}
       <div className="flex flex-col items-center justify-center text-center py-2">
         <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 flex items-center justify-center mb-2">

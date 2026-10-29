@@ -11,6 +11,7 @@ import {
   Medal,
   Award,
 } from 'lucide-react';
+import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { LeaderboardPlayer } from '../types';
 
@@ -68,6 +69,7 @@ export const HallOfFameView: React.FC = () => {
 
   return (
     <div className="flex-1 flex flex-col px-4 pt-4 pb-28 space-y-5 select-none">
+      <HomeBanners section="hall_of_fame" className="" />
       {/* Big Golden Trophy and Header matching Page 6 */}
       <div className="flex flex-col items-center justify-center text-center pt-2">
         <div className="w-16 h-16 rounded-full bg-yellow-500/10 flex items-center justify-center mb-2">
