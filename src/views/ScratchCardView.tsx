@@ -169,7 +169,7 @@ export const ScratchCardView: React.FC = () => {
                 Won ₹{revealedPrize} Cash!
               </h3>
               <p className="text-xs text-slate-300 mt-1">
-                Credited to your Deposit wallet. Use it to join tournaments!
+                Credited to your Bonus wallet. It pays part of your tournament entry fee!
               </p>
             </div>
 

@@ -13,7 +13,7 @@ export interface WheelSegment {
 }
 
 export const WHEEL_SEGMENTS: WheelSegment[] = [
-  // Small rewards only: mostly ₹1 / ₹2, ₹3 is rare. Everything is credited to the Deposit wallet.
+  // Small rewards only: mostly ₹1 / ₹2, ₹3 is rare. Everything is credited to the Bonus wallet.
   { id: 'a1', label: '1', value: 1, type: 'coins', color: '#64748b', weight: 28 },
   { id: 'a2', label: '2', value: 2, type: 'coins', color: '#06b6d4', weight: 18 },
   { id: 'b1', label: '1', value: 1, type: 'coins', color: '#10b981', weight: 28 },
@@ -81,17 +81,23 @@ export function calculateTotalBalance(wallet: WalletState): number {
   return +(wallet.deposit + wallet.winnings + wallet.bonus).toFixed(2);
 }
 
+export const MIN_WITHDRAWAL = 50;
+/** VIP members get a 20% lower minimum withdrawal. */
+export const minWithdrawalFor = (isVip: boolean): number => (isVip ? Math.round(MIN_WITHDRAWAL * 0.8) : MIN_WITHDRAWAL);
+
 export function validateWithdrawal(
   amount: number,
   winningsBalance: number,
   payoutMethod: 'upi' | 'bank',
-  payoutAddress: string
+  payoutAddress: string,
+  isVip = false
 ): { valid: boolean; error?: string } {
   if (isNaN(amount) || amount <= 0) {
     return { valid: false, error: 'Please enter a valid positive amount.' };
   }
-  if (amount < 50) {
-    return { valid: false, error: 'Minimum withdrawal limit is ₹50.' };
+  const min = minWithdrawalFor(isVip);
+  if (amount < min) {
+    return { valid: false, error: `Minimum withdrawal limit is ₹${min}.` };
   }
   if (amount > winningsBalance) {
     return { valid: false, error: 'Cannot withdraw more than your Winnings Balance.' };
@@ -119,9 +125,9 @@ export interface WithdrawalFeeCalculation {
 /**
  * Calculates withdrawal charges:
  * Normal withdrawal: 0% fee (₹0 charges)
- * Instant withdrawal: 2% fee
+ * Instant withdrawal: 2% fee (0% for VIP members)
  */
-export function calculateWithdrawalFee(amount: number, isInstant: boolean): WithdrawalFeeCalculation {
+export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false): WithdrawalFeeCalculation {
   if (isNaN(amount) || amount <= 0) {
     return { fee: 0, netAmount: 0, ratePercent: 0, isInstant, etaText: 'N/A' };
   }
@@ -134,6 +140,9 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean): With
       etaText: '2 to 4 Hours (100% Free - ₹0 Charges)',
     };
   }
+  if (isVip) {
+    return { fee: 0, netAmount: amount, ratePercent: 0, isInstant: true, etaText: '⚡ Within 5-10 Minutes (Instant • VIP: 0% fee)' };
+  }
   const fee = Math.max(1, Math.round(amount * 0.02));
   const netAmount = amount - fee;
   return {
@@ -145,9 +154,13 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean): With
   };
 }
 
+/** Most that the Bonus wallet may pay of one entry fee (e.g. 10% of ₹50 = ₹5). Rounded DOWN to paise. */
+export const bonusCap = (fee: number, bonusPct: number): number => Math.floor(Math.max(0, fee) * Math.max(0, bonusPct) * 100 + 1e-6) / 100;
+
 /**
- * Entry-fee allocation: Bonus can pay at most `bonusPct` of a fee, the rest comes from
- * Deposit first, then Winnings. Returns null when the player cannot afford it.
+ * Entry-fee allocation: the Bonus wallet pays at most `bonusPct` of a fee (default rule: 10%), the rest
+ * comes from the Deposit wallet first and then the Winnings wallet. If there is no bonus the whole fee
+ * is Deposit → Winnings. Returns null when the player cannot afford it.
  * (Old code compared against the TOTAL balance, which let winnings go negative.)
  */
 export interface FeeAllocation {
@@ -163,7 +176,7 @@ export function computeFeeAllocation(
 ): FeeAllocation | null {
   const fee = Math.round(amount * 100) / 100;
   if (!(fee > 0)) return null;
-  const bonus = Math.min(Math.max(0, wallet.bonus), Math.floor(fee * bonusPct));
+  const bonus = Math.min(Math.max(0, wallet.bonus), bonusCap(fee, bonusPct));
   let rest = +(fee - bonus).toFixed(2);
   const deposit = Math.min(Math.max(0, wallet.deposit), rest);
   rest = +(rest - deposit).toFixed(2);
@@ -173,11 +186,11 @@ export function computeFeeAllocation(
 
 /**
  * Promo / gift code validation. Codes live in Firebase (`promoCodes/<CODE>`) and are created by the
- * admin. Every code gives CASH that is credited to the Deposit wallet.
+ * admin. A code gives BONUS (Bonus wallet – the default) or CASH (Deposit wallet).
  */
 export interface PromoResult {
   valid: boolean;
-  type?: 'cash';
+  type?: 'cash' | 'bonus';
   amount?: number;
   message: string;
 }
@@ -195,9 +208,10 @@ export function validatePromoRecord(
     return { valid: false, message: 'This code has reached its usage limit.' };
   }
   const amount = Number(record.amount) || 0;
-  // 'bonus' is the old name of cash codes
   if ((record.type !== 'cash' && record.type !== 'bonus') || amount <= 0) {
     return { valid: false, message: 'Invalid or expired code. Please verify.' };
   }
-  return { valid: true, type: 'cash', amount, message: `₹${amount} added to your Deposit wallet!` };
+  return record.type === 'cash'
+    ? { valid: true, type: 'cash', amount, message: `₹${amount} added to your Deposit wallet!` }
+    : { valid: true, type: 'bonus', amount, message: `₹${amount} bonus added to your Bonus wallet!` };
 }

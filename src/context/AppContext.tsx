@@ -17,6 +17,11 @@ import {
   ReferralConfig,
   ReferralStats,
   DEFAULT_REFERRAL,
+  BonusConfig,
+  DEFAULT_BONUS,
+  BonusEntry,
+  VipConfig,
+  DEFAULT_VIP,
   DepositRequest,
   GatewayOrder,
   WithdrawalRequest,
@@ -35,11 +40,13 @@ import {
 } from 'firebase/auth';
 import { ref, set, get, onValue, query, limitToLast, orderByChild } from 'firebase/database';
 import { isAdminEmail } from '../config/admin';
-import { toList, makeId, formatTs, num } from '../utils/format';
-import { applyReward, logTx, friendlyError, convertLegacyBonus } from '../services/wallet';
+import { toList, makeId, formatTs, num, vipStatus } from '../utils/format';
+import { applyReward, logTx, logBonus, friendlyError } from '../services/wallet';
 import { joinMatchTx } from '../services/matches';
 import { createGatewayOrder, verifyGatewayOrder, openZapPayment } from '../services/zapupi';
 import { readStaff, StaffDoc, GameDoc } from '../services/admin';
+import { claimSignupBonus } from '../services/bonus';
+import { buyVipPass, VipPlan } from '../services/vip';
 import { captureReferralFromUrl, getPendingReferral, clearPendingReferral, claimReferral, checkReferral } from '../services/referral';
 import { setAuditActor } from '../services/audit';
 import {
@@ -119,7 +126,14 @@ interface AppContextType {
   depositBalance: number;
   winningsBalance: number;
   bonusBalance: number;
+  /** Everything the player can actually spend: Deposit + Winnings (Bonus only pays its % of an entry fee). */
   totalBalance: number;
+  bonusConfig: BonusConfig;
+  bonusEntries: BonusEntry[];
+  vipConfig: VipConfig;
+  vipActive: boolean;
+  vipDaysLeft: number;
+  buyVip: (plan: VipPlan) => Promise<{ success: boolean; message: string }>;
   transactions: Transaction[];
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
@@ -275,6 +289,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [bannersConfigured, setBannersConfigured] = useState(false);
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
   const [referralConfig, setReferralConfig] = useState<ReferralConfig>(DEFAULT_REFERRAL);
+  const [bonusConfig, setBonusConfig] = useState<BonusConfig>(DEFAULT_BONUS);
+  const [vipConfig, setVipConfig] = useState<VipConfig>(DEFAULT_VIP);
+  const [bonusEntries, setBonusEntries] = useState<BonusEntry[]>([]);
   const [referralStats, setReferralStats] = useState<ReferralStats>({ invited: 0, rewarded: 0, earned: 0 });
   const [referralInfo, setReferralInfo] = useState<{ referredBy?: string; welcomeAmount?: number; rewarded?: boolean } | null>(null);
   const [staffDoc, setStaffDoc] = useState<StaffDoc | null>(null);
@@ -434,6 +451,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (r.ok) info = `Account created! ${r.message || 'Referral applied.'}`;
         clearPendingReferral();
       }
+      const bonus = await claimSignupBonus();
+      if (bonus.ok && bonus.state === 'credited') info += ` 🎁 ${bonus.message || `₹${bonus.amount} signup bonus added.`}`;
       return { ok: true, info };
     } catch (e) {
       return { ok: false, error: friendlyAuthError(e) };
@@ -520,6 +539,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unsubs.push(onValue(ref(db, 'config/bannersConfigured'), (s) => setBannersConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'socialLinks'), (s) => setSocialLinks(toList<SocialLink>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'config/referral'), (s) => setReferralConfig({ ...DEFAULT_REFERRAL, ...(s.val() || {}) }), () => {}));
+    unsubs.push(onValue(ref(db, 'config/bonus'), (s) => setBonusConfig({ ...DEFAULT_BONUS, ...(s.val() || {}) }), () => {}));
+    unsubs.push(
+      onValue(
+        ref(db, 'config/vip'),
+        (s) => {
+          const v = (s.val() || {}) as Partial<VipConfig>;
+          const benefits = Array.isArray(v.benefits) ? (v.benefits as string[]).filter(Boolean) : Object.values((v.benefits as any) || {}).filter(Boolean) as string[];
+          setVipConfig({ ...DEFAULT_VIP, ...v, benefits: benefits.length ? benefits : DEFAULT_VIP.benefits });
+        },
+        () => {}
+      )
+    );
     unsubs.push(onValue(ref(db, 'games'), (s) => setDbGames(toList<GameDoc>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'config/gamesConfigured'), (s) => setGamesConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'luckyDraws'), (s) => setLuckyDraws(toList<LuckyDrawItem>(s.val())), () => {}));
@@ -548,6 +579,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setGatewayOrders([]);
       setWithdrawals([]);
       setPersonalNotifs([]);
+      setBonusEntries([]);
       return;
     }
     setReadIds(new Set((readLS(`readNotifs:${uid}`) || '').split(',').filter(Boolean)));
@@ -578,6 +610,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       )
     );
     unsubs.push(onValue(query(ref(db, `userTx/${uid}`), orderByChild('createdAt'), limitToLast(150)), (s) => setTxList(toList<Transaction>(s.val())), () => {}));
+    unsubs.push(onValue(query(ref(db, `userBonus/${uid}`), orderByChild('createdAt'), limitToLast(100)), (s) => setBonusEntries(toList<BonusEntry>(s.val()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))), () => {}));
     unsubs.push(onValue(ref(db, `userMatches/${uid}`), (s) => setMyMatches((s.val() as Record<string, MyMatchEntry>) || {}), () => {}));
     unsubs.push(onValue(ref(db, `storeOrders/${uid}`), (s) => setOrders(toList<ProductOrder>(s.val()).filter((o: any) => o.status !== 'creating')), () => {}));
     unsubs.push(onValue(ref(db, `depositRequests/${uid}`), (s) => setDeposits(toList<DepositRequest>(s.val())), () => {}));
@@ -608,6 +641,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!uid || isStaff) return;
     const t = setTimeout(() => void checkReferral(), 4000);
     return () => clearTimeout(t);
+  }, [uid, isStaff]);
+
+  // signup bonus safety net (e.g. the network dropped right after registering). Asked once per account on this device –
+  // the server only pays brand-new accounts, once.
+  useEffect(() => {
+    if (!uid || isStaff) return;
+    const flag = `signupBonusChecked:${uid}`;
+    if (readLS(flag)) return;
+    const t = setTimeout(async () => {
+      const r = await claimSignupBonus();
+      if (r.ok) {
+        writeLS(flag, '1');
+        if (r.state === 'credited') showToast('Signup bonus added 🎁', r.message || 'Bonus added to your Bonus wallet.', 'reward');
+      }
+    }, 3000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, isStaff]);
 
   // staff record + live ban check
@@ -655,7 +705,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return merged.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }, [txList, legacyTx]);
 
-  const totalBalance = calculateTotalBalance({ deposit: depositBalance, winnings: winningsBalance, bonus: bonusBalance });
+  // Spendable balance = Deposit + Winnings. Bonus is shown separately (it can pay only its % of an entry fee).
+  const totalBalance = calculateTotalBalance({ deposit: depositBalance, winnings: winningsBalance, bonus: 0 });
+  const vip = useMemo(() => vipStatus(user), [user]);
 
   // Categories come from the database (admin creates/edits/deletes them). Defaults show only until the admin saves their own.
   const games: GameItem[] = useMemo(() => {
@@ -705,16 +757,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .map((n) => ({ ...n, read: readIds.has(n.id) }));
   }, [personalNotifs, globalNotifs, readIds, clearedBefore]);
   const unreadCount = notifications.filter((n) => !n.read).length;
-
-  // old "bonus" money is moved into the Deposit wallet automatically (bonus system removed)
-  const converting = useRef(false);
-  useEffect(() => {
-    if (!uid || bonusBalance <= 0 || converting.current || isStaff) return;
-    converting.current = true;
-    convertLegacyBonus(uid).finally(() => {
-      converting.current = false;
-    });
-  }, [uid, bonusBalance, isStaff]);
 
   // live toast for notifications that arrive while the app is open
   useEffect(() => {
@@ -783,7 +825,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false) => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance);
+    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active);
     if (!r.ok) return { success: false, message: r.error || 'Failed to process withdrawal.' };
     sound.playCoin();
     return { success: true, message: r.message || 'Withdrawal submitted.' };
@@ -804,9 +846,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (spinTickets <= 0) throw new Error('No spin tickets available.');
     const segment = pickWheelSegment();
     const key = makeId('spin');
-    const r = await applyReward(uid, key, { deposit: segment.value }, 'spin');
+    const r = await applyReward(uid, key, { bonus: segment.value }, 'spin');
     if (!r.ok) throw new Error(r.error);
-    await logTx(uid, { id: key.toUpperCase(), type: 'spin_win', title: `Spin to Win: Won ₹${segment.value}`, amount: segment.value, isCredit: true, referenceId: 'SPIN-' + segment.id });
+    await logTx(uid, { id: key.toUpperCase(), type: 'spin_win', title: `Spin to Win: Won ₹${segment.value} (Bonus)`, amount: segment.value, isCredit: true, referenceId: 'SPIN-' + segment.id });
+    await logBonus(uid, { id: `BN-${key.toUpperCase()}`, kind: 'credit', source: 'spin', amount: segment.value, title: 'Spin to Win prize' });
     return segment;
   };
 
@@ -816,10 +859,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const prizes = [1, 1, 1, 2, 2, 2, 3];
     const amount = prizes[Math.floor(Math.random() * prizes.length)];
     const key = makeId('scr');
-    const r = await applyReward(uid, key, { deposit: amount }, 'scratch');
+    const r = await applyReward(uid, key, { bonus: amount }, 'scratch');
     if (!r.ok) throw new Error(r.error);
-    await logTx(uid, { id: key.toUpperCase(), type: 'scratch_win', title: `Scratch Card: Won ₹${amount}`, amount, isCredit: true, referenceId: 'SCRATCH-CARD' });
+    await logTx(uid, { id: key.toUpperCase(), type: 'scratch_win', title: `Scratch Card: Won ₹${amount} (Bonus)`, amount, isCredit: true, referenceId: 'SCRATCH-CARD' });
+    await logBonus(uid, { id: `BN-${key.toUpperCase()}`, kind: 'credit', source: 'scratch', amount, title: 'Scratch Card prize' });
     return { amount, type: 'deposit' };
+  };
+
+  const buyVip = async (plan: VipPlan) => {
+    sound.playTap();
+    if (!uid) return { success: false, message: 'Please login again.' };
+    const r = await buyVipPass(plan);
+    if (r.ok) sound.playJackpot();
+    return { success: r.ok, message: r.message };
   };
 
   /* ------------------------------- matches ------------------------------- */
@@ -896,27 +948,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setChatMessages((prev) => [...prev, { id: makeId('usr'), sender: 'user', text: clean, time: nowT() }]);
     setTimeout(() => {
       const lower = clean.toLowerCase();
-      let reply: string;
-      if (lower.includes('spin') || lower.includes('ticket')) {
-        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹3) are credited to your Deposit wallet.';
-      } else if (lower.includes('scratch') || lower.includes('card')) {
-        reply = 'You earn 1 free scratch card for every 7 matches (₹5 or more entry fee) whose results are declared. Prizes (₹1 to ₹3) are credited to your Deposit wallet.';
-      } else if (lower.includes('refund') || lower.includes('cancel')) {
-        reply = 'If a match is cancelled, your full entry fee is refunded automatically to the same wallets you paid from (Deposit → Deposit, Winnings → Winnings). Check Wallet → History.';
-      } else if (lower.includes('deposit') || lower.includes('add money') || lower.includes('add cash')) {
+      const has = (re: RegExp) => re.test(lower);
+      // customer support buttons: the admin's "support" links (Admin → Links), Telegram if none were added
+      const support = socialLinks.filter((l) => l.kind === 'support' && l.active !== false).sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
+      const supportLinks = (support.length ? support : [{ title: 'Customer Support (Telegram)', url: 'https://t.me/sahenshaesports05' }]).slice(0, 3).map((l) => ({ label: `💬 ${l.title}`, url: l.url }));
+      let reply: string | null = null;
+      let links: { label: string; url: string }[] | undefined;
+
+      if (has(/\b(human|agent|support|customer care|complaint|scam|fraud|cheat|not (received|credited|added)|payment (failed|stuck)|money (deducted|cut)|paise (kat|nahi))\b/)) {
+        reply = 'For this please talk to our customer support team – they will check your account and help you directly 👇';
+        links = supportLinks;
+      } else if (has(/\bbonus\b/)) {
+        reply = `Bonus is free money: signup bonus (₹${bonusConfig.signupAmount}), referral rewards, promo codes and Spin/Scratch prizes. In a tournament, Bonus pays up to ${bonusConfig.matchPct}% of the entry fee, the rest is taken from Deposit, then Winnings. Open Wallet → Bonus to see your balance and history. Bonus cannot be withdrawn.`;
+      } else if (has(/\b(vip|membership|premium)\b/)) {
+        reply = `VIP pass: Weekly ₹${vipConfig.weeklyPrice} (${vipConfig.weeklyDays} days) or Monthly ₹${vipConfig.monthlyPrice} (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown and direct admin contact. Open Profile → VIP Membership to buy.`;
+      } else if (has(/\b(spin|ticket|wheel)\b/)) {
+        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹3) are credited to your Bonus wallet.';
+      } else if (has(/\b(scratch|card)\b/)) {
+        reply = 'You earn 1 free scratch card for every 7 matches (₹5 or more entry fee) whose results are declared. Prizes (₹1 to ₹3) are credited to your Bonus wallet.';
+      } else if (has(/\b(refund|cancel|cancelled|canceled)\b/)) {
+        reply = 'If a match is cancelled, your full entry fee is refunded automatically to the same wallets you paid from (Bonus → Bonus, Deposit → Deposit, Winnings → Winnings). Check Wallet → History.';
+      } else if (has(/\b(deposit|add money|add cash|add balance|jama)\b/)) {
         reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
-      } else if (lower.includes('withdraw') || lower.includes('payout')) {
-        reply = 'You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹50. Standard payouts are free (2-4 hours); Instant payouts (5-10 min) have a 2% fee.';
-      } else if (lower.includes('room') || lower.includes('password') || lower.includes('id')) {
+      } else if (has(/\b(withdraw|withdrawal|payout|nikal)/)) {
+        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vipActive ? 40 : 50}${vipActive ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free (2-4 hours); Instant payouts (5-10 min) have a 2% fee (0% for VIP).`;
+      } else if (has(/\b(room|password|roomid|room id)\b/)) {
         reply = 'Room ID & Password appear inside your joined match card (and in Notifications) once the admin releases them, usually 10-15 minutes before start. Only joined players can see them.';
-      } else if (lower.includes('vip') || lower.includes('membership')) {
-        reply = 'VIP Membership gives you 0% withdrawal processing fee, direct WhatsApp Admin support and exclusive tournaments. Contact the admin to activate VIP.';
-      } else if (lower.includes('refer') || lower.includes('invite')) {
-        reply = `Your invite code is "${user?.inviteCode || ''}".`;
-      } else {
-        reply = `As of now your wallet has ₹${totalBalance} and you have ${spinTickets} spin tickets and ${scratchCards} scratch cards. Ask me about matches, refunds, deposits or withdrawals!`;
+      } else if (has(/\b(refer|referral|invite)\b/)) {
+        reply = `Your invite code is "${user?.inviteCode || ''}". Your friend gets ₹${referralConfig.welcomeAmount} bonus on joining, you get ₹${referralConfig.referrerReward} bonus after they deposit ₹${referralConfig.minDeposit}+ and play.`;
+      } else if (has(/\b(balance|wallet)\b/)) {
+        reply = `Your wallet: Deposit ₹${depositBalance}, Winnings ₹${winningsBalance}, Bonus ₹${bonusBalance}. You have ${spinTickets} spin ticket(s) and ${scratchCards} scratch card(s).`;
+      } else if (has(/^(hi+|hello+|hey+|namaste|salam|hlo|helo)\b/)) {
+        reply = 'Hello! 👋 Ask me about matches, deposits, withdrawals, bonus, VIP, refunds or referrals.';
       }
-      setChatMessages((prev) => [...prev, { id: 'ai-' + Date.now(), sender: 'ai', text: reply, time: nowT() }]);
+
+      if (!reply) {
+        // the AI did not understand → hand the player over to customer support
+        reply = "Sorry, I couldn't understand that. Please contact our customer support – they will help you directly 👇";
+        links = supportLinks;
+      }
+      setChatMessages((prev) => [...prev, { id: 'ai-' + Date.now(), sender: 'ai', text: reply as string, time: nowT(), ...(links ? { links } : {}) }]);
     }, 500);
   };
 
@@ -955,6 +1026,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         winningsBalance,
         bonusBalance,
         totalBalance,
+        bonusConfig,
+        bonusEntries,
+        vipConfig,
+        vipActive: vip.active,
+        vipDaysLeft: vip.daysLeft,
+        buyVip,
         transactions,
         deposits,
         withdrawals,

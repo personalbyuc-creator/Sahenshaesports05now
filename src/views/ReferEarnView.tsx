@@ -75,11 +75,11 @@ export const ReferEarnView: React.FC = () => {
             <>
               <div className="flex items-start gap-2.5">
                 <span className="text-sm">🎁</span>
-                <p className="text-xs text-slate-200 leading-snug">Your friend joins with your link or code and gets <b className="text-[#84cc16]">₹{cfg.welcomeAmount}</b> in the Deposit wallet instantly.</p>
+                <p className="text-xs text-slate-200 leading-snug">Your friend joins with your link or code and gets <b className="text-[#84cc16]">₹{cfg.welcomeAmount}</b> in the Bonus wallet instantly.</p>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="text-sm">🏆</span>
-                <p className="text-xs text-slate-200 leading-snug">You get <b className="text-[#84cc16]">₹{cfg.referrerReward}</b> after your friend deposits <b>₹{cfg.minDeposit}+</b> and joins {cfg.minMatches} match{cfg.minMatches === 1 ? '' : 'es'}.</p>
+                <p className="text-xs text-slate-200 leading-snug">You get <b className="text-[#84cc16]">₹{cfg.referrerReward}</b> after your friend deposits <b>₹{cfg.minDeposit}+</b> and joins {cfg.minMatches} match{cfg.minMatches === 1 ? '' : 'es'} – added to your Bonus wallet.</p>
               </div>
             </>
           ) : (

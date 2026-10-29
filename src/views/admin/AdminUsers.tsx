@@ -4,13 +4,13 @@ import { useDbValue, useDbList } from '../../hooks/useDb';
 import { useApp } from '../../context/AppContext';
 import { useChallenge } from '../../context/ChallengeContext';
 import { Transaction, UserProfile, MyMatchEntry, DepositRequest, WithdrawalRequest, ProductOrder } from '../../types';
-import { adjustWallet, logTx, WalletKind } from '../../services/wallet';
+import { adjustWallet, logTx, logBonus, WalletKind } from '../../services/wallet';
 import { notifyUser } from '../../services/notify';
 import { adminBanUser, adminUnbanUser } from '../../services/admin';
 import { logAudit } from '../../services/audit';
 import { ref, update } from 'firebase/database';
 import { db } from '../../config/firebase';
-import { makeId, num, formatTs, toList } from '../../utils/format';
+import { makeId, num, formatTs, toList, vipStatus } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
 import { NumInput } from '../../components/NumInput';
 
@@ -58,6 +58,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
     if (r.ok) {
       await logTx(u.uid, { id: key.toUpperCase(), type: 'adjustment', title: `Admin ${sign > 0 ? 'credit' : 'deduction'} (${kind})${note ? `: ${note}` : ''}`, amount: val, isCredit: sign > 0, referenceId: 'ADMIN-ADJ' });
       await notifyUser(u.uid, sign > 0 ? 'Wallet credited' : 'Wallet adjusted', `₹${val} ${sign > 0 ? 'added to' : 'deducted from'} your ${kind} wallet by admin.${note ? ` Note: ${note}` : ''}`, 'reward', key);
+      if (kind === 'bonus' && sign > 0) await logBonus(u.uid, { id: `BN-${key.toUpperCase()}`, kind: 'credit', source: 'admin', amount: val, title: `Added by admin${note ? `: ${note}` : ''}` });
       void logAudit(sign > 0 ? 'wallet.credit' : 'wallet.deduct', `${p?.name} ${kind} ₹${val}${note ? ` – ${note}` : ''}`);
       toast(`Done. New ${kind} balance ₹${r.balance}.`);
     } else toast(r.error || 'Failed', true);
@@ -66,7 +67,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
 
   const setVip = async (on: boolean) => {
     try {
-      await update(ref(db, `users/${u.uid}/profile`), { isVip: on, vipDaysLeft: on ? 30 : 0 });
+      await update(ref(db, `users/${u.uid}/profile`), { isVip: on, vipDaysLeft: on ? 30 : 0, vipUntil: on ? Date.now() + 30 * 86400000 : null });
       void logAudit(on ? 'vip.grant' : 'vip.remove', p?.name || u.uid);
       toast(on ? 'VIP granted for 30 days.' : 'VIP removed.');
     } catch (e: any) {
@@ -92,7 +93,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
 
   return (
     <Modal title={p?.name || 'Player'} onClose={onClose} wide>
-      <div className="flex items-center gap-1.5 flex-wrap -mt-1 text-xs text-slate-400">{p?.email} {p?.isVip && <Badge color="amber">VIP</Badge>} {banned && <Badge color="red">Banned</Badge>}</div>
+      <div className="flex items-center gap-1.5 flex-wrap -mt-1 text-xs text-slate-400">{p?.email} {vipStatus(p).active && <Badge color="amber">VIP</Badge>} {banned && <Badge color="red">Banned</Badge>}</div>
       <div className="grid grid-cols-2 gap-2 text-center">
         {[['Deposit', live?.depositBalance, 'text-emerald-400'], ['Winnings', live?.winningsBalance, 'text-yellow-400']].map(([l, v, c]) => (
           <div key={l as string} className="bg-[#080d1a] border border-[#1c2740] rounded-xl py-2"><span className="text-[9px] text-slate-400 uppercase block">{l}</span><span className={`font-black font-mono text-sm ${c}`}>₹{num(v)}</span></div>
@@ -107,7 +108,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
           <Card className="space-y-2">
             <h4 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">Add / deduct money</h4>
             <div className="flex gap-2">
-              <select className={`${inputCls} !w-auto`} value={kind} onChange={(e) => setKind(e.target.value as WalletKind)}><option value="deposit">Deposit</option><option value="winnings">Winnings</option></select>
+              <select className={`${inputCls} !w-auto`} value={kind} onChange={(e) => setKind(e.target.value as WalletKind)}><option value="deposit">Deposit</option><option value="winnings">Winnings</option><option value="bonus">Bonus</option></select>
               <NumInput  min="0" className={`${inputCls} font-mono`} value={amount} onChange={(e) => setAmount(e.target.value)} />
             </div>
             <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (shown to player, optional)" />
@@ -117,7 +118,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
             </div>
           </Card>
           <div className="grid grid-cols-2 gap-2">
-            <Btn tone={p?.isVip ? 'ghost' : 'amber'} onClick={() => setVip(!p?.isVip)}><Crown className="w-4 h-4" /> {p?.isVip ? 'Remove VIP' : 'Grant VIP'}</Btn>
+            <Btn tone={vipStatus(p).active ? 'ghost' : 'amber'} onClick={() => setVip(!vipStatus(p).active)}><Crown className="w-4 h-4" /> {vipStatus(p).active ? 'Remove VIP' : 'Grant VIP'}</Btn>
             <Btn tone={banned ? 'primary' : 'danger'} onClick={toggleBan}>{banned ? <ShieldCheck className="w-4 h-4" /> : <Ban className="w-4 h-4" />} {banned ? 'Unban user' : 'Ban user'}</Btn>
           </div>
         </>
@@ -171,7 +172,7 @@ export const AdminUsers: React.FC = () => {
       {filtered.length === 0 ? <Empty text="No players found." /> : filtered.map((u) => (
         <button key={u.uid} onClick={() => setSel(u)} className="w-full text-left bg-[#0d1424] hover:bg-[#111a30] border border-[#1c2740] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 active:scale-[0.99]">
           <div className="min-w-0">
-            <span className="text-sm font-bold text-slate-100 block truncate">{u.profile?.name || 'Unnamed'} {u.profile?.isVip && <span className="text-yellow-400">👑</span>} {bans[u.uid] && <span className="text-[10px] text-red-400 font-bold">BANNED</span>}</span>
+            <span className="text-sm font-bold text-slate-100 block truncate">{u.profile?.name || 'Unnamed'} {vipStatus(u.profile).active && <span className="text-yellow-400">👑</span>} {bans[u.uid] && <span className="text-[10px] text-red-400 font-bold">BANNED</span>}</span>
             <span className="text-[11px] text-slate-500 block truncate">{u.profile?.email}</span>
           </div>
           <div className="text-right shrink-0 font-mono text-[11px]"><span className="text-emerald-400 block">D ₹{num(u.depositBalance)}</span><span className="text-yellow-400 block">W ₹{num(u.winningsBalance)}</span></div>

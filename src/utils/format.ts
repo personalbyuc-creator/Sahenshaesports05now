@@ -70,3 +70,49 @@ export const scheduleLabel = (ms?: number, fallback = 'TBA', now = Date.now()): 
   if (dayDiff === -1) return `Yesterday ${time}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${time}`;
 };
+
+/** Only plain http(s) links are allowed to open from the app (blocks javascript: / data: links). Returns the clean URL or null. */
+export const safeExternalUrl = (raw?: string | null): string | null => {
+  const v = String(raw || '').trim();
+  if (!v) return null;
+  const withProto = /^https?:\/\//i.test(v) ? v : /^[a-z0-9.-]+\.[a-z]{2,}(\/|$|\?)/i.test(v) ? `https://${v}` : '';
+  if (!withProto) return null;
+  try {
+    const u = new URL(withProto);
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null;
+  } catch {
+    return null;
+  }
+};
+
+const SITE_NAMES: [RegExp, string][] = [
+  [/amazon\.|amzn\./i, 'Amazon'],
+  [/flipkart\.|fkrt\./i, 'Flipkart'],
+  [/meesho\./i, 'Meesho'],
+  [/myntra\./i, 'Myntra'],
+  [/ajio\./i, 'Ajio'],
+  [/snapdeal\./i, 'Snapdeal'],
+  [/nykaa\./i, 'Nykaa'],
+  [/tatacliq\./i, 'Tata CLiQ'],
+  [/croma\./i, 'Croma'],
+  [/jiomart\./i, 'JioMart'],
+];
+
+/** "Amazon", "Flipkart" … or the plain domain name for any other shop. */
+export const siteName = (url?: string | null): string => {
+  const safe = safeExternalUrl(url);
+  if (!safe) return '';
+  const host = new URL(safe).hostname.replace(/^www\./, '');
+  return SITE_NAMES.find(([re]) => re.test(host))?.[1] || host;
+};
+
+/** VIP status of a player profile. Old admin-granted VIPs (no vipUntil) stay active until the admin removes them. */
+export const vipStatus = (p?: { isVip?: boolean; vipDaysLeft?: number; vipUntil?: number } | null, now = Date.now()): { active: boolean; daysLeft: number; until?: number } => {
+  if (!p || !p.isVip) return { active: false, daysLeft: 0 };
+  const until = num(p.vipUntil);
+  if (until > 0) {
+    const left = until - now;
+    return left > 0 ? { active: true, daysLeft: Math.max(1, Math.ceil(left / 86400000)), until } : { active: false, daysLeft: 0, until };
+  }
+  return { active: true, daysLeft: Math.max(0, num(p.vipDaysLeft)) };
+};

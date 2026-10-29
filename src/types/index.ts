@@ -14,6 +14,8 @@ export type ScreenType =
   | 'wallet'
   | 'profile'
   | 'ai_help'
+  | 'vip'
+  | 'bonus'
   | 'notifications'
   | 'challenge_mode'
   | 'challenge_detail'
@@ -34,6 +36,8 @@ export interface UserProfile {
   bonusEarned: number;
   avatarUrl?: string;
   referredBy?: string;
+  /** Epoch ms when the VIP pass ends. Written by the server (VIP purchase) or the admin only. */
+  vipUntil?: number;
 }
 
 export type MatchStatus = 'upcoming' | 'ongoing' | 'results' | 'cancelled';
@@ -178,6 +182,8 @@ export interface ChatMessage {
   sender: 'ai' | 'user';
   text: string;
   time: string;
+  /** Optional buttons under a bot message (e.g. customer support links). */
+  links?: { label: string; url: string }[];
 }
 
 export interface LuckyDrawItem {
@@ -206,6 +212,8 @@ export interface ProductItem {
   description: string;
   inStock: boolean;
   tag?: string;
+  /** Optional. When set, "Buy" opens this website (Amazon, Flipkart …) instead of the in-app order form. */
+  linkUrl?: string;
 }
 
 export interface ProductOrder {
@@ -322,7 +330,7 @@ export interface SocialLink {
 
 export interface ReferralConfig {
   enabled: boolean;
-  /** ₹ the new player gets (Deposit wallet) the moment he joins with a referral code */
+  /** ₹ the new player gets (Bonus wallet) the moment he joins with a referral code */
   welcomeAmount: number;
   /** ₹ the referrer gets after the friend has deposited minDeposit AND joined minMatches match(es) */
   referrerReward: number;
@@ -337,3 +345,56 @@ export interface ReferralStats {
   rewarded: number;
   earned: number;
 }
+
+/* ------------------------------ Bonus wallet ------------------------------ */
+
+export interface BonusConfig {
+  /** ₹ every new account gets once in the Bonus wallet (0 = off) */
+  signupAmount: number;
+  /** % of every tournament entry fee that may be paid from the Bonus wallet */
+  matchPct: number;
+}
+
+export const DEFAULT_BONUS: BonusConfig = { signupAmount: 10, matchPct: 10 };
+
+export type BonusSource = 'signup' | 'referral_welcome' | 'referral_reward' | 'code' | 'spin' | 'scratch' | 'admin' | 'match_entry' | 'match_refund';
+
+export interface BonusEntry {
+  id: string;
+  /** credit = money added, used = paid an entry fee, refund = entry fee given back */
+  kind: 'credit' | 'used' | 'refund';
+  source: BonusSource;
+  amount: number;
+  title: string;
+  createdAt: number;
+}
+
+/* -------------------------------- VIP pass -------------------------------- */
+
+export interface VipConfig {
+  enabled: boolean;
+  weeklyPrice: number;
+  weeklyDays: number;
+  monthlyPrice: number;
+  monthlyDays: number;
+  /** One benefit per line (shown on the VIP page). */
+  benefits: string[];
+}
+
+export const VIP_MIN_WITHDRAWAL = 40;
+
+export const DEFAULT_VIP_BENEFITS: string[] = [
+  '0% fee on Instant withdrawals',
+  `Lower minimum withdrawal (₹${VIP_MIN_WITHDRAWAL} instead of ₹50)`,
+  'VIP tag & crown on your profile',
+  'Direct admin support contact unlocked',
+];
+
+export const DEFAULT_VIP: VipConfig = {
+  enabled: true,
+  weeklyPrice: 99,
+  weeklyDays: 7,
+  monthlyPrice: 349,
+  monthlyDays: 30,
+  benefits: DEFAULT_VIP_BENEFITS,
+};

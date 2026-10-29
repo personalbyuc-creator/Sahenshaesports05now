@@ -22,6 +22,8 @@ import { LuckyDrawView } from './views/LuckyDrawView';
 import { WalletView } from './views/WalletView';
 import { ProfileView } from './views/ProfileView';
 import { AiHelpView } from './views/AiHelpView';
+import { VipView } from './views/VipView';
+import { BonusView } from './views/BonusView';
 import { NotificationsView } from './views/NotificationsView';
 import { ChallengeModeView } from './views/ChallengeModeView';
 import { ChallengeDetailView } from './views/ChallengeDetailView';
@@ -74,6 +76,8 @@ const AppContent: React.FC = () => {
     'refer_earn',
     'lucky_draw',
     'ai_help',
+    'vip',
+    'bonus',
     'notifications',
     'challenge_mode',
     'challenge_detail',
@@ -93,6 +97,8 @@ const AppContent: React.FC = () => {
     'refer_earn',
     'lucky_draw',
     'ai_help',
+    'vip',
+    'bonus',
     'challenge_mode',
     'challenge_detail',
     'challenge_admin',
@@ -157,6 +163,8 @@ const AppContent: React.FC = () => {
           {currentScreen === 'wallet' && <WalletView />}
           {currentScreen === 'profile' && <ProfileView />}
           {currentScreen === 'ai_help' && <AiHelpView />}
+          {currentScreen === 'vip' && <VipView />}
+          {currentScreen === 'bonus' && <BonusView />}
           {currentScreen === 'notifications' && <NotificationsView />}
           {currentScreen === 'challenge_mode' && <ChallengeModeView />}
           {currentScreen === 'challenge_detail' && <ChallengeDetailView />}

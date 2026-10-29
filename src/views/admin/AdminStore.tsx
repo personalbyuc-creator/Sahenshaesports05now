@@ -4,7 +4,7 @@ import { useApp, DEFAULT_PRODUCTS } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { ProductOrder, ProductItem } from '../../types';
 import { adminSetOrderStatus, adminSaveProduct } from '../../services/payments';
-import { makeId } from '../../utils/format';
+import { makeId, safeExternalUrl, siteName } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
 import { NumInput } from '../../components/NumInput';
 
@@ -30,6 +30,7 @@ export const AdminStore: React.FC = () => {
   };
 
   const save = async (p: ProductItem) => {
+    if ((p.linkUrl || '').trim() && !safeExternalUrl(p.linkUrl)) return toast.show('Redirect link must be a valid website address (https://…).', true);
     const r = await adminSaveProduct(p);
     r.ok ? (toast.show('Product saved.'), setEdit(null)) : toast.show(r.error || 'Error', true);
   };
@@ -79,7 +80,7 @@ export const AdminStore: React.FC = () => {
           {products.map((p) => (
             <Card key={p.id} className="flex items-center gap-3">
               <span className="text-2xl">{p.thumbnail}</span>
-              <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400">₹{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>}</div>
+              <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400">₹{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>} {p.linkUrl && <Badge color="amber">🔗 {siteName(p.linkUrl) || 'Link'}</Badge>}</div>
               <Btn small tone="ghost" onClick={() => setEdit(p)}>Edit</Btn>
             </Card>
           ))}
@@ -96,6 +97,10 @@ export const AdminStore: React.FC = () => {
             <Field label="Emoji icon"><input className={inputCls} value={edit.thumbnail} onChange={(e) => setEdit({ ...edit, thumbnail: e.target.value })} /></Field>
           </div>
           <Field label="Description"><textarea rows={2} className={inputCls} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
+          <Field label="Redirect link (optional)">
+            <input className={inputCls} value={edit.linkUrl || ''} onChange={(e) => setEdit({ ...edit, linkUrl: e.target.value })} placeholder="https://www.amazon.in/… or Flipkart / any shop link" />
+          </Field>
+          <p className="text-[10px] text-slate-500 -mt-1">Leave empty for a normal in-app order. If filled, “Buy” opens this website (Amazon, Flipkart, Meesho …) and no order form / wallet payment is used. Name and price above are still shown to the player.</p>
           <label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={edit.inStock} onChange={(e) => setEdit({ ...edit, inStock: e.target.checked })} /> In stock</label>
           <Btn full disabled={!edit.title || edit.price <= 0} onClick={() => save({ ...edit, tag: edit.tag || undefined } as ProductItem)}>Save product</Btn>
         </Modal>

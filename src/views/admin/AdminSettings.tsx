@@ -1,13 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { Gift } from 'lucide-react';
+import { Gift, Crown, Wallet } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { adminSaveReferralConfig } from '../../services/admin';
+import { adminSaveReferralConfig, adminSaveBonusConfig, adminSaveVipConfig } from '../../services/admin';
 import { NumInput } from '../../components/NumInput';
-import { ReferralConfig } from '../../types';
+import { ReferralConfig, BonusConfig, VipConfig } from '../../types';
 import { Card, Btn, Field, inputCls, useToast } from './ui';
 
 export const AdminSettings: React.FC = () => {
-  const { referralConfig } = useApp();
+  const { referralConfig, bonusConfig, vipConfig } = useApp();
+  const [b, setB] = useState<BonusConfig>(bonusConfig);
+  const [v, setV] = useState<VipConfig>(vipConfig);
+  const [benefitsText, setBenefitsText] = useState(vipConfig.benefits.join('\n'));
+  useEffect(() => setB(bonusConfig), [bonusConfig]);
+  useEffect(() => {
+    setV(vipConfig);
+    setBenefitsText(vipConfig.benefits.join('\n'));
+  }, [vipConfig]);
   const [c, setC] = useState<ReferralConfig>(referralConfig);
   const [busy, setBusy] = useState(false);
   const toast = useToast();
@@ -20,18 +28,60 @@ export const AdminSettings: React.FC = () => {
     toast.show(r.ok ? 'Referral settings saved.' : r.error || 'Failed', !r.ok);
   };
 
+  const saveBonus = async () => {
+    setBusy(true);
+    const r = await adminSaveBonusConfig(b);
+    setBusy(false);
+    toast.show(r.ok ? 'Bonus settings saved.' : r.error || 'Failed', !r.ok);
+  };
+  const saveVip = async () => {
+    setBusy(true);
+    const r = await adminSaveVipConfig({ ...v, benefits: benefitsText.split('\n') });
+    setBusy(false);
+    toast.show(r.ok ? 'VIP settings saved.' : r.error || 'Failed', !r.ok);
+  };
+
   return (
     <div className="space-y-3">
+      <Card className="space-y-3">
+        <h3 className="font-heading font-bold text-sm text-slate-100 uppercase tracking-wider flex items-center gap-2"><Wallet className="w-4 h-4 text-amber-400" /> Bonus wallet</h3>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Free money (signup, referral, codes, spin & scratch) goes to the <b>Bonus wallet</b>. When a player joins a match, the Bonus wallet pays up to the % below of the entry fee, the rest comes from Deposit, then Winnings.
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Signup bonus ₹ (0 = off)"><NumInput className={inputCls} value={b.signupAmount} onChange={(e) => setB({ ...b, signupAmount: Number(e.target.value) })} /></Field>
+          <Field label="Bonus % of entry fee"><NumInput className={inputCls} value={b.matchPct} onChange={(e) => setB({ ...b, matchPct: Number(e.target.value) })} /></Field>
+        </div>
+        <Btn full disabled={busy} onClick={saveBonus}>{busy ? 'Saving…' : 'Save bonus settings'}</Btn>
+      </Card>
+
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-heading font-bold text-sm text-slate-100 uppercase tracking-wider flex items-center gap-2"><Crown className="w-4 h-4 text-yellow-400" /> VIP pass</h3>
+          <label className="flex items-center gap-2 text-xs font-bold text-slate-300"><input type="checkbox" checked={v.enabled} onChange={(e) => setV({ ...v, enabled: e.target.checked })} /> ON</label>
+        </div>
+        <p className="text-[11px] text-slate-400 leading-relaxed">Players buy the pass from their wallet (Deposit first, then Winnings). Price and days are taken from here.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Weekly price ₹"><NumInput className={inputCls} value={v.weeklyPrice} onChange={(e) => setV({ ...v, weeklyPrice: Number(e.target.value) })} /></Field>
+          <Field label="Weekly days"><NumInput decimal={false} className={inputCls} value={v.weeklyDays} onChange={(e) => setV({ ...v, weeklyDays: Number(e.target.value) })} /></Field>
+          <Field label="Monthly price ₹"><NumInput className={inputCls} value={v.monthlyPrice} onChange={(e) => setV({ ...v, monthlyPrice: Number(e.target.value) })} /></Field>
+          <Field label="Monthly days"><NumInput decimal={false} className={inputCls} value={v.monthlyDays} onChange={(e) => setV({ ...v, monthlyDays: Number(e.target.value) })} /></Field>
+        </div>
+        <Field label="Benefits shown to players (one per line)"><textarea rows={5} className={inputCls} value={benefitsText} onChange={(e) => setBenefitsText(e.target.value)} /></Field>
+        <p className="text-[10px] text-amber-300/80">The app itself enforces: 0% instant-withdrawal fee, ₹40 minimum withdrawal, VIP crown/tag and Admin Contact unlock. Only list other benefits if you give them manually.</p>
+        <Btn full disabled={busy} onClick={saveVip}>{busy ? 'Saving…' : 'Save VIP settings'}</Btn>
+      </Card>
+
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h3 className="font-heading font-bold text-sm text-slate-100 uppercase tracking-wider flex items-center gap-2"><Gift className="w-4 h-4 text-cyan-400" /> Referral rewards</h3>
           <label className="flex items-center gap-2 text-xs font-bold text-slate-300"><input type="checkbox" checked={c.enabled} onChange={(e) => setC({ ...c, enabled: e.target.checked })} /> ON</label>
         </div>
         <p className="text-[11px] text-slate-400 leading-relaxed">
-          A new player who joins with a friend’s code gets the <b>welcome cash</b> at once (Deposit wallet). The friend who invited gets the <b>referrer reward</b> only after the new player has deposited the minimum AND joined the required match(es).
+          A new player who joins with a friend’s code gets the <b>welcome bonus</b> at once (Bonus wallet). The friend who invited gets the <b>referrer reward</b> only after the new player has deposited the minimum AND joined the required match(es).
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Welcome cash ₹ (new player)"><NumInput className={inputCls} value={c.welcomeAmount} onChange={(e) => setC({ ...c, welcomeAmount: Number(e.target.value) })} /></Field>
+          <Field label="Welcome bonus ₹ (new player)"><NumInput className={inputCls} value={c.welcomeAmount} onChange={(e) => setC({ ...c, welcomeAmount: Number(e.target.value) })} /></Field>
           <Field label="Referrer reward ₹"><NumInput className={inputCls} value={c.referrerReward} onChange={(e) => setC({ ...c, referrerReward: Number(e.target.value) })} /></Field>
           <Field label="Min deposit ₹ by new player"><NumInput className={inputCls} value={c.minDeposit} onChange={(e) => setC({ ...c, minDeposit: Number(e.target.value) })} /></Field>
           <Field label="Matches to join"><NumInput decimal={false} className={inputCls} value={c.minMatches} onChange={(e) => setC({ ...c, minMatches: Number(e.target.value) })} /></Field>

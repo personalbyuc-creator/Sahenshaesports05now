@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Gift, Disc, Sparkles, Users, Ticket, ShoppingCart, ArrowRight } from 'lucide-react';
+import { Gift, Disc, Sparkles, Users, Ticket, ShoppingCart, ExternalLink } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { safeExternalUrl, siteName } from '../utils/format';
 
 export const EarnView: React.FC = () => {
   const { products, submitProductOrder, totalBalance, navigateTo } = useApp();
@@ -292,12 +293,21 @@ export const EarnView: React.FC = () => {
                         )}
                       </div>
                     </div>
-                    <button
-                      onClick={() => setSelectedProductId(item.id)}
-                      className="bg-purple-600 hover:bg-purple-500 text-white font-bold px-3 py-2 rounded-xl text-xs shrink-0 active:scale-95 transition-all shadow-md ml-2"
-                    >
-                      Buy Now
-                    </button>
+                    {safeExternalUrl(item.linkUrl) ? (
+                      <button
+                        onClick={() => window.open(safeExternalUrl(item.linkUrl) as string, '_blank', 'noopener,noreferrer')}
+                        className="bg-orange-500 hover:bg-orange-400 text-white font-bold px-3 py-2 rounded-xl text-xs shrink-0 active:scale-95 transition-all shadow-md ml-2 flex flex-col items-center leading-tight"
+                      >
+                        <span className="flex items-center gap-1">Buy on {siteName(item.linkUrl)} <ExternalLink className="w-3 h-3" /></span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => setSelectedProductId(item.id)}
+                        className="bg-purple-600 hover:bg-purple-500 text-white font-bold px-3 py-2 rounded-xl text-xs shrink-0 active:scale-95 transition-all shadow-md ml-2"
+                      >
+                        Buy Now
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

@@ -1,14 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Check, Fingerprint, Cpu, ArrowUpRight, ArrowDownLeft, ShieldCheck, History } from 'lucide-react';
+import { Plus, Check, Fingerprint, Cpu, ArrowUpRight, ArrowDownLeft, ShieldCheck, History, Gift, ChevronRight } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatTs } from '../utils/format';
 import { NumInput } from '../components/NumInput';
+import { minWithdrawalFor, calculateWithdrawalFee } from '../utils/rewards';
 
 export const WalletView: React.FC = () => {
   const {
     depositBalance,
     winningsBalance,
+    bonusBalance,
     totalBalance,
+    vipActive,
+    navigateTo,
     transactions,
     startGatewayDeposit,
     checkGatewayOrder,
@@ -147,7 +151,7 @@ export const WalletView: React.FC = () => {
         <div className="flex justify-between items-start relative z-10">
           <div>
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-              TOTAL BALANCE
+              AVAILABLE BALANCE
             </span>
             <div className="flex items-baseline gap-1 mt-0.5">
               <span className="text-sm font-bold text-slate-300">₹</span>
@@ -164,7 +168,7 @@ export const WalletView: React.FC = () => {
         </div>
 
         {/* Balance Breakdown: DEPOSIT, WINNINGS */}
-        <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-left relative z-10">
+        <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-slate-800/80 text-left relative z-10">
           <div>
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
               DEPOSIT
@@ -183,7 +187,23 @@ export const WalletView: React.FC = () => {
             </span>
           </div>
 
+          <button onClick={() => navigateTo('bonus')} className="text-left active:scale-95 transition-transform" aria-label="Open bonus wallet">
+            <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block">
+              BONUS
+            </span>
+            <span className="font-cyber font-bold text-sm text-amber-300 block mt-0.5">
+              <span className="font-sans">₹</span>{bonusBalance.toFixed(2)}
+            </span>
+          </button>
         </div>
+
+        <button
+          onClick={() => navigateTo('bonus')}
+          className="relative z-10 mt-3 w-full flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-[11px] text-amber-200 active:scale-[0.98] transition-all"
+        >
+          <span className="flex items-center gap-1.5"><Gift className="w-3.5 h-3.5" /> Bonus pays a part of each entry fee • see how you got it</span>
+          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+        </button>
 
         {/* 2 Buttons: + Deposit & ✓ Withdraw matching Page 16 */}
         <div className="grid grid-cols-2 gap-3 mt-5 relative z-10">
@@ -506,7 +526,7 @@ export const WalletView: React.FC = () => {
             <form onSubmit={handleWithdrawSubmit} className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
-                  AMOUNT TO WITHDRAW (₹) (Min ₹50)
+                  AMOUNT TO WITHDRAW (₹) (Min ₹{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''})
                 </label>
                 <NumInput
                   
@@ -591,9 +611,13 @@ export const WalletView: React.FC = () => {
 
                 <div className="border-t border-slate-800/80 pt-2 flex justify-between text-[11px]">
                   <span className="text-slate-400">Processing Charges:</span>
-                  {isInstantWithdraw ? (
+                  {isInstantWithdraw && vipActive ? (
+                    <span className="font-bold text-yellow-300 font-mono">
+                      ₹0 (👑 VIP – 0% fee)
+                    </span>
+                  ) : isInstantWithdraw ? (
                     <span className="font-bold text-amber-400 font-mono">
-                      2% (₹{(withdrawAmount * 0.02).toFixed(2)})
+                      {calculateWithdrawalFee(withdrawAmount, true).ratePercent}% (₹{calculateWithdrawalFee(withdrawAmount, true).fee.toFixed(2)})
                     </span>
                   ) : (
                     <span className="font-bold text-emerald-400 font-mono">

@@ -2,8 +2,8 @@
  * Tournament (match) service: join, room credentials, results, cancel + refund.
  *
  * Money rules implemented here
- *  - Join: slot is reserved atomically, entry fee is debited atomically (bonus ≤ 25 %, then deposit,
- *    then winnings) and the exact split is remembered.
+ *  - Join: slot is reserved atomically, entry fee is debited atomically (Bonus up to the admin's % – default
+ *    10 %, then Deposit, then Winnings) and the exact split is remembered.
  *  - Cancel / remove player: every player gets back EXACTLY what they paid, into the SAME wallets,
  *    once (idempotent), even if the admin clicks twice or the network drops half-way.
  *  - Results: prize is credited once per player to the Winnings wallet; spin / scratch progress is
@@ -18,6 +18,8 @@ import {
   readLedgerAlloc,
   deductAvailable,
   logTx,
+  logBonus,
+  getBonusPct,
   allocTotal,
   readAlloc,
   friendlyError,
@@ -96,7 +98,7 @@ export async function joinMatchTx(
     }
 
     /* 3. take the entry fee atomically */
-    const paid = await debitWallet(uid, num(m.entryFee), payKey);
+    const paid = await debitWallet(uid, num(m.entryFee), payKey, { bonusPct: await getBonusPct() });
     if (!paid.ok) {
       if (!resumed) await abortJoin(true);
       return { ok: false, error: paid.error };
@@ -129,6 +131,9 @@ export async function joinMatchTx(
       isCredit: false,
       referenceId: `MATCH-${matchId}`,
     });
+    if (!paid.already && paid.alloc && paid.alloc.bonus > 0) {
+      await logBonus(uid, { id: `BN-${payKey}`, kind: 'used', source: 'match_entry', amount: paid.alloc.bonus, title: `Used for entry: ${m.title}` });
+    }
     return { ok: true, message: `Successfully registered for ${m.title}!` };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -334,6 +339,9 @@ export async function refundParticipant(
         isCredit: true,
         referenceId: `REFUND-${match.id}`,
       });
+      if (alloc.bonus > 0) {
+        await logBonus(p.uid, { id: `BN-REFUND-${payKey}`, kind: 'refund', source: 'match_refund', amount: alloc.bonus, title: `Bonus returned: ${match.title}` });
+      }
     }
 
     await update(ref(db), {

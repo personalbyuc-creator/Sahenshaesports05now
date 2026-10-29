@@ -6,7 +6,7 @@ import { db } from '../config/firebase';
 import { friendlyError, OpResult } from './wallet';
 import { logAudit } from './audit';
 import { makeId } from '../utils/format';
-import type { BannerItem, SocialLink, ReferralConfig } from '../types';
+import type { BannerItem, SocialLink, ReferralConfig, BonusConfig, VipConfig } from '../types';
 
 /* ------------------------------ games / categories ------------------------------ */
 export interface GameDoc {
@@ -303,6 +303,43 @@ export async function adminSaveReferralConfig(c: ReferralConfig): Promise<OpResu
   try {
     await set(ref(db, 'config/referral'), clean);
     void logAudit('referral.config', `welcome ₹${clean.welcomeAmount}, referrer ₹${clean.referrerReward}, min deposit ₹${clean.minDeposit}, ${clean.minMatches} match`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Bonus wallet + VIP pass settings                                     */
+/* ------------------------------------------------------------------ */
+
+export async function adminSaveBonusConfig(c: BonusConfig): Promise<OpResult> {
+  const clean: BonusConfig = {
+    signupAmount: Math.max(0, Math.min(1000, Number(c.signupAmount) || 0)),
+    matchPct: Math.max(0, Math.min(100, Number(c.matchPct) || 0)),
+  };
+  try {
+    await set(ref(db, 'config/bonus'), clean);
+    void logAudit('bonus.config', `signup ₹${clean.signupAmount}, entry-fee bonus ${clean.matchPct}%`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+export async function adminSaveVipConfig(c: VipConfig): Promise<OpResult> {
+  const benefits = (c.benefits || []).map((b) => String(b).trim()).filter(Boolean).slice(0, 20);
+  const clean: VipConfig = {
+    enabled: !!c.enabled,
+    weeklyPrice: Math.max(1, Math.min(100000, Number(c.weeklyPrice) || 0)),
+    weeklyDays: Math.max(1, Math.min(3650, Math.floor(Number(c.weeklyDays) || 0))),
+    monthlyPrice: Math.max(1, Math.min(100000, Number(c.monthlyPrice) || 0)),
+    monthlyDays: Math.max(1, Math.min(3650, Math.floor(Number(c.monthlyDays) || 0))),
+    benefits,
+  };
+  try {
+    await set(ref(db, 'config/vip'), clean);
+    void logAudit('vip.config', `weekly ₹${clean.weeklyPrice}/${clean.weeklyDays}d, monthly ₹${clean.monthlyPrice}/${clean.monthlyDays}d${clean.enabled ? '' : ' (OFF)'}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

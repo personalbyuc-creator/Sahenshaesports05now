@@ -21,8 +21,9 @@ import {
 } from './wallet';
 import { notifyUser } from './notify';
 import { logAudit } from './audit';
-import { validatePromoRecord, calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
-import { r2, num, makeId, toList } from '../utils/format';
+import { calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
+import { redeemCodeOnServer } from './bonus';
+import { r2, num, makeId, toList, safeExternalUrl } from '../utils/format';
 import type {
   DepositRequest,
   WithdrawalRequest,
@@ -117,11 +118,12 @@ export async function submitWithdrawal(
   method: 'upi' | 'bank',
   address: string,
   isInstant: boolean,
-  winningsBalance: number
+  winningsBalance: number,
+  isVip = false
 ): Promise<OpResult<{ id: string; message: string }>> {
-  const v = validateWithdrawal(amount, winningsBalance, method, address);
+  const v = validateWithdrawal(amount, winningsBalance, method, address, isVip);
   if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
-  const fee = calculateWithdrawalFee(amount, isInstant);
+  const fee = calculateWithdrawalFee(amount, isInstant, isVip);
   const id = makeId('WD');
   const base = ref(db, `withdrawals/${who.uid}/${id}`);
   try {
@@ -210,51 +212,12 @@ export async function adminRejectWithdrawal(req: WithdrawalRequest, note: string
 /* Promo codes                                                          */
 /* ------------------------------------------------------------------ */
 
-export async function redeemPromoCode(uid: string, rawCode: string): Promise<{ success: boolean; message: string }> {
+/** Codes are redeemed on the server (it adds the money to the Bonus wallet – or the Deposit wallet for "cash" codes – exactly once). */
+export async function redeemPromoCode(_uid: string, rawCode: string): Promise<{ success: boolean; message: string }> {
   const code = rawCode.trim().toUpperCase();
-  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { success: false, message: code ? 'Invalid or expired code. Please verify.' : 'Please enter a code.' };
-  try {
-    const snap = await get(ref(db, `promoCodes/${code}`));
-    const rec = snap.exists() ? (snap.val() as PromoCode) : null;
-    const check = validatePromoRecord(code, rec);
-    if (!check.valid || !check.amount) return { success: false, message: check.message };
-    const amount = r2(check.amount);
-
-    // 1. claim the code ("pending"). A finished claim ("done") can never be used again (database rules).
-    const claimRef = ref(db, `redeemedCodes/${uid}/${code}`);
-    const existing = (await get(claimRef)).val();
-    if (existing && existing !== 'pending') return { success: false, message: 'Code has already been redeemed.' };
-    if (!existing) {
-      const ok = await set(claimRef, 'pending').then(() => true, () => false);
-      if (!ok) return { success: false, message: 'Code has already been redeemed.' };
-    }
-
-    // 2. credit the Deposit wallet and mark the claim "done" in ONE atomic write.
-    //    The rules compare against the server balance, so a stale value is rejected and retried.
-    let credited = false;
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 3 && !credited; attempt++) {
-      try {
-        const bal = num((await get(ref(db, `users/${uid}/depositBalance`))).val());
-        await update(ref(db), {
-          [`users/${uid}/depositBalance`]: r2(bal + amount),
-          [`users/${uid}/lastPromo`]: code,
-          [`users/${uid}/ledger/code-${code}`]: { bonus: 0, deposit: amount, winnings: 0, kind: 'reward', at: Date.now() },
-          [`redeemedCodes/${uid}/${code}`]: 'done',
-        });
-        credited = true;
-      } catch (e) {
-        lastErr = e;
-      }
-    }
-    if (!credited) return { success: false, message: friendlyError(lastErr) };
-
-    await runTransaction(ref(db, `promoCodes/${code}/used`), (c: any) => num(c) + 1).catch(() => {});
-    await logTx(uid, { id: `CODE-${code}`, type: 'deposit', title: `Redeemed Code: ${code}`, amount, isCredit: true, referenceId: `CODE-${code}` });
-    return { success: true, message: check.message };
-  } catch (e) {
-    return { success: false, message: friendlyError(e) };
-  }
+  if (!code) return { success: false, message: 'Please enter a code.' };
+  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { success: false, message: 'Invalid or expired code. Please verify.' };
+  return redeemCodeOnServer(code);
 }
 
 export async function adminSavePromo(p: Omit<PromoCode, 'used' | 'createdAt'> & { used?: number }): Promise<OpResult> {
@@ -266,7 +229,7 @@ export async function adminSavePromo(p: Omit<PromoCode, 'used' | 'createdAt'> & 
     const used = snap.exists() ? num(snap.val().used) : 0;
     await set(ref(db, `promoCodes/${code}`), {
       code,
-      type: 'cash',
+      type: p.type === 'cash' ? 'cash' : 'bonus',
       amount: p.amount,
       maxUses: Math.max(0, Math.floor(p.maxUses)),
       used,
@@ -364,7 +327,11 @@ export async function adminSetOrderStatus(order: ProductOrder, status: ProductOr
 
 export async function adminSaveProduct(p: ProductItem): Promise<OpResult> {
   try {
-    await set(ref(db, `products/${p.id}`), JSON.parse(JSON.stringify(p))); // strips undefined (not allowed by Firebase)
+    const rawLink = (p.linkUrl || '').trim();
+    const link = rawLink ? safeExternalUrl(rawLink) : null;
+    if (rawLink && !link) return { ok: false, error: 'Redirect link must be a valid website address (https://…).' };
+    const clean: ProductItem = { ...p, linkUrl: link || undefined };
+    await set(ref(db, `products/${p.id}`), JSON.parse(JSON.stringify(clean))); // strips undefined (not allowed by Firebase)
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

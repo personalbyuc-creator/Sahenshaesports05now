@@ -9,6 +9,8 @@ import {
   calculateWithdrawalFee,
   validatePromoRecord,
   computeFeeAllocation,
+  bonusCap,
+  minWithdrawalFor,
   WHEEL_SEGMENTS
 } from './rewards';
 
@@ -82,8 +84,9 @@ test('validatePromoRecord validates admin-created cash codes', () => {
   assert.equal(ok.valid, true);
   assert.equal(ok.type, 'cash');
   assert.equal(ok.amount, 50);
-  // old "bonus" codes are treated as cash
-  assert.equal(validatePromoRecord('OLD', { type: 'bonus', amount: 5 }).valid, true);
+  // 'bonus' codes go to the Bonus wallet, 'cash' codes to the Deposit wallet
+  assert.equal(validatePromoRecord('OLD', { type: 'bonus', amount: 5 }).type, 'bonus');
+  assert.equal(validatePromoRecord('CASH', { type: 'cash', amount: 5 }).type, 'cash');
   assert.equal(validatePromoRecord('X', null).valid, false);
   assert.equal(validatePromoRecord('X', { type: 'cash', amount: 5, maxUses: 2, used: 2, active: true }).valid, false);
   assert.equal(validatePromoRecord('X', { type: 'cash', amount: 5, maxUses: 2, used: 0, active: false }).valid, false);
@@ -91,13 +94,43 @@ test('validatePromoRecord validates admin-created cash codes', () => {
   assert.equal(validatePromoRecord('', { type: 'cash', amount: 5 }).valid, false);
 });
 
-test('computeFeeAllocation uses deposit first, then winnings (no bonus system)', () => {
+test('computeFeeAllocation: no bonus pct => deposit first, then winnings', () => {
   assert.deepEqual(computeFeeAllocation(100, { deposit: 200, winnings: 0, bonus: 80 }), { bonus: 0, deposit: 100, winnings: 0 });
   assert.deepEqual(computeFeeAllocation(50, { deposit: 10, winnings: 100, bonus: 0 }), { bonus: 0, deposit: 10, winnings: 40 });
   assert.equal(computeFeeAllocation(100, { deposit: 0, winnings: 0, bonus: 100 }), null);
   assert.deepEqual(computeFeeAllocation(40, { deposit: 40, winnings: 0, bonus: 0 }), { bonus: 0, deposit: 40, winnings: 0 });
   assert.equal(computeFeeAllocation(0, { deposit: 10, winnings: 0, bonus: 0 }), null);
 });
+
+test('computeFeeAllocation: bonus pays at most 10%, rest deposit then winnings', () => {
+  // ₹50 entry, plenty of bonus -> ₹5 bonus + ₹45 deposit
+  assert.deepEqual(computeFeeAllocation(50, { deposit: 100, winnings: 100, bonus: 100 }, 0.1), { bonus: 5, deposit: 45, winnings: 0 });
+  // not enough deposit -> remaining from winnings
+  assert.deepEqual(computeFeeAllocation(50, { deposit: 20, winnings: 100, bonus: 100 }, 0.1), { bonus: 5, deposit: 20, winnings: 25 });
+  // bonus wallet smaller than the 10% cap -> only what exists
+  assert.deepEqual(computeFeeAllocation(100, { deposit: 100, winnings: 0, bonus: 3 }, 0.1), { bonus: 3, deposit: 97, winnings: 0 });
+  // no bonus -> deposit, then winnings
+  assert.deepEqual(computeFeeAllocation(30, { deposit: 10, winnings: 50, bonus: 0 }, 0.1), { bonus: 0, deposit: 10, winnings: 20 });
+  // ₹5 entry: 10% = ₹0.5
+  assert.deepEqual(computeFeeAllocation(5, { deposit: 10, winnings: 0, bonus: 10 }, 0.1), { bonus: 0.5, deposit: 4.5, winnings: 0 });
+  // cannot afford (bonus cannot cover more than 10%)
+  assert.equal(computeFeeAllocation(100, { deposit: 0, winnings: 0, bonus: 100 }, 0.1), null);
+});
+
+test('bonusCap rounds down to paise', () => {
+  assert.equal(bonusCap(50, 0.1), 5);
+  assert.equal(bonusCap(29, 0.1), 2.9);
+  assert.equal(bonusCap(0, 0.1), 0);
+});
+
+test('VIP: no fee on instant withdrawal and lower minimum', () => {
+  assert.equal(calculateWithdrawalFee(500, true).fee, 10);
+  assert.equal(calculateWithdrawalFee(500, true, true).fee, 0);
+  assert.equal(validateWithdrawal(45, 100, 'upi', 'a@upi').valid, false);
+  assert.equal(validateWithdrawal(45, 100, 'upi', 'a@upi', true).valid, true);
+  assert.equal(minWithdrawalFor(true), 40);
+});
+
 
 test('wheel only gives small rewards (max 3)', () => {
   const max = Math.max(...WHEEL_SEGMENTS.map((s) => s.value));

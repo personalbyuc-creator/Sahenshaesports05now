@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Key, Copy, Check, Swords, Trophy, ChevronDown, Loader2 } from 'lucide-react';
 import { useDbValue } from '../hooks/useDb';
 import { Match, MatchRoom, MatchResultRow, MyMatchEntry } from '../types';
+import { useApp } from '../context/AppContext';
+import { computeFeeAllocation } from '../utils/rewards';
 
 export const CopyChip: React.FC<{ label: string; value: string }> = ({ label, value }) => {
   const [ok, setOk] = useState(false);
@@ -95,10 +97,16 @@ export const ResultsPanel: React.FC<{ match: Match; mine?: MyMatchEntry }> = ({ 
 /** Join sheet – the player only types the in-game name. */
 export const JoinModal: React.FC<{
   match: Match;
-  balance: number;
+  /** (old prop, no longer needed – the spendable balance is worked out here) */
+  balance?: number;
   onClose: () => void;
   onJoin: (matchId: string, inGameName: string) => Promise<{ success: boolean; message: string }>;
-}> = ({ match, balance, onClose, onJoin }) => {
+}> = ({ match, onClose, onJoin }) => {
+  const { depositBalance, winningsBalance, bonusBalance, bonusConfig } = useApp();
+  // exactly how the entry fee will be paid: Bonus (up to the admin's %), then Deposit, then Winnings
+  const split = computeFeeAllocation(match.entryFee, { deposit: depositBalance, winnings: winningsBalance, bonus: bonusBalance }, bonusConfig.matchPct / 100);
+  const spendable = split ? match.entryFee : Math.round((depositBalance + winningsBalance + Math.min(bonusBalance, (match.entryFee * bonusConfig.matchPct) / 100)) * 100) / 100;
+  const balance = spendable;
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
@@ -127,7 +135,7 @@ export const JoinModal: React.FC<{
         <div className="grid grid-cols-3 gap-2 text-center text-xs">
           <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">Entry Fee</span><span className="font-bold text-slate-100">₹{match.entryFee}</span></div>
           <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">Per Kill</span><span className="font-bold text-emerald-400">₹{match.perKill}</span></div>
-          <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">Your Balance</span><span className={`font-bold ${balance >= match.entryFee ? 'text-amber-400' : 'text-red-400'}`}>₹{balance}</span></div>
+          <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">You can pay</span><span className={`font-bold ${split ? 'text-amber-400' : 'text-red-400'}`}>₹{balance}</span></div>
         </div>
         <form onSubmit={submit} className="space-y-3">
           {msg && <div className={`text-xs p-2.5 rounded-xl border text-center ${msg.error ? 'bg-red-950/60 border-red-500/50 text-red-300' : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'}`}>{msg.text}</div>}
@@ -135,7 +143,19 @@ export const JoinModal: React.FC<{
             <label className="text-[11px] font-bold text-slate-300 block mb-1 uppercase">In-Game Player Name</label>
             <input type="text" required autoFocus placeholder="e.g. MortalGamer77" value={name} onChange={(e) => setName(e.target.value)} className="w-full bg-[#040907] border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 text-sm text-slate-100 focus:outline-none" />
           </div>
-          <p className="text-[10px] text-slate-500 leading-relaxed">Entry fee is taken from your Deposit wallet first, then Winnings. If the match is cancelled you get back exactly what you paid, into the same wallet.</p>
+          {match.entryFee > 0 && (
+            <div className="text-[11px] bg-[#050c0a] border border-slate-800 rounded-xl p-2.5 space-y-0.5">
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">Payment split</span>
+              {split ? (
+                <span className="text-slate-200">
+                  {[split.bonus > 0 && `₹${split.bonus} Bonus`, split.deposit > 0 && `₹${split.deposit} Deposit`, split.winnings > 0 && `₹${split.winnings} Winnings`].filter(Boolean).join(' + ')}
+                </span>
+              ) : (
+                <span className="text-red-300">Not enough balance – please deposit first.</span>
+              )}
+            </div>
+          )}
+          <p className="text-[10px] text-slate-500 leading-relaxed">Bonus pays up to {bonusConfig.matchPct}% of the entry fee, the rest is taken from your Deposit wallet, then Winnings. If the match is cancelled you get back exactly what you paid, into the same wallets.</p>
           <button type="submit" disabled={busy} className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] disabled:opacity-60 text-slate-950 font-bold py-3 rounded-xl shadow-[0_0_15px_rgba(16,229,165,0.4)] text-sm active:scale-95 transition-all flex items-center justify-center gap-2">
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{busy ? 'Registering…' : `Pay ₹${match.entryFee} & Confirm`}</span>

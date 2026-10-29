@@ -32,3 +32,14 @@ Environment variables (server only, `.env` is git-ignored):
 Also: publish the new `database.rules.json` (adds `gatewayOrders`), and in the ZapUPI dashboard you can set the webhook to `https://YOUR-SITE/api/zapupi/webhook` (the app also sends it per order).
 
 Files: NEW `server.ts`, `server/zapupi.ts`, `src/services/zapupi.ts`, `.env`. EDITED `package.json`, `.env.example`, `database.rules.json`, `src/types/index.ts`, `src/context/AppContext.tsx`, `src/views/WalletView.tsx`, `src/App.tsx`.
+
+
+## Update: Product links, AI support, VIP pass, Bonus wallet
+**Deploy order:** (1) publish `database.rules.json` in Firebase, (2) deploy to Vercel (new functions `api/bonus/[action].ts`, `api/vip/[action].ts` use the same `FIREBASE_SERVICE_ACCOUNT` as referral).
+
+1. **Product redirect link** – Admin → Store → product → "Redirect link (optional)". If set, "Buy" opens Amazon/Flipkart/etc. directly; otherwise the normal order form is used.
+2. **AI → customer support** – when the AI does not understand, it shows support buttons (Admin → Links → kind "support", Telegram if none).
+3. **VIP pass** – Profile → VIP Membership. Weekly/monthly price + days + benefits text: Admin → Settings → VIP pass. Amount is cut from Deposit, then Winnings (server side). Enforced benefits: 0% instant withdrawal fee, ₹40 min withdrawal, crown/tag, Admin Contact unlock.
+4. **Bonus wallet** – Wallet → Bonus (history of how it was earned/used). Sources: signup, referral (both sides), promo codes (type Bonus), spin/scratch, admin credit. Entry fee: Bonus pays up to 10% (Admin → Settings → Bonus), rest Deposit, then Winnings.
+
+Files: NEW api/bonus/[action].ts, api/vip/[action].ts, src/services/{bonus,vip}.ts, src/views/{VipView,BonusView}.tsx. EDITED database.rules.json, api/referral/[action].ts, types, utils/{format,rewards,rewards.test}, services/{wallet,matches,payments,admin}, context/AppContext, App, and the views/components listed in the zip.

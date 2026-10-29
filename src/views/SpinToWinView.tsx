@@ -248,7 +248,7 @@ export const SpinToWinView: React.FC = () => {
                 You Won {winResult.value} Coins!
               </h3>
               <p className="text-xs text-slate-300 mt-1">
-                ₹{winResult.value} has been added to your Deposit wallet.
+                ₹{winResult.value} has been added to your Bonus wallet.
               </p>
             </div>
 

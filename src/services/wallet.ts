@@ -12,9 +12,10 @@
  */
 import { ref, runTransaction, set, get } from 'firebase/database';
 import { db } from '../config/firebase';
-import { computeFeeAllocation } from '../utils/rewards';
+import { computeFeeAllocation, bonusCap } from '../utils/rewards';
 import { r2, num, formatTs, makeId } from '../utils/format';
-import type { WalletAlloc, Transaction } from '../types';
+import type { WalletAlloc, Transaction, BonusEntry, BonusSource } from '../types';
+import { DEFAULT_BONUS } from '../types';
 
 export type WalletKind = 'deposit' | 'winnings' | 'bonus';
 /** Not a strict union on purpose: the project is not compiled with strictNullChecks, where union narrowing on `ok` would not work. */
@@ -54,6 +55,30 @@ const WALLET_FIELD: Record<WalletKind, string> = {
 /* Debit (player pays entry fee / buys something)                      */
 /* ------------------------------------------------------------------ */
 
+/** Share (0-1) of an entry fee the Bonus wallet may pay. Admin sets it in Settings → Bonus (default 10%). */
+export async function getBonusPct(): Promise<number> {
+  try {
+    const snap = await get(ref(db, 'config/bonus/matchPct'));
+    const v = snap.exists() ? Number(snap.val()) : DEFAULT_BONUS.matchPct;
+    return Math.min(1, Math.max(0, (Number.isFinite(v) ? v : DEFAULT_BONUS.matchPct) / 100));
+  } catch {
+    return DEFAULT_BONUS.matchPct / 100;
+  }
+}
+
+/** Bonus history line ("how did I get / use this bonus"). Informational – the balance itself lives in users/<uid>. */
+export async function logBonus(
+  uid: string,
+  e: { kind: BonusEntry['kind']; source: BonusSource; amount: number; title: string; id?: string }
+): Promise<void> {
+  const id = e.id || makeId('BN');
+  try {
+    await set(ref(db, `userBonus/${uid}/${id}`), { id, kind: e.kind, source: e.source, amount: r2(e.amount), title: e.title, createdAt: Date.now() });
+  } catch {
+    /* history is informational */
+  }
+}
+
 export async function debitWallet(
   uid: string,
   amount: number,
@@ -87,11 +112,12 @@ export async function debitWallet(
         winnings: num(node.winningsBalance),
         bonus: num(node.bonusBalance),
       };
-      const a = computeFeeAllocation(fee, wallet, opts.bonusPct ?? 0.25);
+      const pct = opts.bonusPct ?? DEFAULT_BONUS.matchPct / 100;
+      const a = computeFeeAllocation(fee, wallet, pct);
       if (!a) {
-        const usableBonus = Math.min(wallet.bonus, Math.floor(fee * (opts.bonusPct ?? 0.25)));
+        const usableBonus = Math.min(wallet.bonus, bonusCap(fee, pct));
         const spendable = r2(usableBonus + wallet.deposit + wallet.winnings);
-        failure = `Insufficient balance. Spendable ₹${spendable} (bonus can pay max 25%), required ₹${fee}. Please deposit funds.`;
+        failure = `Insufficient balance. Spendable ₹${spendable}${pct > 0 ? ` (Bonus can pay max ${Math.round(pct * 100)}% of the fee)` : ''}, required ₹${fee}. Please deposit funds.`;
         return; // abort
       }
 
@@ -298,11 +324,13 @@ export async function debitWinnings(uid: string, amount: number, key: string): P
 
 export interface RewardChange {
   deposit?: number;
+  /** Spin / scratch prizes are free money, so they go to the Bonus wallet. */
+  bonus?: number;
 }
 
 /**
- * Spin / scratch reward: pays a small amount into the DEPOSIT wallet and consumes one ticket in the
- * same atomic step. The database rules only allow "deposit +≤3 while one ticket is used", so a browser
+ * Spin / scratch reward: pays a small amount into the BONUS wallet and consumes one ticket in the
+ * same atomic step. The database rules only allow "+≤3 while one ticket is used", so a browser
  * cannot mint money any other way.
  */
 export async function applyReward(
@@ -336,33 +364,13 @@ export async function applyReward(
         node.scratchCards = num(node.scratchCards) - 1;
       }
       node.depositBalance = r2(num(node.depositBalance) + (change.deposit || 0));
-      node.ledger = { ...(node.ledger || {}), [key]: { ...EMPTY_ALLOC, deposit: change.deposit || 0, kind: 'reward', at: Date.now() } };
+      node.bonusBalance = r2(num(node.bonusBalance) + (change.bonus || 0));
+      node.ledger = { ...(node.ledger || {}), [key]: { ...EMPTY_ALLOC, deposit: change.deposit || 0, bonus: change.bonus || 0, kind: 'reward', at: Date.now() } };
       return node;
     });
     if (already) return { ok: true, already: true };
     if (!res.committed) return { ok: false, error: failure || 'Wallet not found or busy.' };
     return { ok: true, already: false };
-  } catch (e) {
-    return { ok: false, error: friendlyError(e) };
-  }
-}
-
-/** Old accounts may still hold "bonus" money: move it into the Deposit wallet (rules allow exactly this move). */
-export async function convertLegacyBonus(uid: string): Promise<OpResult<{ moved: number }>> {
-  let moved = 0;
-  try {
-    const res = await runTransaction(ref(db, `users/${uid}`), (node: any) => {
-      moved = 0;
-      if (node === null || typeof node !== 'object') return node;
-      const bonus = num(node.bonusBalance);
-      if (!(bonus > 0)) return;
-      moved = bonus;
-      node.depositBalance = r2(num(node.depositBalance) + bonus);
-      node.bonusBalance = 0;
-      node.ledger = { ...(node.ledger || {}), [`bonus-convert-${Date.now()}`]: { ...EMPTY_ALLOC, deposit: bonus, kind: 'credit', at: Date.now() } };
-      return node;
-    });
-    return res.committed ? { ok: true, moved } : { ok: true, moved: 0 };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }

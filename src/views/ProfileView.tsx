@@ -20,12 +20,29 @@ import { useApp } from '../context/AppContext';
 import { SocialLinksSection } from '../components/SocialLinksSection';
 
 export const ProfileView: React.FC = () => {
-  const { user, logout, navigateTo, isAdmin, adminNeedsVerification, isStaff } = useApp();
+  const { user, logout, navigateTo, isAdmin, adminNeedsVerification, isStaff, vipActive, vipDaysLeft } = useApp();
 
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
   return (
     <div className="flex-1 flex flex-col px-4 pt-3 pb-28 space-y-4 select-none">
+      {/* Player name (VIP members get a crown) */}
+      {user && (
+        <div className="flex items-center gap-3 px-1">
+          <div className={`w-11 h-11 rounded-full flex items-center justify-center font-heading font-black text-lg ${vipActive ? 'bg-yellow-500/20 border-2 border-yellow-400 text-yellow-300' : 'bg-emerald-500/15 border border-emerald-500/50 text-emerald-300'}`}>
+            {(user.name || 'P').trim().charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="font-heading font-bold text-base text-slate-100 truncate">{user.name}</span>
+              {vipActive && <Crown className="w-4 h-4 text-yellow-400 shrink-0" aria-label="VIP" />}
+              {vipActive && <span className="text-[9px] font-black tracking-wider px-1.5 py-0.5 rounded bg-yellow-500/20 border border-yellow-400/60 text-yellow-300">VIP</span>}
+            </div>
+            <span className="text-[11px] text-slate-400 block truncate">{user.email}</span>
+          </div>
+        </div>
+      )}
+
       {/* Top VIP Membership Banner matching Page 17 */}
       <div className="w-full rounded-3xl bg-[#091512] border-2 border-yellow-500/80 p-5 shadow-[0_0_20px_rgba(234,179,8,0.2)] relative overflow-hidden">
         <div className="flex justify-between items-start">
@@ -45,16 +62,16 @@ export const ProfileView: React.FC = () => {
           </div>
 
           <div className="px-3 py-1 rounded-full bg-yellow-500/20 border border-yellow-400 text-yellow-300 font-bold text-xs uppercase tracking-wider">
-            VIP
+            {vipActive ? (vipDaysLeft > 0 ? `${vipDaysLeft}d left` : 'ACTIVE') : 'VIP'}
           </div>
         </div>
 
         <button
-          onClick={() => setActiveModal('vip')}
+          onClick={() => navigateTo('vip')}
           className="mt-4 w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold py-3 px-4 rounded-xl text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-[0_0_15px_rgba(16,229,165,0.4)] active:scale-95 transition-all"
         >
           <Sparkles className="w-4 h-4" />
-          <span>View VIP Benefits & Plans</span>
+          <span>{vipActive ? 'Manage / Extend VIP' : 'View VIP Benefits & Plans'}</span>
         </button>
       </div>
 
@@ -200,48 +217,6 @@ export const ProfileView: React.FC = () => {
       </div>
 
       {/* Modals */}
-      {activeModal === 'vip' && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#091512] border-2 border-yellow-500 rounded-3xl p-5 shadow-2xl space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <div className="flex items-center gap-2">
-                <Crown className="w-5 h-5 text-yellow-400" />
-                <h3 className="font-heading font-bold text-lg text-slate-100">VIP Membership</h3>
-              </div>
-              <button
-                onClick={() => setActiveModal(null)}
-                className="text-slate-400 hover:text-slate-100 text-lg font-bold p-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-2 text-xs">
-              {[
-                '0% Transaction / Payout Fee on all withdrawals',
-                'Priority Room Access for High-Stakes Finals',
-                'Direct 24/7 WhatsApp VIP Admin Support',
-                'Exclusive Diamond Profile Badge and Custom Themes',
-                'Double Free Spin Tickets on Weekend Tournaments',
-              ].map((benefit, i) => (
-                <div key={i} className="flex items-start gap-2 text-slate-200">
-                  <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>{benefit}</span>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2">
-              <button onClick={() => setActiveModal(null)}
-                className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-slate-950 font-bold py-3 rounded-xl text-xs uppercase tracking-wider"
-              >
-                {user?.isVip ? `VIP Active • ${user.vipDaysLeft} days left` : 'Contact Admin to Activate VIP'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {activeModal === 'admin_contact' && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#091512] border border-cyan-500 rounded-3xl p-5 shadow-2xl space-y-4">
@@ -251,7 +226,7 @@ export const ProfileView: React.FC = () => {
                 ✕
               </button>
             </div>
-            {user?.isVip ? (
+            {vipActive ? (
               <div className="space-y-3 text-xs text-slate-200">
                 <p className="text-emerald-400 font-bold">✓ VIP Status Active!</p>
                 <p>
@@ -285,7 +260,8 @@ export const ProfileView: React.FC = () => {
                 </p>
                 <button
                   onClick={() => {
-                    setActiveModal('vip');
+                    setActiveModal(null);
+                    navigateTo('vip');
                   }}
                   className="w-full bg-yellow-400 text-slate-950 font-bold py-2.5 rounded-xl text-xs uppercase"
                 >

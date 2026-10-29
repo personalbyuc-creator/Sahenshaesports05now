@@ -4,7 +4,8 @@ import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 
 export const AiHelpView: React.FC = () => {
-  const { chatMessages, sendAiMessage, user } = useApp();
+  const { chatMessages, sendAiMessage, socialLinks } = useApp();
+  const supportUrl = socialLinks.filter((l) => l.kind === 'support' && l.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]?.url || 'https://t.me/sahenshaesports05';
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -45,12 +46,12 @@ export const AiHelpView: React.FC = () => {
             </div>
           </div>
           <a
-            href="https://t.me/sahenshaesports05"
+            href={supportUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="px-3 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all"
           >
-            Telegram
+            Support
           </a>
         </div>
       </div>
@@ -74,6 +75,15 @@ export const AiHelpView: React.FC = () => {
                   <p className="text-xs leading-relaxed text-slate-200 whitespace-pre-line">
                     {msg.text}
                   </p>
+                  {msg.links && msg.links.length > 0 && (
+                    <div className="flex flex-col gap-1.5 pt-1">
+                      {msg.links.map((l, i) => (
+                        <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-bold text-center active:scale-95 transition-all">
+                          {l.label}
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   <span className="text-[9px] text-slate-400 block text-right mt-1 font-mono">
                     {msg.time}
                   </span>
