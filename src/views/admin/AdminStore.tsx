@@ -5,7 +5,7 @@ import { useDbValue } from '../../hooks/useDb';
 import { ProductOrder, ProductItem } from '../../types';
 import { adminSetOrderStatus, adminSaveProduct, adminDeleteProduct } from '../../services/payments';
 import { makeId, safeExternalUrl, siteName } from '../../utils/format';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
 
 export const AdminStore: React.FC = () => {
@@ -13,6 +13,7 @@ export const AdminStore: React.FC = () => {
   const { data } = useDbValue<Record<string, Record<string, ProductOrder>>>('storeOrders');
   const toast = useToast();
   const [sub, setSub] = useState<'orders' | 'products'>('orders');
+  const [q, setQ] = useState('');
   const [edit, setEdit] = useState<ProductItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -53,15 +54,20 @@ export const AdminStore: React.FC = () => {
     toast.show('Default products saved to the database – you can now edit them.');
   };
 
+  const shownOrders = orders.filter((o: any) => matchesQuery(q, o.id, o.productTitle, o.userName, o.playerUid, o.inGameName, o.whatsappNumber, o.status, o.productPrice));
+  const shownProducts = products.filter((p) => matchesQuery(q, p.title, p.category, p.id, p.price));
+
   return (
     <div className="space-y-3">
       <div className="flex bg-[#0a1411] border border-slate-800 rounded-xl p-0.5">
         {(['orders', 'products'] as const).map((k) => (
-          <button key={k} onClick={() => setSub(k)} className={`flex-1 py-2 text-[11px] font-bold rounded-lg capitalize ${sub === k ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}>{k}</button>
+          <button key={k} onClick={() => { setSub(k); setQ(''); }} className={`flex-1 py-2 text-[11px] font-bold rounded-lg capitalize ${sub === k ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}>{k}</button>
         ))}
       </div>
 
-      {sub === 'orders' && (orders.length === 0 ? <Empty text="No store orders yet." /> : orders.map((o) => (
+      <SearchBox value={q} onChange={setQ} placeholder={sub === 'orders' ? 'Search order, player, UID, WhatsApp…' : 'Search products…'} />
+
+      {sub === 'orders' && (shownOrders.length === 0 ? <Empty text={orders.length === 0 ? 'No store orders yet.' : 'No order matches your search.'} /> : shownOrders.map((o) => (
         <Card key={o.id} className="space-y-2" tone={o.status === 'PROCESSING' ? 'warn' : 'default'}>
           <div className="flex justify-between items-start gap-2">
             <div className="min-w-0"><span className="text-[10px] font-mono text-cyan-400">{o.id} • {o.createdAt}</span><h4 className="font-bold text-sm text-slate-100">{o.productTitle}</h4><span className="text-xs font-mono font-bold text-emerald-400">₹{o.productPrice}</span></div>
@@ -90,7 +96,7 @@ export const AdminStore: React.FC = () => {
             <Btn small full onClick={() => setEdit({ id: makeId('prod'), title: '', category: 'diamonds', price: 0, thumbnail: '💎', description: '', inStock: true })}><Plus className="w-3.5 h-3.5" /> Add product</Btn>
             <Btn small tone="ghost" onClick={loadDefaults}><Package className="w-3.5 h-3.5" /> Load defaults</Btn>
           </div>
-          {products.map((p) => (
+          {shownProducts.map((p) => (
             <Card key={p.id} className="flex items-center gap-3">
               {p.imageUrl ? <img src={p.imageUrl} alt="" referrerPolicy="no-referrer" className="w-12 h-12 rounded-lg object-cover bg-slate-900 shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : <span className="text-2xl">{p.thumbnail}</span>}
               <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400">₹{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>} {p.linkUrl && <Badge color="amber">🔗 {siteName(p.linkUrl) || 'Link'}</Badge>}</div>

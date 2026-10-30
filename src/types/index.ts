@@ -277,6 +277,8 @@ export interface WithdrawalRequest {
   netAmount: number;
   method: 'upi' | 'bank';
   address: string;
+  /** Bank IFSC code (only for bank payouts). */
+  ifsc?: string;
   isInstant: boolean;
   /** pending → paid (admin sent money) | rejected (money returned to winnings wallet) */
   status: 'pending' | 'paid' | 'rejected';
@@ -400,7 +402,7 @@ export interface VipConfig {
 export const VIP_MIN_WITHDRAWAL = 40;
 
 export const DEFAULT_VIP_BENEFITS: string[] = [
-  '0% fee on Instant withdrawals',
+  '0% tax on Instant withdrawals',
   `Lower minimum withdrawal (₹${VIP_MIN_WITHDRAWAL} instead of ₹50)`,
   'VIP tag & crown on your profile',
   'Direct admin support contact unlocked',

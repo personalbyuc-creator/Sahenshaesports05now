@@ -81,6 +81,9 @@ export function calculateTotalBalance(wallet: WalletState): number {
   return +(wallet.deposit + wallet.winnings + wallet.bonus).toFixed(2);
 }
 
+/** IFSC: 4 letters, a zero, then 6 letters/digits (e.g. SBIN0001234). */
+export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+
 export const MIN_WITHDRAWAL = 50;
 /** VIP members get a 20% lower minimum withdrawal. */
 export const minWithdrawalFor = (isVip: boolean): number => (isVip ? Math.round(MIN_WITHDRAWAL * 0.8) : MIN_WITHDRAWAL);
@@ -90,7 +93,8 @@ export function validateWithdrawal(
   winningsBalance: number,
   payoutMethod: 'upi' | 'bank',
   payoutAddress: string,
-  isVip = false
+  isVip = false,
+  ifsc = ''
 ): { valid: boolean; error?: string } {
   if (isNaN(amount) || amount <= 0) {
     return { valid: false, error: 'Please enter a valid positive amount.' };
@@ -110,6 +114,9 @@ export function validateWithdrawal(
     if (payoutAddress.trim().length < 9) {
       return { valid: false, error: 'Please enter a valid Bank Account Number.' };
     }
+    if (!IFSC_REGEX.test(ifsc.trim().toUpperCase())) {
+      return { valid: false, error: 'Enter a valid 11-character IFSC code (e.g. SBIN0001234).' };
+    }
   }
   return { valid: true };
 }
@@ -122,10 +129,13 @@ export interface WithdrawalFeeCalculation {
   etaText: string;
 }
 
+/** Tax (in %) taken from an Instant withdrawal. VIP members never pay it. Change the number here to change the tax. */
+export const INSTANT_TAX_PERCENT = 2;
+
 /**
  * Calculates withdrawal charges:
- * Normal withdrawal: 0% fee (₹0 charges)
- * Instant withdrawal: 2% fee (0% for VIP members)
+ * Standard withdrawal: ₹0 tax, paid in 4-6 hours (never later than 24 hours)
+ * Instant withdrawal: tax of INSTANT_TAX_PERCENT for normal users (₹0 for VIP), paid in 1-2 hours
  */
 export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false): WithdrawalFeeCalculation {
   if (isNaN(amount) || amount <= 0) {
@@ -137,20 +147,20 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip
       netAmount: amount,
       ratePercent: 0,
       isInstant: false,
-      etaText: '2 to 4 Hours (100% Free - ₹0 Charges)',
+      etaText: '4 to 6 Hours (Max 24 Hours • ₹0 Tax)',
     };
   }
   if (isVip) {
-    return { fee: 0, netAmount: amount, ratePercent: 0, isInstant: true, etaText: '⚡ Within 5-10 Minutes (Instant • VIP: 0% fee)' };
+    return { fee: 0, netAmount: amount, ratePercent: 0, isInstant: true, etaText: '⚡ Within 1-2 Hours (Instant • VIP: 0% tax)' };
   }
-  const fee = Math.max(1, Math.round(amount * 0.02));
+  const fee = Math.max(1, Math.round((amount * INSTANT_TAX_PERCENT) / 100));
   const netAmount = amount - fee;
   return {
     fee,
     netAmount,
-    ratePercent: 2,
+    ratePercent: INSTANT_TAX_PERCENT,
     isInstant: true,
-    etaText: '⚡ Within 5-10 Minutes (Instant)',
+    etaText: '⚡ Within 1-2 Hours (Instant)',
   };
 }
 

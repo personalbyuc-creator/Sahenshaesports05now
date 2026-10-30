@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, AlertTriangle, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, X, Search } from 'lucide-react';
 
 /** Small shared building blocks for the admin screens. */
 
@@ -154,5 +154,30 @@ export const Modal: React.FC<{ title: string; onClose: () => void; children: Rea
       </div>
       {children}
     </div>
+  </div>
+);
+
+
+/** True when the search text is empty or any of the values contains it (case-insensitive). */
+export const matchesQuery = (q: string, ...vals: unknown[]): boolean => {
+  const t = q.trim().toLowerCase();
+  return !t || vals.some((v) => String(v ?? '').toLowerCase().includes(t));
+};
+
+/** Search field used on the admin lists. */
+export const SearchBox: React.FC<{ value: string; onChange: (v: string) => void; placeholder?: string }> = ({ value, onChange, placeholder = 'Search…' }) => (
+  <div className="relative">
+    <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+    <input
+      className="w-full bg-[#080d1a] border border-[#1c2740] focus:border-cyan-400 text-slate-100 text-sm pl-9 pr-9 py-2.5 rounded-xl focus:outline-none"
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+    {value && (
+      <button type="button" onClick={() => onChange('')} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-200 p-1">
+        <X className="w-4 h-4" />
+      </button>
+    )}
   </div>
 );

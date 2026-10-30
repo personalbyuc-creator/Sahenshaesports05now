@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Key, Gavel, Ban } from 'lucide-react';
 import { useChallenge } from '../../context/ChallengeContext';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 
 export const AdminChallenges: React.FC = () => {
   const { challenges, adminSetRoomCredentials, adminResolveDispute, adminCancelChallenge, adminCommissionPercent, setAdminCommissionPercent } = useChallenge();
@@ -10,11 +10,13 @@ export const AdminChallenges: React.FC = () => {
   const [rid, setRid] = useState('');
   const [rpw, setRpw] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  const hit = (c: any) => matchesQuery(q, c.id, c.title, c.category, c.challenger?.displayName, c.challenger?.freeFireUid, c.opponent?.displayName, c.opponent?.freeFireUid, c.status);
 
-  const needRoom = challenges.filter((c) => c.status === 'ACCEPTED' || (c.status === 'ONGOING' && !c.roomId));
-  const live = challenges.filter((c) => c.status === 'ONGOING' && c.roomId);
-  const disputes = challenges.filter((c) => c.status === 'DISPUTED');
-  const open = challenges.filter((c) => c.status === 'OPEN' || c.status === 'PENDING');
+  const needRoom = challenges.filter(hit).filter((c) => c.status === 'ACCEPTED' || (c.status === 'ONGOING' && !c.roomId));
+  const live = challenges.filter(hit).filter((c) => c.status === 'ONGOING' && c.roomId);
+  const disputes = challenges.filter(hit).filter((c) => c.status === 'DISPUTED');
+  const open = challenges.filter(hit).filter((c) => c.status === 'OPEN' || c.status === 'PENDING');
 
   const act = async (id: string, fn: () => Promise<{ success: boolean; message: string }>) => {
     setBusy(id);
@@ -35,6 +37,8 @@ export const AdminChallenges: React.FC = () => {
         </div>
         <input type="range" min="10" max="35" value={adminCommissionPercent} onChange={(e) => setAdminCommissionPercent(parseInt(e.target.value))} className="w-full accent-[#10e5a5]" />
       </Card>
+
+      <SearchBox value={q} onChange={setQ} placeholder="Search challenge, player name or UID…" />
 
       <p className="text-[10px] text-slate-500">Payouts and refunds for finished challenges run automatically while this panel is open, exactly once per challenge.</p>
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Key, Play, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords } from 'lucide-react';
+import { Plus, Key, Play, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords, ChevronDown, MoreVertical, Check } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { Match, MatchParticipant, MatchResultRow, MatchRoom } from '../../types';
@@ -21,7 +21,7 @@ import {
 } from '../../services/matches';
 import { scheduleLabel, toLocalInput, fromLocalInput, r2, num, toList } from '../../utils/format';
 import { DEFAULT_RULES } from '../MatchDetailView';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
 
 const statusBadge = (m: Match) => {
@@ -354,24 +354,79 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
   const { matches: allMatches, games } = useApp();
   const matches = allowedGameIds ? allMatches.filter((m) => allowedGameIds.includes(m.gameId)) : allMatches;
   const toast = useToast();
-  const [filter, setFilter] = useState<'active' | 'done'>('active');
+  const [filter, setFilter] = useState<'all' | 'upcoming' | 'ongoing' | 'resulted'>('all');
+  const [cat, setCat] = useState<string>('all');
+  const [catOpen, setCatOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [q, setQ] = useState('');
   const [form, setForm] = useState<'new' | Match | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
 
-  const list = matches.filter((m) => (filter === 'active' ? m.status === 'upcoming' || m.status === 'ongoing' : m.status === 'results' || m.status === 'cancelled'));
+  const catGames = allowedGameIds ? games.filter((g) => allowedGameIds.includes(g.id)) : games;
+  const catName = cat === 'all' ? 'ALL' : (catGames.find((g) => g.id === cat)?.name || 'ALL');
+  const countFor = (id: string) => matches.filter((m) => id === 'all' || m.gameId === id).length;
+  const resetFilters = () => { setCat('all'); setFilter('all'); setQ(''); setMenuOpen(false); };
+
+  const list = matches.filter((m) => {
+    if (cat !== 'all' && m.gameId !== cat) return false;
+    if (filter === 'upcoming' && m.status !== 'upcoming') return false;
+    if (filter === 'ongoing' && m.status !== 'ongoing') return false;
+    if (filter === 'resulted' && m.status !== 'results' && m.status !== 'cancelled') return false;
+    return matchesQuery(q, m.title, m.id, m.map, m.matchType, games.find((g) => g.id === m.gameId)?.name);
+  });
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex bg-[#0a1411] border border-slate-800 rounded-xl p-0.5">
-          {(['active', 'done'] as const).map((k) => (
-            <button key={k} onClick={() => setFilter(k)} className={`px-3 py-1.5 text-[11px] font-bold rounded-lg ${filter === k ? 'bg-[#00d4f0] text-slate-950' : 'text-slate-400'}`}>{k === 'active' ? 'Active' : 'Finished'}</button>
-          ))}
+      {/* Active category */}
+      <div className="relative">
+        <div className="flex items-center gap-3 rounded-2xl border border-[#1c2740] bg-[#0d1424] p-3 pl-4 relative overflow-hidden">
+          <span className="absolute left-0 top-0 bottom-0 w-1.5 bg-cyan-400" />
+          <button type="button" onClick={() => { setCatOpen((o) => !o); setMenuOpen(false); }} className="flex items-center gap-3 flex-1 min-w-0 text-left">
+            <span className="w-11 h-11 shrink-0 rounded-xl bg-[#080d1a] border border-[#1c2740] flex items-center justify-center"><Trophy className="w-5 h-5 text-cyan-300" /></span>
+            <span className="min-w-0">
+              <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase block">Active category</span>
+              <span className="font-heading font-black text-lg text-slate-100 flex items-center gap-1.5 truncate">{catName} <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${catOpen ? 'rotate-180' : ''}`} /></span>
+            </span>
+          </button>
+          <button type="button" aria-label="More" onClick={() => { setMenuOpen((o) => !o); setCatOpen(false); }} className="w-9 h-9 shrink-0 rounded-full bg-[#080d1a] border border-[#1c2740] flex items-center justify-center text-slate-300"><MoreVertical className="w-4 h-4" /></button>
         </div>
-        <Btn small onClick={() => setForm('new')}><Plus className="w-3.5 h-3.5" /> New match</Btn>
+        {menuOpen && (
+          <div className="absolute right-2 top-[calc(100%+4px)] z-20 w-44 rounded-xl border border-[#1c2740] bg-[#0d1424] shadow-2xl p-1">
+            <button type="button" onClick={resetFilters} className="w-full text-left px-3 py-2 text-xs font-bold text-slate-200 rounded-lg hover:bg-[#162036]">Reset all filters</button>
+          </div>
+        )}
+        {catOpen && (
+          <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 rounded-xl border border-[#1c2740] bg-[#0d1424] shadow-2xl p-1 max-h-64 overflow-y-auto">
+            {[{ id: 'all', name: 'ALL' }, ...catGames.map((g) => ({ id: g.id, name: g.name }))].map((g) => (
+              <button key={g.id} type="button" onClick={() => { setCat(g.id); setCatOpen(false); }} className={`w-full flex items-center justify-between px-3 py-2.5 text-xs font-bold rounded-lg ${cat === g.id ? 'bg-cyan-500/10 text-cyan-300' : 'text-slate-200 hover:bg-[#162036]'}`}>
+                <span className="truncate">{g.name}</span>
+                <span className="flex items-center gap-2 text-[10px] text-slate-500 font-mono shrink-0">{countFor(g.id)}{cat === g.id && <Check className="w-3.5 h-3.5 text-cyan-300" />}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
-      {list.length === 0 ? <Empty text={filter === 'active' ? 'No active matches. Create one with “New match”.' : 'No finished matches yet.'} /> : list.map((m) => (
+      {/* Search + status filters */}
+      <div className="rounded-2xl border border-[#1c2740] bg-[#0d1424] p-3 space-y-3">
+        <SearchBox value={q} onChange={setQ} placeholder="Search tournaments by name…" />
+        <div className="grid grid-cols-4 gap-1.5">
+          {(['all', 'upcoming', 'ongoing', 'resulted'] as const).map((k) => (
+            <button key={k} onClick={() => setFilter(k)} className={`py-2 text-[10px] font-bold uppercase tracking-wide rounded-xl border ${filter === k ? 'bg-[#00d4f0] border-[#00d4f0] text-slate-950' : 'bg-[#080d1a] border-[#1c2740] text-slate-400'}`}>{k}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* Heading + create */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="font-heading font-black text-sm text-slate-100 uppercase tracking-wide">Tournaments ({list.length})</h3>
+          <p className="text-[11px] text-slate-500 leading-snug">Manage rooms, view players, edit and publish results</p>
+        </div>
+        <Btn small onClick={() => setForm('new')} className="shrink-0"><Plus className="w-3.5 h-3.5" /> Create Match</Btn>
+      </div>
+
+      {list.length === 0 ? <Empty text={matches.length === 0 ? 'No matches yet. Create one with “Create Match”.' : 'No matches found for this category / search / filter.'} /> : list.map((m) => (
         <Card key={m.id} className="space-y-2">
           <div className="flex justify-between items-start gap-2">
             <div className="min-w-0">

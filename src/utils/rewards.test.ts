@@ -137,3 +137,17 @@ test('wheel only gives small rewards (max 3)', () => {
   assert.ok(max <= 3);
   for (let i = 0; i < 200; i++) assert.ok(pickWheelSegment(i / 200).value <= 3);
 });
+
+test('bank withdrawals need a valid IFSC code', () => {
+  assert.equal(validateWithdrawal(80, 100, 'bank', '123456789012').valid, false);
+  assert.equal(validateWithdrawal(80, 100, 'bank', '123456789012', false, 'BADCODE').valid, false);
+  assert.equal(validateWithdrawal(80, 100, 'bank', '123456789012', false, 'sbin0001234').valid, true);
+});
+
+test('instant payout: tax for normal users, none for VIP; standard has no tax', () => {
+  assert.equal(calculateWithdrawalFee(100, true).fee, 2);
+  assert.equal(calculateWithdrawalFee(100, true, true).fee, 0);
+  assert.equal(calculateWithdrawalFee(100, false).fee, 0);
+  assert.ok(calculateWithdrawalFee(100, true).etaText.includes('1-2 Hours'));
+  assert.ok(calculateWithdrawalFee(100, false).etaText.includes('4 to 6 Hours'));
+});

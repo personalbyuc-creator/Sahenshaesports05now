@@ -150,7 +150,8 @@ interface AppContextType {
     amount: number,
     method: 'upi' | 'bank',
     address: string,
-    isInstant?: boolean
+    isInstant?: boolean,
+    ifsc?: string
   ) => Promise<{ success: boolean; message: string }>;
   redeemCode: (code: string) => Promise<{ success: boolean; message: string }>;
   applyPromo: (code: string) => Promise<{ success: boolean; message: string }>;
@@ -824,10 +825,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearGatewayNotice = () => setGatewayNotice(null);
 
-  const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false) => {
+  const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false, ifsc = '') => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active);
+    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc);
     if (!r.ok) return { success: false, message: r.error || 'Failed to process withdrawal.' };
     sound.playCoin();
     return { success: true, message: r.message || 'Withdrawal submitted.' };
@@ -973,7 +974,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (has(/\b(deposit|add money|add cash|add balance|jama)\b/)) {
         reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
       } else if (has(/\b(withdraw|withdrawal|payout|nikal)/)) {
-        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vipActive ? 40 : 50}${vipActive ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free (2-4 hours); Instant payouts (5-10 min) have a 2% fee (0% for VIP).`;
+        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vipActive ? 40 : 50}${vipActive ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a 2% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
       } else if (has(/\b(room|password|roomid|room id)\b/)) {
         reply = 'Room ID & Password appear inside your joined match card (and in Notifications) once the admin releases them, usually 10-15 minutes before start. Only joined players can see them.';
       } else if (has(/\b(refer|referral|invite)\b/)) {

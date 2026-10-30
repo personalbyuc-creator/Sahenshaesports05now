@@ -119,9 +119,10 @@ export async function submitWithdrawal(
   address: string,
   isInstant: boolean,
   winningsBalance: number,
-  isVip = false
+  isVip = false,
+  ifsc = ''
 ): Promise<OpResult<{ id: string; message: string }>> {
-  const v = validateWithdrawal(amount, winningsBalance, method, address, isVip);
+  const v = validateWithdrawal(amount, winningsBalance, method, address, isVip, ifsc);
   if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
   const fee = calculateWithdrawalFee(amount, isInstant, isVip);
   const id = makeId('WD');
@@ -138,6 +139,7 @@ export async function submitWithdrawal(
       netAmount: fee.netAmount,
       method,
       address: address.trim(),
+      ...(method === 'bank' ? { ifsc: ifsc.trim().toUpperCase() } : {}),
       isInstant,
       status: 'pending',
       createdAt: Date.now(),
@@ -152,7 +154,7 @@ export async function submitWithdrawal(
     await logTx(who.uid, {
       id: `WD-${id}`,
       type: 'withdrawal',
-      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method.toUpperCase()} (${address.trim()})${fee.fee ? ` • Fee ₹${fee.fee}` : ''} – Pending`,
+      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ₹${fee.fee}` : ''} – Pending`,
       amount: r2(amount),
       isCredit: false,
       status: 'PENDING',
@@ -162,8 +164,10 @@ export async function submitWithdrawal(
       ok: true,
       id,
       message: isInstant
-        ? `⚡ Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid within 5-10 minutes (fee ₹${fee.fee}).`
-        : `Withdrawal of ₹${amount} requested. Full ₹${amount} will be paid in 2-4 hours with zero charges.`,
+        ? fee.fee > 0
+          ? `⚡ Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid within 1-2 hours (tax ₹${fee.fee}).`
+          : `⚡ Withdrawal of ₹${amount} requested. Full ₹${fee.netAmount} will be paid within 1-2 hours (VIP – no tax).`
+        : `Withdrawal of ₹${amount} requested. Full ₹${amount} will be paid in 4-6 hours (never later than 24 hours), zero tax.`,
     };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

@@ -4,7 +4,7 @@ import { useDbValue } from '../../hooks/useDb';
 import { DepositRequest, WithdrawalRequest } from '../../types';
 import { adminApproveDeposit, adminRejectDeposit, adminMarkWithdrawalPaid, adminRejectWithdrawal } from '../../services/payments';
 import { formatTs, relativeTime } from '../../utils/format';
-import { Card, Badge, Btn, Empty, useToast, askConfirm, askPrompt } from './ui';
+import { Card, Badge, Btn, Empty, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
 
 const flatten2 = <T,>(val: Record<string, Record<string, T>> | null): T[] =>
@@ -28,9 +28,17 @@ export const AdminMoney: React.FC = () => {
   const [sub, setSub] = useState<'deposits' | 'withdrawals'>('deposits');
   const [busy, setBusy] = useState<string | null>(null);
   const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [q, setQ] = useState('');
 
   const pendingD = deposits.filter((d) => d.status === 'pending');
   const pendingW = withdrawals.filter((w) => w.status === 'pending');
+  const searching = q.trim().length > 0;
+  const depHit = (d: DepositRequest) => matchesQuery(q, d.name, d.email, d.utr, d.amount, d.id, d.status);
+  const wdHit = (w: WithdrawalRequest) => matchesQuery(q, w.name, w.email, w.address, (w as any).ifsc, w.amount, w.netAmount, w.id, w.status, w.method);
+  const shownPendingD = pendingD.filter(depHit);
+  const shownPendingW = pendingW.filter(wdHit);
+  const histD = deposits.filter((d) => d.status !== 'pending').filter(depHit).slice(0, searching ? 60 : 15);
+  const histW = withdrawals.filter((w) => w.status !== 'pending').filter(wdHit).slice(0, searching ? 60 : 15);
 
   const run = async (id: string, fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string) => {
     setBusy(id);
@@ -43,13 +51,15 @@ export const AdminMoney: React.FC = () => {
     <div className="space-y-3">
       {error && <Card tone="bad"><p className="text-xs text-red-300">Cannot read requests: {error}. Publish database.rules.json and log in with the verified admin email.</p></Card>}
       <div className="flex bg-[#0a1411] border border-slate-800 rounded-xl p-0.5">
-        <button onClick={() => setSub('deposits')} className={`flex-1 py-2 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1.5 ${sub === 'deposits' ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}><ArrowDownToLine className="w-3.5 h-3.5" /> Deposits ({pendingD.length})</button>
-        <button onClick={() => setSub('withdrawals')} className={`flex-1 py-2 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1.5 ${sub === 'withdrawals' ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}><ArrowUpFromLine className="w-3.5 h-3.5" /> Withdrawals ({pendingW.length})</button>
+        <button onClick={() => { setSub('deposits'); setQ(''); }} className={`flex-1 py-2 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1.5 ${sub === 'deposits' ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}><ArrowDownToLine className="w-3.5 h-3.5" /> Deposits ({pendingD.length})</button>
+        <button onClick={() => { setSub('withdrawals'); setQ(''); }} className={`flex-1 py-2 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1.5 ${sub === 'withdrawals' ? 'bg-[#10e5a5] text-slate-950' : 'text-slate-400'}`}><ArrowUpFromLine className="w-3.5 h-3.5" /> Withdrawals ({pendingW.length})</button>
       </div>
+
+      <SearchBox value={q} onChange={setQ} placeholder={sub === 'deposits' ? 'Search name, email, UTR, amount…' : 'Search name, email, UPI / account, amount…'} />
 
       {sub === 'deposits' && (
         <>
-          {pendingD.length === 0 ? <Empty text="No deposit requests waiting. 🎉" /> : pendingD.map((d) => (
+          {shownPendingD.length === 0 ? <Empty text={searching ? 'No pending deposit matches your search.' : 'No deposit requests waiting. 🎉'} /> : shownPendingD.map((d) => (
             <Card key={d.id} tone="warn" className="space-y-2.5">
               <div className="flex justify-between items-start">
                 <div className="min-w-0">
@@ -72,7 +82,7 @@ export const AdminMoney: React.FC = () => {
             </Card>
           ))}
           <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Recent history</h4>
-          {deposits.filter((d) => d.status !== 'pending').slice(0, 15).map((d) => (
+          {histD.map((d) => (
             <div key={d.id} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2 text-xs">
               <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{d.name} • ₹{d.amount}</span><span className="text-[10px] text-slate-500 font-mono">{d.utr}</span></div>
               <Badge color={d.status === 'approved' ? 'green' : 'red'}>{d.status}</Badge>
@@ -83,7 +93,7 @@ export const AdminMoney: React.FC = () => {
 
       {sub === 'withdrawals' && (
         <>
-          {pendingW.length === 0 ? <Empty text="No withdrawals waiting. 🎉" /> : pendingW.map((w) => (
+          {shownPendingW.length === 0 ? <Empty text={searching ? 'No pending withdrawal matches your search.' : 'No withdrawals waiting. 🎉'} /> : shownPendingW.map((w) => (
             <Card key={w.id} tone="warn" className="space-y-2.5">
               <div className="flex justify-between items-start">
                 <div className="min-w-0">
@@ -94,21 +104,27 @@ export const AdminMoney: React.FC = () => {
                 <div className="text-right">
                   <span className="text-[9px] text-slate-500 uppercase block">Pay</span>
                   <span className="text-xl font-black font-mono text-cyan-300">₹{w.netAmount}</span>
-                  {w.fee > 0 && <span className="text-[10px] text-slate-500 block">(₹{w.amount} − ₹{w.fee} fee)</span>}
+                  {w.fee > 0 && <span className="text-[10px] text-slate-500 block">(₹{w.amount} − ₹{w.fee} tax)</span>}
                 </div>
               </div>
               <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
                 <span className="text-slate-400 uppercase">{w.method}</span>
                 <span className="font-mono font-bold text-slate-100 flex items-center gap-1.5">{w.address}<Copy1 text={w.address} /></span>
               </div>
+              {(w as any).ifsc && (
+                <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                  <span className="text-slate-400 uppercase">IFSC</span>
+                  <span className="font-mono font-bold text-amber-300 flex items-center gap-1.5">{(w as any).ifsc}<Copy1 text={(w as any).ifsc} /></span>
+                </div>
+              )}
               <div className="flex gap-2">
-                <Btn small full tone="cyan" disabled={busy === w.id} onClick={async () => { const ref = await askPrompt(`Mark ₹${w.netAmount} as PAID to ${w.address}.\nOptional payout reference / UTR:`, ''); if (ref !== null) run(w.id, () => adminMarkWithdrawalPaid(w, ref), 'Marked as paid. Player notified.'); }}>{busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark paid</Btn>
+                <Btn small full tone="cyan" disabled={busy === w.id} onClick={async () => { const ref = await askPrompt(`Mark ₹${w.netAmount} as PAID to ${w.address}${(w as any).ifsc ? ' (IFSC ' + (w as any).ifsc + ')' : ''}.\nOptional payout reference / UTR:`, ''); if (ref !== null) run(w.id, () => adminMarkWithdrawalPaid(w, ref), 'Marked as paid. Player notified.'); }}>{busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark paid</Btn>
                 <Btn small tone="danger" disabled={busy === w.id} onClick={async () => { const n = await askPrompt('Reject and refund ₹' + w.amount + ' to the player\'s Winnings wallet. Reason:', 'Invalid payout details'); if (n !== null) run(w.id, () => adminRejectWithdrawal(w, n), 'Rejected – money returned to player.'); }}>Reject & refund</Btn>
               </div>
             </Card>
           ))}
           <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Recent history</h4>
-          {withdrawals.filter((w) => w.status !== 'pending').slice(0, 15).map((w) => (
+          {histW.map((w) => (
             <div key={w.id} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2 text-xs">
               <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{w.name} • ₹{w.amount}</span><span className="text-[10px] text-slate-500 font-mono truncate block">{w.address}</span></div>
               <Badge color={w.status === 'paid' ? 'green' : 'red'}>{w.status}</Badge>

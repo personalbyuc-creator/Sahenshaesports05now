@@ -45,6 +45,7 @@ export const WalletView: React.FC = () => {
   const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
   const [withdrawMethod, setWithdrawMethod] = useState<'upi' | 'bank'>('upi');
   const [payoutAddress, setPayoutAddress] = useState('');
+  const [ifsc, setIfsc] = useState('');
   const [isInstantWithdraw, setIsInstantWithdraw] = useState(false);
   const [withdrawMsg, setWithdrawMsg] = useState<{ text: string; error?: boolean } | null>(null);
 
@@ -112,7 +113,7 @@ export const WalletView: React.FC = () => {
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const res = await withdrawFunds(withdrawAmount, withdrawMethod, payoutAddress, isInstantWithdraw);
+    const res = await withdrawFunds(withdrawAmount, withdrawMethod, payoutAddress, isInstantWithdraw, ifsc);
     setBusy(false);
     if (!res.success) {
       setWithdrawMsg({ text: res.message, error: true });
@@ -550,6 +551,7 @@ export const WalletView: React.FC = () => {
                     onClick={() => {
                       setWithdrawMethod('upi');
                       setPayoutAddress('');
+                      setIfsc('');
                     }}
                     className={`py-2 text-xs font-bold rounded-xl border ${
                       withdrawMethod === 'upi'
@@ -564,6 +566,7 @@ export const WalletView: React.FC = () => {
                     onClick={() => {
                       setWithdrawMethod('bank');
                       setPayoutAddress('');
+                      setIfsc('');
                     }}
                     className={`py-2 text-xs font-bold rounded-xl border ${
                       withdrawMethod === 'bank'
@@ -589,12 +592,27 @@ export const WalletView: React.FC = () => {
                 />
               </div>
 
+              {withdrawMethod === 'bank' && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-400 block mb-1">IFSC CODE</label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={11}
+                    value={ifsc}
+                    onChange={(e) => setIfsc(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                    placeholder="e.g. SBIN0001234"
+                    className="w-full bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-sm tracking-wider"
+                  />
+                </div>
+              )}
+
               {/* Instant Withdrawal Speed Option ("14- withdrawal amount me koi bhi charges na lage instant withdrawal on karne per lage option daal dena") */}
               <div className="bg-[#040907] border border-slate-800 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold text-slate-200 block">⚡ Instant Express Payout</span>
-                    <span className="text-[10px] text-slate-400 block">5-10 min transfer speed</span>
+                    <span className="text-[10px] text-slate-400 block">1-2 hour transfer speed</span>
                   </div>
                   <button
                     type="button"
@@ -612,18 +630,18 @@ export const WalletView: React.FC = () => {
                 </div>
 
                 <div className="border-t border-slate-800/80 pt-2 flex justify-between text-[11px]">
-                  <span className="text-slate-400">Processing Charges:</span>
+                  <span className="text-slate-400">Tax:</span>
                   {isInstantWithdraw && vipActive ? (
                     <span className="font-bold text-yellow-300 font-mono">
-                      ₹0 (👑 VIP – 0% fee)
+                      ₹0 (👑 VIP – no tax)
                     </span>
                   ) : isInstantWithdraw ? (
                     <span className="font-bold text-amber-400 font-mono">
-                      {calculateWithdrawalFee(withdrawAmount, true).ratePercent}% (₹{calculateWithdrawalFee(withdrawAmount, true).fee.toFixed(2)})
+                      {calculateWithdrawalFee(withdrawAmount, true).ratePercent}% (₹{calculateWithdrawalFee(withdrawAmount, true).fee.toFixed(2)}) • You get ₹{calculateWithdrawalFee(withdrawAmount, true).netAmount.toFixed(2)}
                     </span>
                   ) : (
                     <span className="font-bold text-emerald-400 font-mono">
-                      ₹0 (100% Free - Standard 2-4 hrs)
+                      ₹0 tax • Standard 4-6 hrs (max 24 hrs)
                     </span>
                   )}
                 </div>
