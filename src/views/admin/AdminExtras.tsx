@@ -71,13 +71,13 @@ export const AdminLuckyDraw: React.FC = () => {
 export const AdminPromos: React.FC = () => {
   const { data } = useDbValue<Record<string, PromoCode>>('promoCodes');
   const toast = useToast();
-  const [f, setF] = useState({ code: '', type: 'bonus' as PromoCode['type'], amount: '50', maxUses: '100' });
+  const [f, setF] = useState({ code: '', kind: 'promo' as NonNullable<PromoCode['kind']>, type: 'bonus' as PromoCode['type'], amount: '50', maxUses: '100' });
   const [inv, setInv] = useState('');
   const list = Object.values(data || {});
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await adminSavePromo({ code: f.code, type: f.type, amount: +f.amount, maxUses: +f.maxUses, active: true });
+    const r = await adminSavePromo({ code: f.code, kind: f.kind, type: f.type, amount: +f.amount, maxUses: +f.maxUses, active: true });
     r.ok ? (toast.show(`Code ${f.code.toUpperCase()} saved.`), setF({ ...f, code: '' })) : toast.show(r.error || 'Error', true);
   };
   const saveInvite = async () => {
@@ -89,19 +89,24 @@ export const AdminPromos: React.FC = () => {
   return (
     <div className="space-y-4">
       <form onSubmit={save} className="bg-[#091512] border border-emerald-500/40 p-4 rounded-2xl space-y-2.5">
-        <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Ticket className="w-4 h-4 text-emerald-400" /> Promo / gift code</h3>
+        <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Ticket className="w-4 h-4 text-emerald-400" /> {f.kind === 'gift' ? 'Gift code' : 'Promo code'}</h3>
+        <div className="grid grid-cols-2 gap-2 bg-[#050c0a] border border-slate-800 rounded-xl p-1">
+          {(['promo', 'gift'] as const).map((k) => (
+            <button type="button" key={k} onClick={() => setF({ ...f, kind: k, maxUses: k === 'gift' && f.maxUses === '100' ? '1' : k === 'promo' && f.maxUses === '1' ? '100' : f.maxUses })} className={`py-2 rounded-lg text-[11px] font-bold uppercase ${f.kind === k ? 'bg-emerald-500/20 border border-emerald-400 text-emerald-300' : 'text-slate-400'}`}>{k === 'promo' ? '🏷️ Promo code' : '🎁 Gift code'}</button>
+          ))}
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Code"><input required className={`${inputCls} uppercase font-mono`} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SAHENSHA50" /></Field>
           <Field label="Reward goes to"><select className={inputCls} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as PromoCode['type'] })}><option value="bonus">Bonus wallet</option><option value="cash">Deposit wallet (cash)</option></select></Field>
           <Field label="Amount"><NumInput  className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
           <Field label="Max uses (0 = ∞)"><NumInput  className={inputCls} value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} /></Field>
         </div>
-        <Btn type="submit" full>Save code</Btn>
+        <Btn type="submit" full>Save {f.kind === 'gift' ? 'gift' : 'promo'} code</Btn>
         <p className="text-[10px] text-slate-500">Each player can use a code once. Codes live in the database – nothing is hard-coded in the app any more.</p>
       </form>
       {list.length === 0 ? <Empty text="No promo codes yet." /> : list.map((p) => (
         <div key={p.code} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2">
-          <div><span className="font-mono font-bold text-sm text-emerald-300">{p.code}</span><span className="text-[11px] text-slate-400 block">₹{p.amount} {p.type === 'cash' ? '→ Deposit' : '→ Bonus'} • used {p.used}/{p.maxUses || '∞'}</span></div>
+          <div><span className="font-mono font-bold text-sm text-emerald-300">{p.code}</span><span className="ml-2 text-[9px] font-bold uppercase text-cyan-300 border border-cyan-500/40 rounded px-1.5 py-0.5">{p.kind === 'gift' ? 'Gift' : 'Promo'}</span><span className="text-[11px] text-slate-400 block">₹{p.amount} {p.type === 'cash' ? '→ Deposit' : '→ Bonus'} • used {p.used}/{p.maxUses || '∞'}</span></div>
           <div className="flex gap-1.5">
             <Btn small tone="ghost" onClick={() => adminSavePromo({ ...p, active: !p.active })}>{p.active ? 'Pause' : 'Resume'}</Btn>
             <Btn small tone="danger" onClick={() => adminDeletePromo(p.code)}><Trash2 className="w-3.5 h-3.5" /></Btn>

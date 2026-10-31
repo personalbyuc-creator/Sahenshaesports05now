@@ -233,6 +233,7 @@ export async function adminSavePromo(p: Omit<PromoCode, 'used' | 'createdAt'> & 
     const used = snap.exists() ? num(snap.val().used) : 0;
     await set(ref(db, `promoCodes/${code}`), {
       code,
+      kind: p.kind === 'gift' ? 'gift' : 'promo',
       type: p.type === 'cash' ? 'cash' : 'bonus',
       amount: p.amount,
       maxUses: Math.max(0, Math.floor(p.maxUses)),

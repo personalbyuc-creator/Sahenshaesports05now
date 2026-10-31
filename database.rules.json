@@ -138,7 +138,7 @@
         ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/codes').val() === true)",
         "used": {
           ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && newData.val() === data.val() + 1 && (root.child('redeemedCodes/'+auth.uid+'/'+$code).val() === 'pending' || root.child('redeemedCodes/'+auth.uid+'/'+$code).val() === 'done'))",
-          ".validate": "newData.isNumber() && (root.child('promoCodes/'+$code+'/maxUses').val() == 0 || newData.val() <= root.child('promoCodes/'+$code+'/maxUses').val())"
+          ".validate": "newData.isNumber() && (newData.parent().child('maxUses').val() == 0 || newData.val() <= newData.parent().child('maxUses').val())"
         }
       }
     },

@@ -62,10 +62,18 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
   const { deposits, withdrawals } = useMoneyQueues();
   const pd = deposits.filter((d) => d.status === 'pending');
   const pw = withdrawals.filter((w) => w.status === 'pending');
+  const totalDeposit = deposits.filter((d) => d.status === 'approved').reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const totalWithdraw = withdrawals.filter((w) => w.status === 'paid').reduce((a, w) => a + (Number(w.netAmount) || 0), 0);
+  const revenue = Math.round((totalDeposit - totalWithdraw) * 100) / 100;
   const live = matches.filter((m) => m.status === 'upcoming' || m.status === 'ongoing');
   const disputes = challenges.filter((c) => c.status === 'DISPUTED').length;
   return (
     <div className="space-y-3">
+      <div className="rounded-2xl border border-emerald-500/40 bg-[#091512] p-4">
+        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total revenue</p>
+        <p className={`text-3xl font-black mt-1 ${revenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>₹{revenue.toLocaleString('en-IN')}</p>
+        <p className="text-[11px] text-slate-500 mt-1">Deposits ₹{totalDeposit.toLocaleString('en-IN')} − Withdrawals ₹{totalWithdraw.toLocaleString('en-IN')}</p>
+      </div>
       <div className="grid grid-cols-2 gap-2.5">
         <Stat label="Total users" value={usersCount} color="text-cyan-400" />
         <Stat label="Categories" value={games.length} color="text-amber-400" />

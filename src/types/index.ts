@@ -290,6 +290,8 @@ export interface WithdrawalRequest {
 
 export interface PromoCode {
   code: string;
+  /** 'promo' = public promo code (many players) | 'gift' = gift code given to specific people. Missing = promo (old codes). */
+  kind?: 'promo' | 'gift';
   type: 'cash' | 'bonus';
   amount: number;
   maxUses: number;
