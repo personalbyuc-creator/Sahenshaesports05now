@@ -326,7 +326,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     screen === 'home' ? 'home' : screen === 'hall_of_fame' ? 'rank' : screen === 'earn' ? 'earn' : screen === 'wallet' ? 'wallet' : screen === 'profile' ? 'profile' : null;
 
   const guardScreen = (screen: ScreenType): ScreenType => {
-    if ((screen === 'admin_panel' || screen === 'challenge_admin') && !(isAdmin || (screen === 'admin_panel' && (adminNeedsVerification || isStaff)))) {
+    if ((screen === 'admin_panel' || screen === 'challenge_admin') && !(isAdmin || (screen === 'admin_panel' && (adminNeedsVerification || isStaff)) || (screen === 'challenge_admin' && isStaff && can('duels')))) {
       return 'home';
     }
     return screen;

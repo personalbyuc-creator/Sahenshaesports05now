@@ -25,14 +25,13 @@ import { AiHelpView } from './views/AiHelpView';
 import { VipView } from './views/VipView';
 import { BonusView } from './views/BonusView';
 import { NotificationsView } from './views/NotificationsView';
-import { ChallengeModeView } from './views/ChallengeModeView';
-import { ChallengeDetailView } from './views/ChallengeDetailView';
-import { ChallengeAdminView } from './views/ChallengeAdminView';
+import { ChallengeModeView } from './views/challenge/ChallengeModeView';
+import { ChallengeAdminView } from './views/challenge/ChallengeAdminView';
 import { AdminView } from './views/AdminView';
 import { BellRing, X } from 'lucide-react';
 
 const AppContent: React.FC = () => {
-  const { currentScreen: requestedScreen, isLoading, navigateTo, handleGatewayReturn, activePushToast, dismissPushToast, authReady, isAuthenticated, isAdmin, adminNeedsVerification, isStaff } = useApp();
+  const { currentScreen: requestedScreen, isLoading, navigateTo, handleGatewayReturn, activePushToast, dismissPushToast, authReady, isAuthenticated, isAdmin, adminNeedsVerification, isStaff, can } = useApp();
   const [showAnnouncements, setShowAnnouncements] = useState(false);
 
   // Check URL query parameters for ?autostart=1 or direct screen
@@ -62,7 +61,7 @@ const AppContent: React.FC = () => {
     ? requestedScreen === 'register'
       ? 'register'
       : 'login'
-    : adminScreens.includes(requestedScreen) && !(isAdmin || (requestedScreen === 'admin_panel' && (adminNeedsVerification || isStaff)))
+    : adminScreens.includes(requestedScreen) && !(isAdmin || (requestedScreen === 'admin_panel' && (adminNeedsVerification || isStaff)) || (requestedScreen === 'challenge_admin' && isStaff && can('duels')))
     ? 'home'
     : requestedScreen;
 
@@ -168,7 +167,7 @@ const AppContent: React.FC = () => {
           {currentScreen === 'bonus' && <BonusView />}
           {currentScreen === 'notifications' && <NotificationsView />}
           {currentScreen === 'challenge_mode' && <ChallengeModeView />}
-          {currentScreen === 'challenge_detail' && <ChallengeDetailView />}
+          {currentScreen === 'challenge_detail' && <ChallengeModeView />}
           {currentScreen === 'challenge_admin' && <ChallengeAdminView />}
           {currentScreen === 'admin_panel' && <AdminView />}
         </div>
