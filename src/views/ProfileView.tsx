@@ -36,7 +36,6 @@ export const ProfileView: React.FC = () => {
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
-  const [devOpen, setDevOpen] = useState(false);
 
   // ---- Real stats from the player's own match entries ----
   const entries = useMemo(
@@ -327,43 +326,6 @@ export const ProfileView: React.FC = () => {
           </div>
           <ChevronRight className="w-4 h-4 text-slate-500" />
         </button>
-
-        {/* Developer card – compact row like the other menu items; tap to expand details */}
-        <div className="w-full rounded-2xl bg-[#08120f] border border-cyan-500/40 overflow-hidden">
-          <button
-            onClick={() => setDevOpen((v) => !v)}
-            aria-expanded={devOpen}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-[#0c1a16] transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-cyan-500/20 text-cyan-300 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <span className="text-[9px] font-bold text-cyan-300 uppercase tracking-wider block">Developer</span>
-                <span className="text-sm font-semibold text-slate-200 block truncate">Want a website or app like this?</span>
-              </div>
-            </div>
-            <ChevronRight className={`w-4 h-4 text-slate-500 shrink-0 transition-transform ${devOpen ? 'rotate-90' : ''}`} />
-          </button>
-
-          {devOpen && (
-            <div className="px-4 pb-4 pt-1 border-t border-slate-800/80">
-              <p className="text-[11px] text-slate-300 leading-relaxed mt-3">
-                I build fast, modern websites and apps – and every project includes a professional <b className="text-emerald-300">security check-up</b> to find and fix weak spots before attackers do.
-              </p>
-              <a
-                href={`https://wa.me/918878206589?text=${encodeURIComponent('Hi, I saw your work in the app and I want a website / app like this. Please contact me.')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 flex items-center justify-between rounded-xl bg-[#050c0a] border border-slate-800 px-3 py-2 active:scale-[0.99] transition-transform"
-              >
-                <span className="text-xs text-slate-300">Contact: <b className="font-mono text-cyan-200">8878206589</b></span>
-                <span className="text-[10px] font-bold uppercase text-emerald-300">Chat on WhatsApp →</span>
-              </a>
-            </div>
-          )}
-        </div>
 
         {/* Admin Panel entry – rendered ONLY for the admin account (never visible to normal players) */}
         {(isAdmin || adminNeedsVerification || isStaff) && (

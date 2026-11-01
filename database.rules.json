@@ -223,7 +223,7 @@
       "chats": {
         "$id": {
           ".read": "(auth != null && root.child('cm/members/'+$id+'/'+auth.uid).exists()) || auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/duels').val() === true)",
-          ".write": "(auth != null && root.child('cm/members/'+$id+'/'+auth.uid).exists())",
+          ".write": "(auth != null && root.child('cm/members/'+$id+'/'+auth.uid).exists()) || auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/duels').val() === true)",
           ".indexOn": [
             "createdAt"
           ]
@@ -246,7 +246,7 @@
       "final": {
         ".read": "auth != null",
         "$id": {
-          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/duels').val() === true)"
         }
       },
       "disputes": {
@@ -261,6 +261,12 @@
           "createdAt"
         ],
         ".write": "auth != null"
+      },
+      "presence": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid && !root.child('bans/'+auth.uid).exists()"
+        }
       }
     },
     "challengeRooms": {
@@ -363,6 +369,9 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": false
       }
+    },
+    "treasury": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
     }
   }
 }

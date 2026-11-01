@@ -27,6 +27,7 @@ import { BonusView } from './views/BonusView';
 import { NotificationsView } from './views/NotificationsView';
 import { ChallengeModeView } from './views/challenge/ChallengeModeView';
 import { ChallengeAdminView } from './views/challenge/ChallengeAdminView';
+import { CmAutomation } from './views/challenge/CmAutomation';
 import { AdminView } from './views/AdminView';
 import { BellRing, X } from 'lucide-react';
 
@@ -196,6 +197,7 @@ export default function App() {
     <AppProvider>
       <ChallengeProvider>
         <AppContent />
+        <CmAutomation />
       </ChallengeProvider>
     </AppProvider>
   );
