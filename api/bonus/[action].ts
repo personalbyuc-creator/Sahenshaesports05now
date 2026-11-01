@@ -2,7 +2,11 @@
  * Bonus wallet – Vercel serverless function (free money is only ever added here, by the server).
  *
  *   POST /api/bonus/signup            New account → one-time signup bonus (Admin → Settings → Bonus).
- *   POST /api/bonus/redeem { code }   Promo / gift code → Bonus wallet (code type "bonus") or Deposit wallet (type "cash").
+ *   POST /api/bonus/redeem { code }   GIFT code → Bonus wallet (code type "bonus") or Deposit wallet (type "cash").
+ *                                     (promo % codes are refused here – they only work in Deposit / Withdraw)
+ *   POST /api/bonus/promo-check   { code, use:'deposit'|'withdrawal', amount, baseFee? }  → preview of the promo benefit
+ *   POST /api/bonus/promo-reserve { code, amount, baseFee, refId }  → withdrawal: uses one promo use up, returns fee / net
+ *   POST /api/bonus/promo-release { refId }                         → gives the use back if the withdrawal request failed
  *
  * Self-contained on purpose (no relative imports) – same reason as api/referral/[action].ts.
  * Needs the same Vercel environment variable: FIREBASE_SERVICE_ACCOUNT.
@@ -19,6 +23,100 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 const json = (res: any, status: number, body: object) => res.status(status).setHeader('Cache-Control', 'no-store').json(body);
+
+/* ------------------------- promo codes (deposit / withdrawal) ------------------------- */
+// Two different kinds of code, they can NEVER be used in each other's place:
+//   promo = % code typed in Deposit / Withdraw  (discount or extra amount, admin sets the %)
+//   gift  = fixed ₹ reward code typed in Wallet → Redeem code (plain bonus / cash)
+const PROMO_CODE_RE = /^[A-Z0-9_-]{3,30}$/;
+
+function promoClassOf(rec: any): 'promo' | 'gift' | '' {
+  if (!rec || typeof rec !== 'object') return '';
+  if (rec.kind === 'gift') return num(rec.amount) > 0 ? 'gift' : '';
+  if (num(rec.percent) > 0) return 'promo';
+  return num(rec.amount) > 0 ? 'gift' : ''; // old fixed-amount codes (saved before the percent promo existed)
+}
+
+function promoQuote(rec: any, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0) {
+  const percent = Math.min(100, Math.max(0, num(rec.percent)));
+  const cap = num(rec.maxBenefit); // ₹ limit of the benefit (0 = no limit)
+  const mode: 'discount' | 'extra' = rec.mode === 'extra' ? 'extra' : 'discount';
+  const capped = (raw: number) => r2(cap > 0 ? Math.min(raw, cap) : raw);
+  if (use === 'deposit') {
+    if (mode === 'discount') {
+      const benefit = Math.min(capped((amount * percent) / 100), r2(amount - 1));
+      return { mode, percent, benefit, pay: r2(amount - benefit), credit: amount };
+    }
+    const benefit = capped((amount * percent) / 100);
+    return { mode, percent, benefit, pay: amount, credit: r2(amount + benefit) };
+  }
+  if (mode === 'discount') {
+    const benefit = capped((baseFee * percent) / 100); // % off the instant-withdrawal tax
+    return { mode, percent, benefit, fee: r2(baseFee - benefit), net: r2(amount - baseFee + benefit) };
+  }
+  const benefit = capped((amount * percent) / 100); // % extra paid on top of the payout
+  return { mode, percent, benefit, fee: baseFee, net: r2(amount - baseFee + benefit) };
+}
+
+type PromoEval =
+  | { ok: false; message: string }
+  | { ok: true; message?: undefined; code: string; rec: any; quote: ReturnType<typeof promoQuote> };
+
+/** Checks a promo code for one deposit / withdrawal. Does not use it up. */
+async function promoEvaluate(db: any, uid: string, codeRaw: unknown, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0): Promise<PromoEval> {
+  const bad = (message: string): PromoEval => ({ ok: false, message });
+  const code = String(codeRaw || '').trim().toUpperCase();
+  if (!code) return bad('Please enter a promo code.');
+  if (!PROMO_CODE_RE.test(code)) return bad('Invalid or expired promo code.');
+  const rec = (await db.ref(`promoCodes/${code}`).get()).val();
+  const cls = promoClassOf(rec);
+  if (!cls) return bad('Invalid or expired promo code.');
+  if (cls === 'gift') return bad('This is a gift code. Redeem it in Wallet → Redeem Gift Code.');
+  if (rec.active === false) return bad('This promo code is not active.');
+  const on = rec.applyOn === 'withdrawal' ? 'withdrawal' : rec.applyOn === 'both' ? 'both' : 'deposit';
+  if (on !== 'both' && on !== use) return bad(`This promo code works only on ${on === 'deposit' ? 'Deposit' : 'Withdrawal'}.`);
+  if (num(rec.expiresAt) > 0 && Date.now() > num(rec.expiresAt)) return bad('This promo code has expired.');
+  if (num(rec.minAmount) > 0 && amount < num(rec.minAmount)) return bad(`Minimum amount for this promo code is ₹${num(rec.minAmount)}.`);
+  const maxUses = num(rec.maxUses);
+  if (maxUses > 0 && num(rec.used) >= maxUses) return bad('This promo code has reached its usage limit.');
+  const per = Math.max(1, Math.floor(num(rec.perUserLimit)) || 1);
+  if (num((await db.ref(`promoUsage/${uid}/${code}`).get()).val()) >= per) return bad('You have already used this promo code.');
+  const quote = promoQuote(rec, use, amount, baseFee);
+  if (!(quote.benefit > 0)) {
+    return bad(use === 'withdrawal' && quote.mode === 'discount' ? 'This withdrawal has no tax, so this code gives no discount. Use it on an Instant withdrawal.' : 'This promo code gives no benefit on this amount.');
+  }
+  return { ok: true, code, rec, quote };
+}
+
+/** Uses up one promo use (atomic: the total limit and the per-player limit can never be exceeded). */
+async function promoReserve(db: any, uid: string, code: string, rec: any): Promise<boolean> {
+  const maxUses = num(rec.maxUses);
+  const per = Math.max(1, Math.floor(num(rec.perUserLimit)) || 1);
+  const g = await db.ref(`promoCodes/${code}/used`).transaction((c: any) => {
+    const u = num(c);
+    if (maxUses > 0 && u >= maxUses) return;
+    return u + 1;
+  });
+  if (!g.committed) return false;
+  const p = await db.ref(`promoUsage/${uid}/${code}`).transaction((c: any) => {
+    const u = num(c);
+    if (u >= per) return;
+    return u + 1;
+  });
+  if (!p.committed) {
+    await db.ref(`promoCodes/${code}/used`).transaction((c: any) => (num(c) > 0 ? num(c) - 1 : c)).catch(() => {});
+    return false;
+  }
+  return true;
+}
+
+/** Gives one promo use back (payment failed / request could not be created). */
+async function promoRelease(db: any, uid: string, code: string) {
+  const dec = (c: any) => (num(c) > 0 ? num(c) - 1 : c);
+  await db.ref(`promoCodes/${code}/used`).transaction(dec).catch(() => {});
+  await db.ref(`promoUsage/${uid}/${code}`).transaction(dec).catch(() => {});
+}
+
 
 let setupError = '';
 let ready = false;
@@ -139,9 +237,13 @@ async function redeem(uid: string, codeRaw: unknown) {
   if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { status: 200, body: { ok: false, message: 'Invalid or expired code. Please verify.' } };
 
   const rec = (await db.ref(`promoCodes/${code}`).get()).val();
+  const cls = promoClassOf(rec);
+  // a promo (%) code can never be redeemed here – it only works in Deposit / Withdraw
+  if (cls === 'promo') return { status: 200, body: { ok: false, message: 'This is a promo code. Use it while you Deposit or Withdraw, not in Redeem.' } };
   const amount = r2(num(rec?.amount));
   const type = rec?.type === 'cash' ? 'cash' : rec?.type === 'bonus' ? 'bonus' : '';
-  if (!rec || rec.active === false || !type || !(amount > 0)) return { status: 200, body: { ok: false, message: 'Invalid or expired code. Please verify.' } };
+  if (cls !== 'gift' || rec.active === false || !type || !(amount > 0)) return { status: 200, body: { ok: false, message: 'Invalid or expired code. Please verify.' } };
+  if (num(rec.expiresAt) > 0 && Date.now() > num(rec.expiresAt)) return { status: 200, body: { ok: false, message: 'This code has expired.' } };
 
   if ((await db.ref(`redeemedCodes/${uid}/${code}`).get()).val() === 'done') return { status: 200, body: { ok: false, message: 'Code has already been redeemed.' } };
 
@@ -158,6 +260,7 @@ async function redeem(uid: string, codeRaw: unknown) {
   // 2) credit the right wallet once per player (ledger key makes a second try a no-op)
   const key = `code-${code}`;
   let state: 'ok' | 'already' | 'missing' = 'ok';
+  try {
   if (type === 'bonus') state = await creditBonus(uid, amount, key);
   else {
     const res = await db.ref(`users/${uid}`).transaction((node: any) => {
@@ -175,6 +278,10 @@ async function redeem(uid: string, codeRaw: unknown) {
       return node;
     });
     if (!res.committed && state === 'ok') state = 'already';
+  }
+  } catch (e) {
+    await release(); // never burn a use when something crashed
+    throw e;
   }
   if (state !== 'ok') {
     await release();
@@ -197,6 +304,49 @@ async function redeem(uid: string, codeRaw: unknown) {
   };
 }
 
+
+/* ------------------------------ promo (deposit / withdrawal) ------------------------------ */
+function readUse(v: unknown): 'deposit' | 'withdrawal' | '' {
+  return v === 'deposit' || v === 'withdrawal' ? v : '';
+}
+
+async function promoCheck(uid: string, body: any) {
+  const use = readUse(body.use);
+  const amount = r2(num(body.amount));
+  if (!use || !(amount > 0)) return { status: 200, body: { ok: false, message: 'Enter the amount first, then apply the promo code.' } };
+  const baseFee = use === 'withdrawal' ? Math.max(0, Math.min(r2(num(body.baseFee)), amount)) : 0;
+  const ev = await promoEvaluate(getDatabase(), uid, body.code, use, amount, baseFee);
+  if (!ev.ok) return { status: 200, body: { ok: false, message: ev.message } };
+  return { status: 200, body: { ok: true, code: ev.code, use, ...ev.quote } };
+}
+
+async function promoReserveWithdrawal(uid: string, body: any) {
+  const db = getDatabase();
+  const refId = String(body.refId || '');
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(refId)) return { status: 400, body: { ok: false, message: 'Invalid request.' } };
+  const amount = r2(num(body.amount));
+  const baseFee = Math.max(0, Math.min(r2(num(body.baseFee)), amount));
+  const ev = await promoEvaluate(db, uid, body.code, 'withdrawal', amount, baseFee);
+  if (!ev.ok) return { status: 200, body: { ok: false, message: ev.message } };
+  if (!(await promoReserve(db, uid, ev.code, ev.rec))) return { status: 200, body: { ok: false, message: 'This promo code has reached its limit.' } };
+  await db.ref(`promoHolds/${uid}/${refId}`).set({ code: ev.code, at: Date.now() });
+  return { status: 200, body: { ok: true, code: ev.code, use: 'withdrawal', ...ev.quote } };
+}
+
+async function promoReleaseWithdrawal(uid: string, body: any) {
+  const db = getDatabase();
+  const refId = String(body.refId || '');
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(refId)) return { status: 200, body: { ok: true } };
+  // only possible when the withdrawal request does not exist (it failed) – a real request can never give its use back
+  if ((await db.ref(`withdrawals/${uid}/${refId}`).get()).exists()) return { status: 200, body: { ok: true, kept: true } };
+  const hold = (await db.ref(`promoHolds/${uid}/${refId}`).get()).val();
+  if (hold?.code) {
+    await db.ref(`promoHolds/${uid}/${refId}`).remove();
+    await promoRelease(db, uid, String(hold.code));
+  }
+  return { status: 200, body: { ok: true } };
+}
+
 /* ---------------------------------- handler ---------------------------------- */
 export default async function handler(req: any, res: any) {
   setup();
@@ -207,7 +357,14 @@ export default async function handler(req: any, res: any) {
   const action = String(req.query?.action || '');
   try {
     if ((await getDatabase().ref(`bans/${uid}`).get()).exists()) return json(res, 403, { ok: false, error: 'Account restricted.' });
-    const r = action === 'signup' ? await signup(uid) : action === 'redeem' ? await redeem(uid, readBody(req).code) : { status: 404, body: { ok: false, error: 'Not found' } };
+    const body = readBody(req);
+    const r =
+      action === 'signup' ? await signup(uid)
+      : action === 'redeem' ? await redeem(uid, body.code)
+      : action === 'promo-check' ? await promoCheck(uid, body)
+      : action === 'promo-reserve' ? await promoReserveWithdrawal(uid, body)
+      : action === 'promo-release' ? await promoReleaseWithdrawal(uid, body)
+      : { status: 404, body: { ok: false, error: 'Not found' } };
     return json(res, r.status, r.body);
   } catch (e: any) {
     console.error('[bonus]', action, e);

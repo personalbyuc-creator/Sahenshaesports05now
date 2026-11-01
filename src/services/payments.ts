@@ -22,7 +22,7 @@ import {
 import { notifyUser } from './notify';
 import { logAudit } from './audit';
 import { calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
-import { redeemCodeOnServer } from './bonus';
+import { redeemCodeOnServer, reservePromoForWithdrawal, releasePromoForWithdrawal } from './bonus';
 import { r2, num, makeId, toList, safeExternalUrl } from '../utils/format';
 import type {
   DepositRequest,
@@ -120,13 +120,24 @@ export async function submitWithdrawal(
   isInstant: boolean,
   winningsBalance: number,
   isVip = false,
-  ifsc = ''
+  ifsc = '',
+  promoCode = ''
 ): Promise<OpResult<{ id: string; message: string }>> {
   const v = validateWithdrawal(amount, winningsBalance, method, address, isVip, ifsc);
   if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
-  const fee = calculateWithdrawalFee(amount, isInstant, isVip);
+  const calc = calculateWithdrawalFee(amount, isInstant, isVip);
+  let fee = { ...calc };
   const id = makeId('WD');
   const base = ref(db, `withdrawals/${who.uid}/${id}`);
+  // optional promo code: the SERVER decides the discount / extra and uses one promo use up for this request
+  let promo: { code: string; mode: 'discount' | 'extra'; benefit: number } | null = null;
+  const promoText = promoCode.trim();
+  if (promoText) {
+    const q = await reservePromoForWithdrawal(promoText, r2(amount), calc.fee, id);
+    if (!q.ok) return { ok: false, error: q.message || 'Could not apply the promo code.' };
+    fee = { ...calc, fee: r2(q.fee ?? calc.fee), netAmount: r2(q.net ?? calc.netAmount) };
+    promo = { code: q.code || promoText.toUpperCase(), mode: q.mode === 'extra' ? 'extra' : 'discount', benefit: r2(q.benefit ?? 0) };
+  }
   try {
     // 1. create request in "creating" state, 2. lock winnings, 3. publish as "pending"
     const req: WithdrawalRequest & { stage?: string } = {
@@ -143,18 +154,20 @@ export async function submitWithdrawal(
       isInstant,
       status: 'pending',
       createdAt: Date.now(),
+      ...(promo ? { promoCode: promo.code, promoMode: promo.mode, promoBenefit: promo.benefit } : {}),
     };
     await set(base, { ...req, status: 'creating' });
     const taken = await debitWinnings(who.uid, amount, `wd-${id}`);
     if (!taken.ok) {
       await remove(base).catch(() => {});
+      if (promo) await releasePromoForWithdrawal(id);
       return { ok: false, error: taken.error };
     }
     await update(base, { status: 'pending' });
     await logTx(who.uid, {
       id: `WD-${id}`,
       type: 'withdrawal',
-      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ₹${fee.fee}` : ''} – Pending`,
+      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ₹${fee.fee}` : ''}${promo ? ` • Promo ${promo.code}` : ''} – Pending`,
       amount: r2(amount),
       isCredit: false,
       status: 'PENDING',
@@ -165,11 +178,13 @@ export async function submitWithdrawal(
       id,
       message: isInstant
         ? fee.fee > 0
-          ? `⚡ Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid within 1-2 hours (tax ₹${fee.fee}).`
-          : `⚡ Withdrawal of ₹${amount} requested. Full ₹${fee.netAmount} will be paid within 1-2 hours (VIP – no tax).`
-        : `Withdrawal of ₹${amount} requested. Full ₹${amount} will be paid in 4-6 hours (never later than 24 hours), zero tax.`,
+          ? `⚡ Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid within 1-2 hours (tax ₹${fee.fee}${promo ? `, promo ${promo.code} applied` : ''}).`
+          : `⚡ Withdrawal of ₹${amount} requested. Full ₹${fee.netAmount} will be paid within 1-2 hours (${promo ? `promo ${promo.code} applied` : 'VIP – no tax'}).`
+        : `Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid in 4-6 hours (never later than 24 hours), zero tax${promo ? ` (promo ${promo.code} applied)` : ''}.`,
     };
   } catch (e) {
+    // the request was never created → give the promo use back
+    if (promo) await releasePromoForWithdrawal(id).catch(() => {});
     return { ok: false, error: friendlyError(e) };
   }
 }
@@ -224,24 +239,67 @@ export async function redeemPromoCode(_uid: string, rawCode: string): Promise<{ 
   return redeemCodeOnServer(code);
 }
 
-export async function adminSavePromo(p: Omit<PromoCode, 'used' | 'createdAt'> & { used?: number }): Promise<OpResult> {
-  const code = p.code.trim().toUpperCase();
-  if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { ok: false, error: 'Code must be 3-30 letters/digits.' };
-  if (!(p.amount > 0)) return { ok: false, error: 'Enter an amount greater than 0.' };
+/** Random, easy-to-read code (no 0/O/1/I). Codes are ALWAYS generated – never typed by hand. */
+function randomCode(prefix: string, len = 8): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint32Array(len);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < len; i++) out += chars[bytes[i] % chars.length];
+  return `${prefix}${out}`;
+}
+
+export type PromoInput = Omit<PromoCode, 'used' | 'createdAt' | 'code'> & { code?: string; used?: number };
+
+/**
+ * Creates (no code given → a fresh random code is generated) or edits (code given) a promo / gift code.
+ * Returns the code that was saved.
+ */
+export async function adminSavePromo(p: PromoInput): Promise<OpResult<{ code: string }>> {
+  const kind = p.kind === 'gift' ? 'gift' : 'promo';
   try {
-    const snap = await get(ref(db, `promoCodes/${code}`));
-    const used = snap.exists() ? num(snap.val().used) : 0;
-    await set(ref(db, `promoCodes/${code}`), {
+    let code = (p.code || '').trim().toUpperCase();
+    let existing: any = null;
+    if (code) {
+      if (!/^[A-Z0-9_-]{3,30}$/.test(code)) return { ok: false, error: 'Invalid code.' };
+      const snap = await get(ref(db, `promoCodes/${code}`));
+      existing = snap.exists() ? snap.val() : null;
+    } else {
+      // brand-new code: GF = gift, PR = promo – retry if the random code already exists
+      for (let i = 0; i < 5 && !code; i++) {
+        const c = randomCode(kind === 'gift' ? 'GF' : 'PR');
+        if (!(await get(ref(db, `promoCodes/${c}`))).exists()) code = c;
+      }
+      if (!code) return { ok: false, error: 'Could not generate a free code. Try again.' };
+    }
+    const common = {
       code,
-      kind: p.kind === 'gift' ? 'gift' : 'promo',
-      type: p.type === 'cash' ? 'cash' : 'bonus',
-      amount: p.amount,
-      maxUses: Math.max(0, Math.floor(p.maxUses)),
-      used,
+      kind,
+      maxUses: Math.max(0, Math.floor(num(p.maxUses))),
+      used: existing ? num(existing.used) : 0,
       active: p.active,
-      createdAt: snap.exists() ? snap.val().createdAt || Date.now() : Date.now(),
-    });
-    return { ok: true };
+      expiresAt: Math.max(0, num(p.expiresAt)),
+      createdAt: existing ? existing.createdAt || Date.now() : Date.now(),
+    };
+    if (kind === 'gift') {
+      if (!(num(p.amount) > 0)) return { ok: false, error: 'Enter a reward amount greater than 0.' };
+      await set(ref(db, `promoCodes/${code}`), { ...common, type: p.type === 'cash' ? 'cash' : 'bonus', amount: r2(num(p.amount)) });
+    } else {
+      const percent = num(p.percent);
+      if (!(percent > 0) || percent > 100) return { ok: false, error: 'Percent must be between 1 and 100.' };
+      await set(ref(db, `promoCodes/${code}`), {
+        ...common,
+        type: 'bonus',
+        amount: 0,
+        percent: r2(percent),
+        mode: p.mode === 'extra' ? 'extra' : 'discount',
+        applyOn: p.applyOn === 'withdrawal' ? 'withdrawal' : p.applyOn === 'both' ? 'both' : 'deposit',
+        maxBenefit: Math.max(0, r2(num(p.maxBenefit))),
+        minAmount: Math.max(0, r2(num(p.minAmount))),
+        perUserLimit: Math.max(1, Math.floor(num(p.perUserLimit)) || 1),
+      });
+    }
+    return { ok: true, code };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }

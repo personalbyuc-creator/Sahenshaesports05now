@@ -9,7 +9,7 @@ const SOURCE_LABEL: Record<BonusSource, string> = {
   signup: 'Signup bonus',
   referral_welcome: 'Referral – joined with a code',
   referral_reward: 'Referral – friend played',
-  code: 'Promo / gift code',
+  code: 'Gift code',
   spin: 'Spin to Win',
   scratch: 'Scratch Card',
   admin: 'Added by admin',
@@ -32,7 +32,7 @@ export const BonusView: React.FC = () => {
           { icon: <Users className="w-4 h-4" />, title: `Referral ₹${fmt(referralConfig.welcomeAmount)} + ₹${fmt(referralConfig.referrerReward)}`, sub: `Friend gets ₹${fmt(referralConfig.welcomeAmount)} when joining with your code. You get ₹${fmt(referralConfig.referrerReward)} after your friend deposits ₹${fmt(referralConfig.minDeposit)} and plays.`, go: () => navigateTo('refer_earn') },
         ]
       : []),
-    { icon: <Ticket className="w-4 h-4" />, title: 'Promo / gift codes', sub: 'Redeem a code in Wallet → Redeem code.', go: () => navigateTo('wallet') },
+    { icon: <Ticket className="w-4 h-4" />, title: 'Gift codes', sub: 'Redeem a gift code in Wallet → Redeem Gift Code.', go: () => navigateTo('wallet') },
     { icon: <Disc className="w-4 h-4" />, title: 'Spin to Win & Scratch Card', sub: 'Free prizes are added to your Bonus wallet.', go: () => navigateTo('earn') },
   ];
 

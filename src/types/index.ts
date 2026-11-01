@@ -250,6 +250,10 @@ export interface GatewayOrder {
   utr?: string;
   txnId?: string;
   note?: string;
+  /** with a promo code: money the player really pays, money credited, and the code used */
+  payAmount?: number;
+  creditAmount?: number;
+  promoCode?: string;
 }
 
 export interface DepositRequest {
@@ -286,18 +290,58 @@ export interface WithdrawalRequest {
   resolvedAt?: number;
   adminNote?: string;
   payoutRef?: string;
+  /** promo code used on this withdrawal (tax discount or extra payout) and what it gave in ₹ */
+  promoCode?: string;
+  promoMode?: 'discount' | 'extra';
+  promoBenefit?: number;
 }
 
 export interface PromoCode {
   code: string;
-  /** 'promo' = public promo code (many players) | 'gift' = gift code given to specific people. Missing = promo (old codes). */
+  /**
+   * 'promo' = % code used in Deposit / Withdraw (never in Redeem).
+   * 'gift'  = fixed ₹ reward code used in Wallet → Redeem Gift Code (never in Deposit / Withdraw).
+   * Missing = old fixed-amount code, treated like a gift code.
+   */
   kind?: 'promo' | 'gift';
+  /** gift codes: which wallet gets the reward */
   type: 'cash' | 'bonus';
+  /** gift codes: reward in ₹ */
   amount: number;
+  /** promo codes: percent set by admin (e.g. 10 = 10%) */
+  percent?: number;
+  /** promo codes: 'discount' = player pays less / pays less tax, 'extra' = player gets extra on top */
+  mode?: 'discount' | 'extra';
+  /** promo codes: where it works */
+  applyOn?: 'deposit' | 'withdrawal' | 'both';
+  /** promo codes: biggest benefit in ₹ one use can give (0 = no limit) */
+  maxBenefit?: number;
+  /** promo codes: smallest deposit / withdrawal amount the code works on (0 = any) */
+  minAmount?: number;
+  /** how many times ONE player can use it (default 1) */
+  perUserLimit?: number;
+  /** last moment the code works (ms timestamp, 0 / missing = never expires) */
+  expiresAt?: number;
   maxUses: number;
   used: number;
   active: boolean;
   createdAt?: number;
+}
+
+/** What the server says a promo code gives on one deposit / withdrawal. */
+export interface PromoQuote {
+  ok: boolean;
+  message?: string;
+  code?: string;
+  mode?: 'discount' | 'extra';
+  percent?: number;
+  benefit?: number;
+  /** deposit: money the player pays / money added to the Deposit wallet */
+  pay?: number;
+  credit?: number;
+  /** withdrawal: tax after the promo / money the player receives */
+  fee?: number;
+  net?: number;
 }
 
 export type BannerTheme = 'emerald' | 'cyan' | 'amber' | 'purple' | 'rose';

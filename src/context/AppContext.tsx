@@ -25,6 +25,7 @@ import {
   DepositRequest,
   GatewayOrder,
   WithdrawalRequest,
+  PromoQuote,
 } from '../types';
 import { calculateTotalBalance, pickWheelSegment, WheelSegment } from '../utils/rewards';
 import { sound } from '../utils/sound';
@@ -45,7 +46,7 @@ import { applyReward, logTx, logBonus, friendlyError } from '../services/wallet'
 import { joinMatchTx } from '../services/matches';
 import { createGatewayOrder, verifyGatewayOrder, openZapPayment } from '../services/zapupi';
 import { readStaff, StaffDoc, GameDoc } from '../services/admin';
-import { claimSignupBonus } from '../services/bonus';
+import { claimSignupBonus, checkPromoOnServer } from '../services/bonus';
 import { buyVipPass, VipPlan } from '../services/vip';
 import { captureReferralFromUrl, getPendingReferral, clearPendingReferral, claimReferral, checkReferral } from '../services/referral';
 import { setAuditActor } from '../services/audit';
@@ -138,7 +139,7 @@ interface AppContextType {
   deposits: DepositRequest[];
   withdrawals: WithdrawalRequest[];
   /** Online deposit through ZapUPI: creates the order on the server and opens the payment page (same tab). */
-  startGatewayDeposit: (amount: number) => Promise<{ success: boolean; message: string; paymentUrl?: string; popup?: boolean }>;
+  startGatewayDeposit: (amount: number, promoCode?: string) => Promise<{ success: boolean; message: string; paymentUrl?: string; popup?: boolean }>;
   /** Re-checks one online deposit with the gateway (the server credits the wallet if it was paid). */
   checkGatewayOrder: (orderId: string) => Promise<{ success: boolean; state: string; message: string }>;
   /** Called when the player comes back from the payment page (?order_id=...). */
@@ -151,10 +152,13 @@ interface AppContextType {
     method: 'upi' | 'bank',
     address: string,
     isInstant?: boolean,
-    ifsc?: string
+    ifsc?: string,
+    promoCode?: string
   ) => Promise<{ success: boolean; message: string }>;
+  /** GIFT code → Wallet → Redeem Gift Code (promo % codes are refused here) */
   redeemCode: (code: string) => Promise<{ success: boolean; message: string }>;
-  applyPromo: (code: string) => Promise<{ success: boolean; message: string }>;
+  /** PROMO code preview for a deposit / withdrawal (what the player pays / gets) */
+  checkPromo: (code: string, use: 'deposit' | 'withdrawal', amount: number, baseFee?: number) => Promise<PromoQuote>;
 
   // Rewards (Spin & Scratch)
   spinTickets: number;
@@ -782,10 +786,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const who = () => ({ uid: uid as string, name: user?.name || 'Player', email: user?.email || firebaseUser?.email || '' });
 
 
-  const startGatewayDeposit = async (amount: number) => {
+  const startGatewayDeposit = async (amount: number, promoCode = '') => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login first to deposit funds.' };
-    const r = await createGatewayOrder(amount);
+    const r = await createGatewayOrder(amount, promoCode);
     if (!r.ok || !r.paymentUrl) return { success: false, message: r.error || 'Could not start the payment. Please try again.' };
     // the order record is written by the server only (players cannot create or edit gateway orders)
     const orderId = r.orderId as string;
@@ -825,10 +829,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearGatewayNotice = () => setGatewayNotice(null);
 
-  const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false, ifsc = '') => {
+  const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false, ifsc = '', promoCode = '') => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc);
+    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc, promoCode);
     if (!r.ok) return { success: false, message: r.error || 'Failed to process withdrawal.' };
     sound.playCoin();
     return { success: true, message: r.message || 'Withdrawal submitted.' };
@@ -841,7 +845,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (r.success) sound.playJackpot();
     return r;
   };
-  const applyPromo = redeemCode;
+  const checkPromo = (code: string, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0) => checkPromoOnServer(code, use, amount, baseFee);
 
   /* ------------------------------- rewards ------------------------------- */
   const executeSpin = async (): Promise<WheelSegment> => {
@@ -974,7 +978,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (has(/\b(deposit|add money|add cash|add balance|jama)\b/)) {
         reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
       } else if (has(/\b(withdraw|withdrawal|payout|nikal)/)) {
-        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vipActive ? 40 : 50}${vipActive ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a 2% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
+        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vip.active ? 40 : 50}${vip.active ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a 2% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
       } else if (has(/\b(room|password|roomid|room id)\b/)) {
         reply = 'Room ID & Password appear inside your joined match card (and in Notifications) once the admin releases them, usually 10-15 minutes before start. Only joined players can see them.';
       } else if (has(/\b(refer|referral|invite)\b/)) {
@@ -1046,7 +1050,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearGatewayNotice,
         withdrawFunds,
         redeemCode,
-        applyPromo,
+        checkPromo,
         spinTickets,
         spinEarnedCoins,
         spinMatchProgress: spinMatchCount,

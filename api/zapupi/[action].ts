@@ -33,6 +33,100 @@ const num = (v: unknown): number => {
 const amountText = (amt: number) => (Number.isInteger(amt) ? String(amt) : amt.toFixed(2));
 const isValidOrderId = (id: unknown): id is string => typeof id === 'string' && ORDER_ID_RE.test(id);
 
+/* ------------------------- promo codes (deposit / withdrawal) ------------------------- */
+// Two different kinds of code, they can NEVER be used in each other's place:
+//   promo = % code typed in Deposit / Withdraw  (discount or extra amount, admin sets the %)
+//   gift  = fixed ₹ reward code typed in Wallet → Redeem code (plain bonus / cash)
+const PROMO_CODE_RE = /^[A-Z0-9_-]{3,30}$/;
+
+function promoClassOf(rec: any): 'promo' | 'gift' | '' {
+  if (!rec || typeof rec !== 'object') return '';
+  if (rec.kind === 'gift') return num(rec.amount) > 0 ? 'gift' : '';
+  if (num(rec.percent) > 0) return 'promo';
+  return num(rec.amount) > 0 ? 'gift' : ''; // old fixed-amount codes (saved before the percent promo existed)
+}
+
+function promoQuote(rec: any, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0) {
+  const percent = Math.min(100, Math.max(0, num(rec.percent)));
+  const cap = num(rec.maxBenefit); // ₹ limit of the benefit (0 = no limit)
+  const mode: 'discount' | 'extra' = rec.mode === 'extra' ? 'extra' : 'discount';
+  const capped = (raw: number) => r2(cap > 0 ? Math.min(raw, cap) : raw);
+  if (use === 'deposit') {
+    if (mode === 'discount') {
+      const benefit = Math.min(capped((amount * percent) / 100), r2(amount - 1));
+      return { mode, percent, benefit, pay: r2(amount - benefit), credit: amount };
+    }
+    const benefit = capped((amount * percent) / 100);
+    return { mode, percent, benefit, pay: amount, credit: r2(amount + benefit) };
+  }
+  if (mode === 'discount') {
+    const benefit = capped((baseFee * percent) / 100); // % off the instant-withdrawal tax
+    return { mode, percent, benefit, fee: r2(baseFee - benefit), net: r2(amount - baseFee + benefit) };
+  }
+  const benefit = capped((amount * percent) / 100); // % extra paid on top of the payout
+  return { mode, percent, benefit, fee: baseFee, net: r2(amount - baseFee + benefit) };
+}
+
+type PromoEval =
+  | { ok: false; message: string }
+  | { ok: true; message?: undefined; code: string; rec: any; quote: ReturnType<typeof promoQuote> };
+
+/** Checks a promo code for one deposit / withdrawal. Does not use it up. */
+async function promoEvaluate(db: any, uid: string, codeRaw: unknown, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0): Promise<PromoEval> {
+  const bad = (message: string): PromoEval => ({ ok: false, message });
+  const code = String(codeRaw || '').trim().toUpperCase();
+  if (!code) return bad('Please enter a promo code.');
+  if (!PROMO_CODE_RE.test(code)) return bad('Invalid or expired promo code.');
+  const rec = (await db.ref(`promoCodes/${code}`).get()).val();
+  const cls = promoClassOf(rec);
+  if (!cls) return bad('Invalid or expired promo code.');
+  if (cls === 'gift') return bad('This is a gift code. Redeem it in Wallet → Redeem Gift Code.');
+  if (rec.active === false) return bad('This promo code is not active.');
+  const on = rec.applyOn === 'withdrawal' ? 'withdrawal' : rec.applyOn === 'both' ? 'both' : 'deposit';
+  if (on !== 'both' && on !== use) return bad(`This promo code works only on ${on === 'deposit' ? 'Deposit' : 'Withdrawal'}.`);
+  if (num(rec.expiresAt) > 0 && Date.now() > num(rec.expiresAt)) return bad('This promo code has expired.');
+  if (num(rec.minAmount) > 0 && amount < num(rec.minAmount)) return bad(`Minimum amount for this promo code is ₹${num(rec.minAmount)}.`);
+  const maxUses = num(rec.maxUses);
+  if (maxUses > 0 && num(rec.used) >= maxUses) return bad('This promo code has reached its usage limit.');
+  const per = Math.max(1, Math.floor(num(rec.perUserLimit)) || 1);
+  if (num((await db.ref(`promoUsage/${uid}/${code}`).get()).val()) >= per) return bad('You have already used this promo code.');
+  const quote = promoQuote(rec, use, amount, baseFee);
+  if (!(quote.benefit > 0)) {
+    return bad(use === 'withdrawal' && quote.mode === 'discount' ? 'This withdrawal has no tax, so this code gives no discount. Use it on an Instant withdrawal.' : 'This promo code gives no benefit on this amount.');
+  }
+  return { ok: true, code, rec, quote };
+}
+
+/** Uses up one promo use (atomic: the total limit and the per-player limit can never be exceeded). */
+async function promoReserve(db: any, uid: string, code: string, rec: any): Promise<boolean> {
+  const maxUses = num(rec.maxUses);
+  const per = Math.max(1, Math.floor(num(rec.perUserLimit)) || 1);
+  const g = await db.ref(`promoCodes/${code}/used`).transaction((c: any) => {
+    const u = num(c);
+    if (maxUses > 0 && u >= maxUses) return;
+    return u + 1;
+  });
+  if (!g.committed) return false;
+  const p = await db.ref(`promoUsage/${uid}/${code}`).transaction((c: any) => {
+    const u = num(c);
+    if (u >= per) return;
+    return u + 1;
+  });
+  if (!p.committed) {
+    await db.ref(`promoCodes/${code}/used`).transaction((c: any) => (num(c) > 0 ? num(c) - 1 : c)).catch(() => {});
+    return false;
+  }
+  return true;
+}
+
+/** Gives one promo use back (payment failed / request could not be created). */
+async function promoRelease(db: any, uid: string, code: string) {
+  const dec = (c: any) => (num(c) > 0 ? num(c) - 1 : c);
+  await db.ref(`promoCodes/${code}/used`).transaction(dec).catch(() => {});
+  await db.ref(`promoUsage/${uid}/${code}`).transaction(dec).catch(() => {});
+}
+
+
 const formatIST = (ms: number): string => {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }).formatToParts(new Date(ms));
   const get = (t: string) => parts.find((p) => p.type === t)?.value || '';
@@ -125,7 +219,7 @@ async function requireUid(req: any): Promise<string | null> {
 }
 
 /* ------------------------------- create order ------------------------------- */
-async function createOrder(uid: string, amountRaw: unknown, appUrl: string) {
+async function createOrder(uid: string, amountRaw: unknown, appUrl: string, promoRaw?: unknown) {
   const db = getDatabase();
   const amt = r2(Number(amountRaw));
   if (!Number.isFinite(amt) || amt < MIN_DEPOSIT || amt > MAX_DEPOSIT) {
@@ -141,10 +235,26 @@ async function createOrder(uid: string, amountRaw: unknown, appUrl: string) {
     return { status: 429, body: { ok: false, error: 'Too many attempts. Please wait a few minutes.' } };
   }
 
+  // optional promo code: the player pays less (discount) or gets more (extra) – decided HERE on the server only
+  let pay = amt;
+  let credit = amt;
+  let promo: { code: string; benefit: number; mode: string } | null = null;
+  const promoText = String(promoRaw || '').trim();
+  if (promoText) {
+    const ev = await promoEvaluate(db, uid, promoText, 'deposit', amt);
+    if (!ev.ok) return { status: 400, body: { ok: false, error: ev.message } };
+    if (!(await promoReserve(db, uid, ev.code, ev.rec))) return { status: 400, body: { ok: false, error: 'This promo code has reached its limit.' } };
+    const q: any = ev.quote;
+    pay = q.pay;
+    credit = q.credit;
+    promo = { code: ev.code, benefit: q.benefit, mode: q.mode };
+  }
+
   const createdAt = t0;
   const rand = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
   const orderId = `ZP${createdAt.toString(36).toUpperCase()}${rand}`;
-  const order = { id: orderId, uid, amount: amt, status: 'created', createdAt };
+  const order: Record<string, unknown> = { id: orderId, uid, amount: amt, status: 'created', createdAt };
+  if (promo) Object.assign(order, { promoCode: promo.code, promoMode: promo.mode, promoBenefit: promo.benefit, payAmount: pay, creditAmount: credit });
   await db.ref().update({ [`gatewayOrders/${uid}/${orderId}`]: order, [`gatewayOrderIndex/${orderId}`]: uid });
 
   const base = appUrl.replace(/\/+$/, '');
@@ -153,7 +263,7 @@ async function createOrder(uid: string, amountRaw: unknown, appUrl: string) {
     resp = await callZap('/create-order', {
       zap_key: (process.env.ZAPUPI_KEY || '').trim(),
       order_id: orderId,
-      amount: amountText(amt),
+      amount: amountText(pay),
       remark: `Wallet Deposit | ${uid}`,
       webhook_url: `${base}/api/zapupi/webhook`,
       success_url: `${base}/`,
@@ -162,15 +272,17 @@ async function createOrder(uid: string, amountRaw: unknown, appUrl: string) {
     });
   } catch {
     await db.ref(`gatewayOrders/${uid}/${orderId}`).update({ status: 'failed', note: 'Gateway unreachable' });
+    if (promo) await promoRelease(db, uid, promo.code);
     return { status: 502, body: { ok: false, error: 'Payment gateway is not reachable right now. Please try again.' } };
   }
   const j = resp.json;
   if (j && j.status === 'success' && typeof j.payment_url === 'string' && j.payment_url.startsWith('https://')) {
     await db.ref(`gatewayOrders/${uid}/${orderId}`).update({ status: 'pending', paymentUrl: j.payment_url });
-    return { status: 200, body: { ok: true, orderId, paymentUrl: j.payment_url } };
+    return { status: 200, body: { ok: true, orderId, paymentUrl: j.payment_url, payAmount: pay, creditAmount: credit } };
   }
   const reason = String(j?.message || 'Could not create the payment order.');
   await db.ref(`gatewayOrders/${uid}/${orderId}`).update({ status: 'failed', note: reason.slice(0, 200) });
+  if (promo) await promoRelease(db, uid, promo.code);
   return { status: 502, body: { ok: false, error: reason } };
 }
 
@@ -209,9 +321,10 @@ async function confirmOrder(orderId: string, expectedUid?: string) {
   const orderRef = db.ref(`gatewayOrders/${uid}/${orderId}`);
   const order = (await orderRef.get()).val();
   if (!order) return { state: 'unknown', message: 'Order not found.' };
-  const ourAmount = r2(num(order.amount));
+  const ourAmount = r2(num(order.payAmount ?? order.amount)); // what the player has to PAY
+  const creditAmount = r2(num(order.creditAmount ?? order.amount)); // what lands in the Deposit wallet
   if (order.status === 'success') {
-    return { state: 'success', message: `₹${ourAmount} was added to your Deposit wallet.`, amount: ourAmount, utr: order.utr };
+    return { state: 'success', message: `₹${creditAmount} was added to your Deposit wallet.`, amount: creditAmount, utr: order.utr };
   }
 
   let resp;
@@ -228,7 +341,10 @@ async function confirmOrder(orderId: string, expectedUid?: string) {
 
   const pay = String(data.status || '').trim().toLowerCase();
   if (pay === 'failed' || pay === 'fail' || pay === 'timeout' || pay === 'expired') {
-    if (order.status !== 'failed') await orderRef.update({ status: 'failed', note: `Gateway status: ${pay}` });
+    if (order.status !== 'failed') {
+      await orderRef.update({ status: 'failed', note: `Gateway status: ${pay}` });
+      if (order.promoCode) await promoRelease(db, uid, String(order.promoCode)); // failed payment → promo use comes back
+    }
     return { state: 'failed', message: 'Payment failed or expired. No money was deducted from your wallet.' };
   }
   if (pay !== 'success') return { state: 'pending', message: 'Payment is still pending. It will be added automatically once confirmed.' };
@@ -245,7 +361,7 @@ async function confirmOrder(orderId: string, expectedUid?: string) {
     return { state: 'mismatch', message: `Payment amount did not match the order. Contact support with your order ID: ${orderId}` };
   }
 
-  const credit = await creditDeposit(uid, ourAmount, `dep-${orderId}`);
+  const credit = await creditDeposit(uid, creditAmount, `dep-${orderId}`);
   if (!credit.ok) throw new Error(credit.error || 'Credit failed');
 
   const utr = String(data.utr || '').trim().toUpperCase();
@@ -258,11 +374,11 @@ async function confirmOrder(orderId: string, expectedUid?: string) {
     [`gatewayOrders/${uid}/${orderId}/txnId`]: txnId || null,
     [`gatewayOrders/${uid}/${orderId}/paidAt`]: order.paidAt || t,
     [`depositRequests/${uid}/${orderId}`]: {
-      id: orderId, uid, name: profile.name || 'Player', email: profile.email || '', amount: ourAmount, utr: utr || orderId,
-      method: 'ZapUPI', status: 'approved', createdAt: order.createdAt || t, resolvedAt: t,
+      id: orderId, uid, name: profile.name || 'Player', email: profile.email || '', amount: creditAmount, utr: utr || orderId,
+      method: 'ZapUPI', promoCode: order.promoCode || null, paidAmount: ourAmount, status: 'approved', createdAt: order.createdAt || t, resolvedAt: t,
     },
     [`userTx/${uid}/DEP-${orderId}`]: {
-      id: `DEP-${orderId}`, type: 'deposit', title: `Deposit via UPI${utr ? ` (UTR ${utr})` : ''}`, amount: ourAmount, isCredit: true,
+      id: `DEP-${orderId}`, type: 'deposit', title: `Deposit via UPI${utr ? ` (UTR ${utr})` : ''}${order.promoCode ? ` • Promo ${order.promoCode}` : ''}`, amount: creditAmount, isCredit: true,
       status: 'SUCCESS', referenceId: utr || orderId, createdAt: t, timestamp: formatIST(t),
     },
   };
@@ -272,11 +388,11 @@ async function confirmOrder(orderId: string, expectedUid?: string) {
   }
   if (!credit.already) {
     updates[`userNotifs/${uid}/ZAP-${orderId}`] = {
-      id: `ZAP-${orderId}`, title: 'Deposit Added ✅', message: `₹${ourAmount} has been added to your Deposit wallet.`, type: 'reward', createdAt: t, time: formatIST(t),
+      id: `ZAP-${orderId}`, title: 'Deposit Added ✅', message: `₹${creditAmount} has been added to your Deposit wallet.${order.promoCode ? ` (Promo ${order.promoCode} applied – you paid ₹${ourAmount})` : ''}`, type: 'reward', createdAt: t, time: formatIST(t),
     };
   }
   await db.ref().update(updates).catch((e: any) => console.warn('[zapupi] records update warning:', e?.message));
-  return { state: 'success', message: `₹${ourAmount} added to your Deposit wallet.`, amount: ourAmount, utr };
+  return { state: 'success', message: `₹${creditAmount} added to your Deposit wallet.`, amount: creditAmount, utr };
 }
 
 /* ---------------------------------- handler ---------------------------------- */
@@ -304,7 +420,7 @@ export default async function handler(req: any, res: any) {
     const body = readBody(req);
 
     if (action === 'create-order') {
-      const r = await createOrder(uid, body.amount, appUrlFor(req));
+      const r = await createOrder(uid, body.amount, appUrlFor(req), body.promoCode);
       return json(res, r.status, r.body);
     }
     if (action === 'verify') {

@@ -105,6 +105,7 @@ export const AdminMoney: React.FC = () => {
                   <span className="text-[9px] text-slate-500 uppercase block">Pay</span>
                   <span className="text-xl font-black font-mono text-cyan-300">₹{w.netAmount}</span>
                   {w.fee > 0 && <span className="text-[10px] text-slate-500 block">(₹{w.amount} − ₹{w.fee} tax)</span>}
+                  {w.promoCode && <span className="text-[10px] text-amber-300 block">🏷️ Promo {w.promoCode}: {w.promoMode === 'extra' ? `+₹${w.promoBenefit} extra` : `₹${w.promoBenefit} off tax`}</span>}
                 </div>
               </div>
               <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">

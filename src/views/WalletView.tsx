@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { formatTs } from '../utils/format';
 import { NumInput } from '../components/NumInput';
 import { minWithdrawalFor, calculateWithdrawalFee } from '../utils/rewards';
+import type { PromoQuote } from '../types';
 
 export const WalletView: React.FC = () => {
   const {
@@ -24,13 +25,20 @@ export const WalletView: React.FC = () => {
     deposits,
     withdrawals,
     redeemCode,
-    applyPromo,
+    checkPromo,
   } = useApp();
 
   const [giftCode, setGiftCode] = useState('');
-  const [promoCode, setPromoCode] = useState('');
   const [giftMsg, setGiftMsg] = useState<{ text: string; error?: boolean } | null>(null);
-  const [promoMsg, setPromoMsg] = useState<{ text: string; error?: boolean } | null>(null);
+
+  // promo codes live INSIDE Deposit / Withdraw (never in Redeem). The quote is what the server says the code gives.
+  const [depPromo, setDepPromo] = useState('');
+  const [depQuote, setDepQuote] = useState<(PromoQuote & { forAmount: number }) | null>(null);
+  const [depPromoMsg, setDepPromoMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [wdPromo, setWdPromo] = useState('');
+  const [wdQuote, setWdQuote] = useState<(PromoQuote & { forAmount: number; forInstant: boolean }) | null>(null);
+  const [wdPromoMsg, setWdPromoMsg] = useState<{ text: string; error?: boolean } | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
 
   // Modals
   const [showDepositModal, setShowDepositModal] = useState(false);
@@ -57,13 +65,38 @@ export const WalletView: React.FC = () => {
     setTimeout(() => setGiftMsg(null), 3500);
   };
 
-  const handleApplyPromo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const res = await applyPromo(promoCode);
-    setPromoMsg({ text: res.message, error: !res.success });
-    if (res.success) setPromoCode('');
-    setTimeout(() => setPromoMsg(null), 3500);
+  const applyDepositPromo = async () => {
+    if (promoBusy) return;
+    if (!(depositAmount >= 10)) return setDepPromoMsg({ text: 'Enter the deposit amount first.', error: true });
+    setPromoBusy(true);
+    const q = await checkPromo(depPromo, 'deposit', depositAmount);
+    setPromoBusy(false);
+    if (!q.ok) {
+      setDepQuote(null);
+      return setDepPromoMsg({ text: q.message || 'Invalid promo code.', error: true });
+    }
+    setDepQuote({ ...q, forAmount: depositAmount });
+    setDepPromoMsg({ text: q.mode === 'extra' ? `✅ Promo applied: you pay ₹${q.pay} and get ₹${q.credit}` : `✅ Promo applied: you pay only ₹${q.pay} and get ₹${q.credit}` });
   };
+
+  const applyWithdrawPromo = async () => {
+    if (promoBusy) return;
+    if (!(withdrawAmount > 0)) return setWdPromoMsg({ text: 'Enter the withdrawal amount first.', error: true });
+    setPromoBusy(true);
+    const baseFee = calculateWithdrawalFee(withdrawAmount, isInstantWithdraw, vipActive).fee;
+    const q = await checkPromo(wdPromo, 'withdrawal', withdrawAmount, baseFee);
+    setPromoBusy(false);
+    if (!q.ok) {
+      setWdQuote(null);
+      return setWdPromoMsg({ text: q.message || 'Invalid promo code.', error: true });
+    }
+    setWdQuote({ ...q, forAmount: withdrawAmount, forInstant: isInstantWithdraw });
+    setWdPromoMsg({ text: q.mode === 'extra' ? `✅ Promo applied: you get ₹${q.benefit} extra → ₹${q.net} total` : `✅ Promo applied: tax ₹${q.fee} • you get ₹${q.net}` });
+  };
+
+  // a quote only counts while the amount (and instant switch) are the same as when it was checked
+  const depQuoteOk = !!depQuote && depQuote.forAmount === depositAmount;
+  const wdQuoteOk = !!wdQuote && wdQuote.forAmount === withdrawAmount && wdQuote.forInstant === isInstantWithdraw;
 
   const handleDepositSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,12 +104,15 @@ export const WalletView: React.FC = () => {
     setBusy(true);
     setDepositMsg(null);
     setGatewayUrl(null);
-    const res = await startGatewayDeposit(depositAmount);
+    const res = await startGatewayDeposit(depositAmount, depQuoteOk ? depPromo : '');
     if (res.success && res.popup) {
       // payment popup is open inside the app – free the button, the wallet updates by itself
       setBusy(false);
       setShowDepositModal(false);
       setDepositAmount(0);
+      setDepPromo('');
+      setDepQuote(null);
+      setDepPromoMsg(null);
       return;
     }
     if (res.success) {
@@ -113,12 +149,15 @@ export const WalletView: React.FC = () => {
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const res = await withdrawFunds(withdrawAmount, withdrawMethod, payoutAddress, isInstantWithdraw, ifsc);
+    const res = await withdrawFunds(withdrawAmount, withdrawMethod, payoutAddress, isInstantWithdraw, ifsc, wdQuoteOk ? wdPromo : '');
     setBusy(false);
     if (!res.success) {
       setWithdrawMsg({ text: res.message, error: true });
     } else {
       setWithdrawMsg({ text: res.message, error: false });
+      setWdPromo('');
+      setWdQuote(null);
+      setWdPromoMsg(null);
       setTimeout(() => {
         setShowWithdrawModal(false);
         setWithdrawMsg(null);
@@ -237,7 +276,7 @@ export const WalletView: React.FC = () => {
       {/* Form 1: REDEEM CODE matching Page 16 */}
       <div className="space-y-1.5">
         <label className="text-[11px] font-bold text-slate-400 tracking-wider uppercase block">
-          REDEEM CODE
+          REDEEM GIFT CODE <span className="text-slate-500 normal-case font-medium">(normal bonus)</span>
         </label>
         {giftMsg && (
           <div
@@ -256,39 +295,6 @@ export const WalletView: React.FC = () => {
             value={giftCode}
             onChange={(e) => setGiftCode(e.target.value.toUpperCase())}
             placeholder="ENTER GIFT CODE"
-            className="flex-1 bg-[#091512] border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 text-xs uppercase font-mono tracking-wider focus:outline-none"
-          />
-          <button
-            type="submit"
-            className="bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold px-6 py-3 rounded-xl text-xs uppercase tracking-wider shadow-[0_0_15px_rgba(16,229,165,0.3)] active:scale-95 transition-all"
-          >
-            Apply
-          </button>
-        </form>
-      </div>
-
-      {/* Form 2: APPLY PROMO COUPON matching Page 16 */}
-      <div className="space-y-1.5">
-        <label className="text-[11px] font-bold text-slate-400 tracking-wider uppercase block">
-          APPLY PROMO COUPON
-        </label>
-        {promoMsg && (
-          <div
-            className={`text-xs p-2 rounded-xl border text-center ${
-              promoMsg.error
-                ? 'bg-red-950/60 border-red-500/50 text-red-300'
-                : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'
-            }`}
-          >
-            {promoMsg.text}
-          </div>
-        )}
-        <form onSubmit={handleApplyPromo} className="flex gap-2">
-          <input
-            type="text"
-            value={promoCode}
-            onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
-            placeholder="ENTER COUPON CODE"
             className="flex-1 bg-[#091512] border border-slate-800 focus:border-emerald-500 rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 text-xs uppercase font-mono tracking-wider focus:outline-none"
           />
           <button
@@ -461,10 +467,38 @@ export const WalletView: React.FC = () => {
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-400 block">PROMO CODE (optional)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={depPromo}
+                    onChange={(e) => {
+                      setDepPromo(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''));
+                      setDepQuote(null);
+                      setDepPromoMsg(null);
+                    }}
+                    placeholder="ENTER PROMO CODE"
+                    className="flex-1 min-w-0 bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-xs uppercase tracking-wider"
+                  />
+                  <button
+                    type="button"
+                    disabled={promoBusy || !depPromo.trim()}
+                    onClick={applyDepositPromo}
+                    className="px-4 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-bold uppercase disabled:opacity-50"
+                  >
+                    {promoBusy ? '…' : 'Apply'}
+                  </button>
+                </div>
+                {depPromoMsg && (
+                  <p className={`text-[11px] ${depPromoMsg.error ? 'text-red-300' : 'text-emerald-300'}`}>{depPromoMsg.text}</p>
+                )}
+              </div>
+
               <div className="bg-[#050c0a] border border-emerald-500/30 rounded-xl p-3 space-y-1">
                 <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Instant UPI payment</span>
                 <p className="text-[11px] text-slate-400 leading-snug">
-                  Tap Pay → pay with any UPI app on the secure page → you come back here and ₹{depositAmount || 0} is added to your
+                  Tap Pay → pay with any UPI app on the secure page → you come back here and ₹{depQuoteOk ? depQuote!.credit : depositAmount || 0} is added to your
                   Deposit wallet automatically. No UTR needed.
                 </p>
               </div>
@@ -474,7 +508,7 @@ export const WalletView: React.FC = () => {
                 disabled={busy || !(depositAmount >= 10 && depositAmount <= 50000)}
                 className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] disabled:opacity-60 text-slate-950 font-bold py-3 rounded-xl text-sm uppercase tracking-wider active:scale-95 shadow-[0_0_15px_rgba(16,229,165,0.4)]"
               >
-                {busy ? 'Opening payment…' : `Pay ₹${depositAmount || 0}`}
+                {busy ? 'Opening payment…' : `Pay ₹${depQuoteOk ? depQuote!.pay : depositAmount || 0}${depQuoteOk && depQuote!.mode === 'discount' ? ` (you get ₹${depQuote!.credit})` : depQuoteOk ? ` (you get ₹${depQuote!.credit})` : ''}`}
               </button>
 
               {gatewayUrl && (
@@ -645,6 +679,37 @@ export const WalletView: React.FC = () => {
                     </span>
                   )}
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-bold text-slate-400 block">PROMO CODE (optional)</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={wdPromo}
+                    onChange={(e) => {
+                      setWdPromo(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''));
+                      setWdQuote(null);
+                      setWdPromoMsg(null);
+                    }}
+                    placeholder="ENTER PROMO CODE"
+                    className="flex-1 min-w-0 bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-xs uppercase tracking-wider"
+                  />
+                  <button
+                    type="button"
+                    disabled={promoBusy || !wdPromo.trim()}
+                    onClick={applyWithdrawPromo}
+                    className="px-4 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-bold uppercase disabled:opacity-50"
+                  >
+                    {promoBusy ? '…' : 'Apply'}
+                  </button>
+                </div>
+                {wdPromoMsg && (
+                  <p className={`text-[11px] ${wdPromoMsg.error ? 'text-red-300' : 'text-emerald-300'}`}>{wdPromoMsg.text}</p>
+                )}
+                {wdPromo.trim() && !wdQuoteOk && !wdPromoMsg && (
+                  <p className="text-[11px] text-amber-300">Tap Apply to use this code (it is not applied yet).</p>
+                )}
               </div>
 
               <div className="pt-1">

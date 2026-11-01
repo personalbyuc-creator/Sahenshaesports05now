@@ -31,8 +31,8 @@ async function post<T extends object>(path: string, body: object): Promise<{ ok:
 }
 
 /** Creates the order on the server and returns the ZapUPI payment page URL. */
-export async function createGatewayOrder(amount: number) {
-  return post<{ orderId: string; paymentUrl: string }>('create-order', { amount });
+export async function createGatewayOrder(amount: number, promoCode = '') {
+  return post<{ orderId: string; paymentUrl: string; payAmount: number; creditAmount: number }>('create-order', { amount, ...(promoCode ? { promoCode } : {}) });
 }
 
 /** Asks the server to verify an order with ZapUPI (credits the wallet if it was paid). */

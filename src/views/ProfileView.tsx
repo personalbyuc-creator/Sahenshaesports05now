@@ -327,6 +327,32 @@ export const ProfileView: React.FC = () => {
           <ChevronRight className="w-4 h-4 text-slate-500" />
         </button>
 
+        {/* Developer card – lead generation (opens WhatsApp with a ready message) */}
+        <a
+          href={`https://wa.me/918878206589?text=${encodeURIComponent('Hi, I saw your work in the app and I want a website / app like this. Please contact me.')}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block w-full rounded-2xl p-4 bg-gradient-to-br from-[#0b1f2a] to-[#0a1a16] border border-cyan-500/40 shadow-[0_0_18px_rgba(0,229,255,0.12)] active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/60 text-cyan-300 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-bold text-cyan-300 uppercase tracking-wider block">Developer</span>
+              <span className="text-sm font-bold text-slate-100 block">Want a website or app like this?</span>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-500 ml-auto shrink-0" />
+          </div>
+          <p className="text-[11px] text-slate-300 leading-relaxed mt-3">
+            I build fast, modern websites and apps – and every project includes a professional <b className="text-emerald-300">security check-up</b> to find and fix weak spots before attackers do.
+          </p>
+          <div className="mt-3 flex items-center justify-between rounded-xl bg-[#050c0a] border border-slate-800 px-3 py-2">
+            <span className="text-xs text-slate-300">Contact: <b className="font-mono text-cyan-200">8878206589</b></span>
+            <span className="text-[10px] font-bold uppercase text-emerald-300">Chat on WhatsApp →</span>
+          </div>
+        </a>
+
         {/* Admin Panel entry – rendered ONLY for the admin account (never visible to normal players) */}
         {(isAdmin || adminNeedsVerification || isStaff) && (
           <button

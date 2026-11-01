@@ -57,7 +57,7 @@ export const AnnouncementsModal: React.FC<AnnouncementsModalProps> = ({
               Redeem codes for free cash
             </h4>
             <p className="text-slate-300 text-xs">
-              Go to your Wallet tab and enter any code announced by the admin to get free bonus in your Bonus wallet.
+              Go to your Wallet tab → Redeem Gift Code and enter a gift code from the admin to get a free bonus. Promo codes work inside Deposit / Withdraw.
             </p>
           </div>
 
