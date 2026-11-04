@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Key, Play, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords, ChevronDown, MoreVertical, Check } from 'lucide-react';
+import { Plus, Key, Play, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords, ChevronDown, MoreVertical, Check, Copy } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { Match, MatchParticipant, MatchResultRow, MatchRoom } from '../../types';
@@ -52,18 +52,35 @@ const emptyForm = (gameId: string): MatchInput & { rankText: string; startText: 
 });
 
 /* ---------------------------- create / edit ---------------------------- */
-const MatchForm: React.FC<{ match?: Match; allowed?: string[]; onClose: () => void; onDone: (msg: string, err?: boolean) => void }> = ({ match, allowed, onClose, onDone }) => {
+/** Copy ka time: purane match ka same time, agle din (aur agar wo bhi nikal gaya to aur aage) – hamesha future me, phir bhi edit ho sakta hai. */
+const nextCopySlot = (startAt?: number): number => {
+  const DAY = 86400000;
+  const min = Date.now() + 30 * 60000;
+  let t = (startAt || Date.now()) + DAY;
+  if (t < min) t += Math.ceil((min - t) / DAY) * DAY;
+  return t;
+};
+
+const MatchForm: React.FC<{ match?: Match; copyOf?: Match; allowed?: string[]; onClose: () => void; onDone: (msg: string, err?: boolean) => void }> = ({ match, allowed, onClose, onDone, copyOf }) => {
   const { games: allGames } = useApp();
   const games = allowed ? allGames.filter((g) => allowed.includes(g.id)) : allGames;
-  const [f, setF] = useState(() =>
-    match
+  const [f, setF] = useState(() => {
+    if (copyOf) {
+      const t = nextCopySlot(copyOf.startAt);
+      return {
+        gameId: copyOf.gameId, title: `${copyOf.title} (Copy)`, map: copyOf.map, matchType: copyOf.matchType, perspective: copyOf.perspective,
+        entryFee: copyOf.entryFee, perKill: copyOf.perKill, totalPrize: copyOf.totalPrize, totalSlots: copyOf.totalSlots,
+        startAt: t, rankText: (copyOf.rankPrizes || []).join(','), rulesText: copyOf.rules ?? DEFAULT_RULES.join('\n'), startText: toLocalInput(t),
+      };
+    }
+    return match
       ? {
           gameId: match.gameId, title: match.title, map: match.map, matchType: match.matchType, perspective: match.perspective,
           entryFee: match.entryFee, perKill: match.perKill, totalPrize: match.totalPrize, totalSlots: match.totalSlots,
           startAt: match.startAt || Date.now(), rankText: (match.rankPrizes || []).join(','), rulesText: match.rules ?? DEFAULT_RULES.join('\n'), startText: toLocalInput(match.startAt || Date.now()),
         }
-      : emptyForm(games[0]?.id || '')
-  );
+      : emptyForm(games[0]?.id || '');
+  });
   const [busy, setBusy] = useState(false);
   const set = (patch: Partial<typeof f>) => setF((p) => ({ ...p, ...patch }));
   const locked = !!match && match.filledSlots > 0;
@@ -87,7 +104,7 @@ const MatchForm: React.FC<{ match?: Match; allowed?: string[]; onClose: () => vo
   };
 
   return (
-    <Modal title={match ? `Edit • ${match.title}` : 'Create New Match'} onClose={onClose} wide>
+    <Modal title={match ? `Edit • ${match.title}` : copyOf ? `Copy • ${copyOf.title}` : 'Create New Match'} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-3">
         <Field label="Match title">
           <input required className={inputCls} value={f.title} onChange={(e) => set({ title: e.target.value })} placeholder="Daily Evening Pro Series #101" />
@@ -126,7 +143,7 @@ const MatchForm: React.FC<{ match?: Match; allowed?: string[]; onClose: () => vo
         <Field label="Match rules (one rule per line)" hint="Shown to players when they open this match.">
           <textarea rows={5} className={inputCls} value={f.rulesText} onChange={(e) => set({ rulesText: e.target.value })} placeholder={'POV mandatory\nNo hacks'} />
         </Field>
-        <Btn type="submit" full disabled={busy || games.length === 0}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{match ? 'Save changes' : 'Create match'}</Btn>
+        <Btn type="submit" full disabled={busy || games.length === 0}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{match ? 'Save changes' : copyOf ? 'Create copy' : 'Create match'}</Btn>
       </form>
     </Modal>
   );
@@ -360,6 +377,7 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
   const [menuOpen, setMenuOpen] = useState(false);
   const [q, setQ] = useState('');
   const [form, setForm] = useState<'new' | Match | null>(null);
+  const [copyOf, setCopyOf] = useState<Match | null>(null);
   const [manageId, setManageId] = useState<string | null>(null);
 
   const catGames = allowedGameIds ? games.filter((g) => allowedGameIds.includes(g.id)) : games;
@@ -443,11 +461,13 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
           <div className="flex gap-2">
             <Btn small full onClick={() => setManageId(m.id)}><Swords className="w-3.5 h-3.5" /> Manage</Btn>
             {(m.status === 'upcoming' || m.status === 'ongoing') && <Btn small tone="ghost" onClick={() => setForm(m)}><Pencil className="w-3.5 h-3.5" /></Btn>}
+            <Btn small tone="ghost" onClick={() => setCopyOf(m)}><Copy className="w-3.5 h-3.5" /></Btn>
           </div>
         </Card>
       ))}
 
       {form && <MatchForm match={form === 'new' ? undefined : form} allowed={allowedGameIds} onClose={() => setForm(null)} onDone={toast.show} />}
+      {copyOf && <MatchForm copyOf={copyOf} allowed={allowedGameIds} onClose={() => setCopyOf(null)} onDone={toast.show} />}
       {manageId && <MatchManager matchId={manageId} onClose={() => setManageId(null)} notify={toast.show} />}
       {toast.node}
     </div>

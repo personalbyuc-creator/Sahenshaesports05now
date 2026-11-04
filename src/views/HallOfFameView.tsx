@@ -317,19 +317,19 @@ export const HallOfFameView: React.FC = () => {
             <div className="space-y-2 text-xs">
               <div className="flex justify-between items-center p-2 rounded-xl bg-yellow-500/10 border border-yellow-500/30">
                 <span className="font-bold text-yellow-300">🥇 Rank 1</span>
-                <span className="font-mono font-bold text-yellow-300">₹2,000 Cash + VIP Pass</span>
+                <span className="font-mono font-bold text-yellow-300">₹100 Cash + VIP Pass</span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-400/10 border border-slate-400/30">
                 <span className="font-bold text-slate-300">🥈 Rank 2</span>
-                <span className="font-mono font-bold text-slate-300">₹1,000 Cash + 5 Spins</span>
+                <span className="font-mono font-bold text-slate-300">₹50 Cash</span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-amber-600/10 border border-amber-600/30">
                 <span className="font-bold text-amber-400">🥉 Rank 3</span>
-                <span className="font-mono font-bold text-amber-400">₹500 Cash + 3 Spins</span>
+                <span className="font-mono font-bold text-amber-400">₹30 Cash</span>
               </div>
               <div className="flex justify-between items-center p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
                 <span className="text-slate-400">Ranks 4-10</span>
-                <span className="font-mono font-semibold text-slate-300">₹100 Cash Prize</span>
+                <span className="font-mono font-semibold text-slate-300">₹10 Cash Each</span>
               </div>
             </div>
 

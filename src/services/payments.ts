@@ -23,7 +23,7 @@ import { notifyUser } from './notify';
 import { logAudit } from './audit';
 import { calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
 import { redeemCodeOnServer, reservePromoForWithdrawal, releasePromoForWithdrawal } from './bonus';
-import { r2, num, makeId, toList, safeExternalUrl } from '../utils/format';
+import { r2, num, makeId, toList, safeExternalUrl, formatTs } from '../utils/format';
 import type {
   DepositRequest,
   WithdrawalRequest,
@@ -447,12 +447,42 @@ export async function adminSaveDraw(d: Omit<LuckyDrawItem, 'id'> & { id?: string
     await set(ref(db, `luckyDraws/${id}`), {
       ...d,
       id,
+      endAt: d.endAt || null,
+      endTime: d.endAt ? `Ends ${formatTs(d.endAt)}` : d.endTime,
       winnersCount: winners,
       prizePerWinner: Math.floor(num(d.prizePool) / winners),
       soldTickets: num(d.soldTickets),
       createdAt: d.createdAt || Date.now(),
     });
     return { ok: true, id };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/** Edit an existing (not yet drawn) lucky draw – tickets/winners/wallets stay untouched. */
+export async function adminUpdateDraw(
+  draw: LuckyDrawItem,
+  p: { title: string; prizePool: number; ticketPrice: number; totalTickets: number; winnersCount: number; endAt?: number }
+): Promise<OpResult> {
+  if (draw.status !== 'upcoming') return { ok: false, error: 'Draw is already finished – cannot edit.' };
+  const sold = num(draw.soldTickets);
+  const winners = Math.max(1, Math.floor(p.winnersCount || 1));
+  if (!p.title.trim()) return { ok: false, error: 'Title is required.' };
+  if (num(p.totalTickets) < Math.max(1, sold)) return { ok: false, error: `Total tickets cannot be less than already sold (${sold}).` };
+  if (sold > 0 && num(p.ticketPrice) !== num(draw.ticketPrice)) return { ok: false, error: 'Ticket price is locked – tickets are already sold at the old price.' };
+  try {
+    await update(ref(db, `luckyDraws/${draw.id}`), {
+      title: p.title.trim(),
+      prizePool: num(p.prizePool),
+      ticketPrice: num(p.ticketPrice),
+      totalTickets: num(p.totalTickets),
+      winnersCount: winners,
+      prizePerWinner: Math.floor(num(p.prizePool) / winners),
+      endAt: p.endAt || null,
+      endTime: p.endAt ? `Ends ${formatTs(p.endAt)}` : draw.endTime,
+    });
+    return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }

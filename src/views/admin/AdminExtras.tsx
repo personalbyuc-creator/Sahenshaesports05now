@@ -1,28 +1,88 @@
-import React, { useState } from 'react';
-import { Gift, BellRing, Ticket, Trash2, Dices } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Gift, BellRing, Ticket, Trash2, Dices, Pencil, Users } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { PromoCode } from '../../types';
-import { adminSaveDraw, adminDrawWinners, adminCancelDraw, adminSavePromo, adminDeletePromo } from '../../services/payments';
+import { adminSaveDraw, adminUpdateDraw, adminDrawWinners, adminCancelDraw, adminSavePromo, adminDeletePromo } from '../../services/payments';
 import { broadcastNotification } from '../../services/notify';
 import { ref, set } from 'firebase/database';
 import { db } from '../../config/firebase';
-import { Card, Badge, Btn, Field, inputCls, Empty, useToast, askConfirm, askPrompt } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
+import { toLocalInput, fromLocalInput, scheduleLabel, num } from '../../utils/format';
 import { NumInput } from '../../components/NumInput';
+
+/* ---------------- participants: kisne join kiya / kisne nahi ---------------- */
+const DrawPlayers: React.FC<{ draw: any; onClose: () => void }> = ({ draw, onClose }) => {
+  const { data: tk } = useDbValue<Record<string, Record<string, any>>>(`luckyTickets/${draw.id}`);
+  const { data: users, error } = useDbValue<Record<string, any>>('users');
+  const [tab, setTab] = useState<'joined' | 'notjoined'>('joined');
+  const [q, setQ] = useState('');
+
+  const joined = Object.entries(tk || {}).map(([uid, t]) => {
+    const list = Object.values<any>(t || {}).filter((x) => x?.status === 'ok');
+    return { uid, name: list[0]?.name || users?.[uid]?.profile?.name || 'Player', email: users?.[uid]?.profile?.email || '', count: list.length };
+  }).filter((r) => r.count > 0);
+  const joinedIds = new Set(joined.map((r) => r.uid));
+  const notJoined = Object.entries(users || {})
+    .filter(([uid]) => !joinedIds.has(uid))
+    .map(([uid, v]) => ({ uid, name: v?.profile?.name || 'Unnamed', email: v?.profile?.email || '', count: 0 }));
+  const rows = (tab === 'joined' ? joined : notJoined).filter((r) => matchesQuery(q, r.name, r.email, r.uid));
+  const winners: string[] = draw.winnerUids || [];
+
+  return (
+    <Modal title={`Players • ${draw.title}`} onClose={onClose} wide>
+      <div className="grid grid-cols-2 gap-1.5">
+        <button onClick={() => setTab('joined')} className={`py-2 text-[11px] font-bold uppercase rounded-xl border ${tab === 'joined' ? 'bg-emerald-400 border-emerald-400 text-slate-950' : 'bg-[#080d1a] border-[#1c2740] text-slate-400'}`}>Joined ({joined.length})</button>
+        <button onClick={() => setTab('notjoined')} className={`py-2 text-[11px] font-bold uppercase rounded-xl border ${tab === 'notjoined' ? 'bg-amber-400 border-amber-400 text-slate-950' : 'bg-[#080d1a] border-[#1c2740] text-slate-400'}`}>Not joined ({users ? notJoined.length : '–'})</button>
+      </div>
+      {error && tab === 'notjoined' && <p className="text-[11px] text-amber-300">Users list read nahi ho pa rahi ({error}) – sirf admin ko poori list dikhti hai.</p>}
+      <SearchBox value={q} onChange={setQ} placeholder="Search name / email…" />
+      {rows.length === 0 ? <Empty text={tab === 'joined' ? 'Abhi tak kisi ne join nahi kiya.' : 'Sab users ne join kar liya (ya list khali hai).'} /> : (
+        <div className="space-y-1.5 max-h-[55vh] overflow-y-auto">
+          {rows.slice(0, 200).map((r) => (
+            <div key={r.uid} className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+              <div className="flex-1 min-w-0"><span className="font-bold text-slate-100 block truncate">{r.name} {winners.includes(r.uid) && '🏆'}</span><span className="text-[10px] text-slate-500 block truncate">{r.email}</span></div>
+              {tab === 'joined' ? <Badge color="green">{r.count} ticket{r.count > 1 ? 's' : ''}</Badge> : <Badge color="slate">Not joined</Badge>}
+            </div>
+          ))}
+        </div>
+      )}
+    </Modal>
+  );
+};
+
+const emptyDraw = { title: '', pool: '5000', price: '20', winners: '5', tickets: '500', endText: '' };
 
 export const AdminLuckyDraw: React.FC = () => {
   const { luckyDraws } = useApp();
   const toast = useToast();
-  const [f, setF] = useState({ title: '', pool: '5000', price: '20', winners: '5', tickets: '500', end: 'In 2 Days' });
+  const [f, setF] = useState(emptyDraw);
+  const [editing, setEditing] = useState<any | null>(null);
+  const [playersOf, setPlayersOf] = useState<any | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const autoBusy = useRef<Set<string>>(new Set());
 
-  const create = async (e: React.FormEvent) => {
+  const endAtOf = () => (f.endText ? fromLocalInput(f.endText) : 0);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const r = await adminSaveDraw({ title: f.title, prizePool: +f.pool, ticketPrice: +f.price, totalTickets: +f.tickets, soldTickets: 0, endTime: f.end, status: 'upcoming', winnersCount: +f.winners });
-    r.ok ? (toast.show('Lucky draw launched.'), setF({ ...f, title: '' })) : toast.show(r.error || 'Error', true);
+    const endAt = endAtOf();
+    if (endAt && endAt < Date.now() - 60000) return toast.show('Draw time past me hai – future ka time chuno.', true);
+    if (editing) {
+      const r = await adminUpdateDraw(editing, { title: f.title, prizePool: +f.pool, ticketPrice: +f.price, totalTickets: +f.tickets, winnersCount: +f.winners, endAt: endAt || undefined });
+      if (r.ok) { toast.show('Lucky draw updated.'); setEditing(null); setF(emptyDraw); } else toast.show(r.error || 'Error', true);
+      return;
+    }
+    const r = await adminSaveDraw({ title: f.title, prizePool: +f.pool, ticketPrice: +f.price, totalTickets: +f.tickets, soldTickets: 0, endTime: endAt ? '' : 'Soon', endAt: endAt || undefined, status: 'upcoming', winnersCount: +f.winners });
+    r.ok ? (toast.show(endAt ? 'Lucky draw launched – set time pe auto draw hoga.' : 'Lucky draw launched.'), setF({ ...f, title: '' })) : toast.show(r.error || 'Error', true);
+  };
+  const startEdit = (d: any) => {
+    setEditing(d);
+    setF({ title: d.title, pool: String(d.prizePool), price: String(d.ticketPrice), winners: String(d.winnersCount), tickets: String(d.totalTickets), endText: d.endAt ? toLocalInput(d.endAt) : '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const draw = async (d: any) => {
-    if (!await askConfirm(`Draw ${d.winnersCount} winner(s) for "${d.title}" and pay ₹${d.prizePerWinner} each?`)) return;
+    if (!await askConfirm(`Draw ${d.winnersCount} winner(s) for "${d.title}" and pay ₹${Math.floor(d.prizePool / Math.max(1, d.winnersCount))} each?`)) return;
     setBusy(d.id);
     const r = await adminDrawWinners(d);
     setBusy(null);
@@ -36,33 +96,60 @@ export const AdminLuckyDraw: React.FC = () => {
     r.ok ? toast.show(`${r.refunded} ticket(s) refunded.`) : toast.show(r.error || 'Error', true);
   };
 
+  // AUTO DRAW: jab set kiya hua time aa jaye, draw khud ho jata hai (admin/staff panel khula ho tab).
+  useEffect(() => {
+    const tick = async () => {
+      for (const d of luckyDraws as any[]) {
+        if (d.status !== 'upcoming' || !d.endAt || d.endAt > Date.now() || autoBusy.current.has(d.id)) continue;
+        autoBusy.current.add(d.id);
+        const r = await adminDrawWinners(d);
+        if (r.ok) toast.show(`Auto draw done: ${d.title} → ${(r.winners || []).join(', ')}`);
+        else if (/No tickets/i.test(r.error || '')) toast.show(`Auto draw skipped "${d.title}": kisi ne ticket nahi li. Edit karke naya time do ya cancel karo.`, true);
+        else { toast.show(`Auto draw failed "${d.title}": ${r.error}`, true); setTimeout(() => autoBusy.current.delete(d.id), 60000); }
+      }
+    };
+    tick();
+    const t = setInterval(tick, 15000);
+    return () => clearInterval(t);
+  }, [luckyDraws]);
+
+  const soldLocked = editing && num(editing.soldTickets) > 0;
+
   return (
     <div className="space-y-4">
-      <form onSubmit={create} className="bg-[#091512] border border-emerald-500/40 p-4 rounded-2xl space-y-2.5">
-        <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Gift className="w-4 h-4 text-emerald-400" /> New lucky draw</h3>
+      <form onSubmit={submit} className="bg-[#091512] border border-emerald-500/40 p-4 rounded-2xl space-y-2.5">
+        <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Gift className="w-4 h-4 text-emerald-400" /> {editing ? `Edit lucky draw • ${editing.title}` : 'New lucky draw'}</h3>
         <Field label="Title"><input required className={inputCls} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Royal Pass + 5000 Diamonds" /></Field>
         <div className="grid grid-cols-2 gap-2">
           <Field label="Prize pool ₹"><NumInput  className={inputCls} value={f.pool} onChange={(e) => setF({ ...f, pool: e.target.value })} /></Field>
-          <Field label="Ticket ₹"><NumInput  className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          <Field label="Ticket ₹" hint={soldLocked ? 'Locked: tickets sold' : undefined}><NumInput  disabled={!!soldLocked} className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
           <Field label="Winners"><NumInput  className={inputCls} value={f.winners} onChange={(e) => setF({ ...f, winners: e.target.value })} /></Field>
           <Field label="Total tickets"><NumInput  className={inputCls} value={f.tickets} onChange={(e) => setF({ ...f, tickets: e.target.value })} /></Field>
         </div>
-        <Field label="Ends (text shown to players)"><input className={inputCls} value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></Field>
+        <Field label="Auto draw date & time" hint="Is time pe draw khud ho jayega (admin panel khula hona chahiye). Khali = manual draw.">
+          <input type="datetime-local" className={inputCls} value={f.endText} onChange={(e) => setF({ ...f, endText: e.target.value })} />
+        </Field>
         <p className="text-[10px] text-slate-500">Each winner gets ₹{Math.floor((+f.pool || 0) / Math.max(1, +f.winners || 1))}, paid to the Winnings wallet.</p>
-        <Btn type="submit" full>Launch draw</Btn>
+        <div className={editing ? 'grid grid-cols-2 gap-2' : ''}>
+          {editing && <Btn type="button" tone="ghost" onClick={() => { setEditing(null); setF(emptyDraw); }}>Cancel edit</Btn>}
+          <Btn type="submit" full>{editing ? 'Save changes' : 'Launch draw'}</Btn>
+        </div>
       </form>
-      {luckyDraws.length === 0 ? <Empty text="No lucky draws yet." /> : luckyDraws.map((d) => (
+      {luckyDraws.length === 0 ? <Empty text="No lucky draws yet." /> : luckyDraws.map((d: any) => (
         <Card key={d.id} className="space-y-2">
-          <div className="flex justify-between items-start"><div><h4 className="font-bold text-sm text-slate-100">{d.title}</h4><p className="text-[11px] font-mono text-emerald-400">Pool ₹{d.prizePool} • ₹{d.ticketPrice}/ticket • {d.soldTickets}/{d.totalTickets} sold</p></div><Badge color={d.status === 'upcoming' ? 'cyan' : 'purple'}>{d.status === 'upcoming' ? `${d.winnersCount} winners` : d.endTime}</Badge></div>
+          <div className="flex justify-between items-start"><div><h4 className="font-bold text-sm text-slate-100">{d.title}</h4><p className="text-[11px] font-mono text-emerald-400">Pool ₹{d.prizePool} • ₹{d.ticketPrice}/ticket • {d.soldTickets}/{d.totalTickets} sold</p>{d.status === 'upcoming' && d.endAt && <p className="text-[10px] text-amber-300">⏰ Auto draw: {scheduleLabel(d.endAt)}</p>}</div><Badge color={d.status === 'upcoming' ? 'cyan' : 'purple'}>{d.status === 'upcoming' ? `${d.winnersCount} winners` : d.endTime}</Badge></div>
+          <Btn small tone="ghost" full onClick={() => setPlayersOf(d)}><Users className="w-3.5 h-3.5" /> Players – joined / not joined</Btn>
           {d.status === 'upcoming' && (
-            <div className="grid grid-cols-2 gap-2">
-              <Btn small disabled={busy === d.id} onClick={() => draw(d)}><Dices className="w-3.5 h-3.5" /> Draw & pay</Btn>
-              <Btn small tone="danger" disabled={busy === d.id} onClick={() => cancel(d)}>Cancel & refund</Btn>
+            <div className="grid grid-cols-3 gap-2">
+              <Btn small tone="ghost" onClick={() => startEdit(d)}><Pencil className="w-3.5 h-3.5" /> Edit</Btn>
+              <Btn small disabled={busy === d.id} onClick={() => draw(d)}><Dices className="w-3.5 h-3.5" /> Draw</Btn>
+              <Btn small tone="danger" disabled={busy === d.id} onClick={() => cancel(d)}>Cancel</Btn>
             </div>
           )}
           {d.status === 'resulted' && d.winnersList && d.winnersList.length > 0 && <p className="text-[11px] text-slate-400">Winners: {d.winnersList.join(', ')}</p>}
         </Card>
       ))}
+      {playersOf && <DrawPlayers draw={playersOf} onClose={() => setPlayersOf(null)} />}
       {toast.node}
     </div>
   );

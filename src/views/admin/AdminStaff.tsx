@@ -3,7 +3,7 @@ import { Search, UserPlus, ShieldCheck, Activity, Sparkles, KeyRound, Power, Pen
 import { useApp } from '../../context/AppContext';
 import { useDbList } from '../../hooks/useDb';
 import { adminCreateStaff, adminUpdateStaff, adminStaffPasswordReset, generatePassword, PERM_LIST, StaffDoc, GameDoc } from '../../services/admin';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast } from './ui';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, SearchBox, matchesQuery } from './ui';
 
 interface AuditRow { id: string; action: string; detail: string; actorName: string; role: string; time: string; createdAt: number }
 
@@ -14,6 +14,7 @@ export const AdminStaff: React.FC = () => {
   const toast = useToast();
   const [sub, setSub] = useState<'accounts' | 'logs'>('accounts');
   const [q, setQ] = useState('');
+  const [lq, setLq] = useState('');
   const [form, setForm] = useState<null | { mode: 'new' | 'edit'; s?: StaffDoc }>(null);
   const [f, setF] = useState({ name: '', username: '', email: '', password: generatePassword(), cats: [] as string[], perms: {} as Record<string, boolean> });
   const [busy, setBusy] = useState(false);
@@ -23,7 +24,7 @@ export const AdminStaff: React.FC = () => {
   const exists = (id: string) => gamesList.some((g: any) => g.id === id);
   const nameOf = (id: string) => gamesList.find((g: any) => g.id === id)?.name || id;
   const shown = staff.filter((s) => `${s.name} ${s.email} ${s.username}`.toLowerCase().includes(q.toLowerCase()));
-  const sortedLogs = [...logs].sort((a, b) => b.createdAt - a.createdAt);
+  const sortedLogs = [...logs].sort((a, b) => b.createdAt - a.createdAt).filter((l) => matchesQuery(lq, l.action, l.detail, l.actorName, l.role, l.time));
 
   const openNew = () => {
     setF({ name: '', username: '', email: '', password: generatePassword(), cats: [], perms: { matches: true } });
@@ -99,7 +100,8 @@ export const AdminStaff: React.FC = () => {
         </>
       )}
 
-      {sub === 'logs' && (sortedLogs.length === 0 ? <Empty text="No activity yet. Every match, refund, deposit and staff action will appear here." /> : sortedLogs.map((l) => (
+      {sub === 'logs' && <SearchBox value={lq} onChange={setLq} placeholder="Search logs – staff name, action, match, user…" />}
+      {sub === 'logs' && (sortedLogs.length === 0 ? <Empty text={lq ? 'No log matches your search.' : 'No activity yet. Every match, refund, deposit and staff action will appear here.'} /> : sortedLogs.map((l) => (
         <div key={l.id} className="bg-[#0d1424] border border-[#1c2740] rounded-xl px-3 py-2">
           <div className="flex justify-between gap-2 text-[10px]"><span className="font-mono font-bold text-cyan-400 uppercase">{l.action}</span><span className="text-slate-500">{l.time}</span></div>
           <p className="text-xs text-slate-200 mt-0.5">{l.detail}</p>

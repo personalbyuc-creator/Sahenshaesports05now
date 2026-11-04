@@ -194,6 +194,8 @@ export interface LuckyDrawItem {
   totalTickets: number;
   soldTickets: number;
   endTime: string;
+  /** Auto-draw time (ms). Jab ye time aayega draw khud ho jayega. */
+  endAt?: number;
   status: 'upcoming' | 'resulted';
   winnersCount: number; // Configurable number of winners who will share/receive prize
   prizePerWinner?: number;
