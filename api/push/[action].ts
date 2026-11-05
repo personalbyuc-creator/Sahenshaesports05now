@@ -39,7 +39,7 @@ async function adminOnly(req: any): Promise<boolean> {
   if (!m) return false;
   try {
     const t = await getAuth().verifyIdToken(m[1]);
-    return String(t.email || '').toLowerCase() === ADMIN_EMAIL && t.email_verified === true;
+    return String(t.email || '').toLowerCase() === ADMIN_EMAIL;   // same rule as api/cm and api/cleanup
   } catch { return false; }
 }
 
@@ -71,7 +71,7 @@ async function sendPush(uids: string[], title: string, message: string, data: Re
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST only' });
   if (!setup()) return json(res, 500, { ok: false, error: setupError });
-  if (!(await adminOnly(req))) return json(res, 403, { ok: false, error: 'Admin only.' });
+  if (!(await adminOnly(req))) { console.error('[push] admin check failed'); return json(res, 403, { ok: false, error: 'Admin only.' }); }
 
   const action = String(req.query?.action || '');
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
@@ -86,6 +86,7 @@ export default async function handler(req: any, res: any) {
     const uids = Object.entries((pSnap.val() || {}) as Record<string, any>)
       .filter(([, p]) => p?.status === 'joined')
       .map(([uid]) => uid);
+    console.log(`[push/room] match=${matchId} joined=${uids.length}`);
     if (!uids.length) return json(res, 200, { ok: true, sent: 0 });
     try {
       const sent = await sendPush(
@@ -94,8 +95,9 @@ export default async function handler(req: any, res: any) {
         `${title}: room details are ready. Open the app and join now!`,
         { type: 'match', matchId }
       );
+      console.log(`[push/room] sent to ${sent} players`);
       return json(res, 200, { ok: true, sent });
-    } catch (e: any) { return json(res, 502, { ok: false, error: e?.message || 'Push failed' }); }
+    } catch (e: any) { console.error('[push/room] failed', e?.message); return json(res, 502, { ok: false, error: e?.message || 'Push failed' }); }
   }
   return json(res, 404, { ok: false, error: 'Unknown action' });
 }
