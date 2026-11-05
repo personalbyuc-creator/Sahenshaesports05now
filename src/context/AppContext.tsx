@@ -1,3 +1,4 @@
+import { pushLogin, pushLogout } from '../services/push';
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   ScreenType,
@@ -513,6 +514,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setFirebaseUser(fbUser);
       setEmailVerified(!!fbUser?.emailVerified);
       setAuthReady(true);
+      if (fbUser) pushLogin(fbUser.uid); else pushLogout();
       if (fbUser) {
         setScreenHistory((h) => (h.length === 1 && ['login', 'register'].includes(h[0]) ? ['home'] : h));
         setCurrentScreen((s) => (s === 'login' || s === 'register' ? 'home' : s));

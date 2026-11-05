@@ -9,6 +9,7 @@
  *  - Results: prize is credited once per player to the Winnings wallet; spin / scratch progress is
  *    counted only now (when the result is declared), not at join time.
  */
+import { pushRoomToJoined } from './push';
 import { ref, get, set, update, remove, runTransaction } from 'firebase/database';
 import { db } from '../config/firebase';
 import {
@@ -262,6 +263,7 @@ export async function adminSetRoom(match: Match, roomId: string, roomPassword: s
         )
       )
     );
+    void pushRoomToJoined(match.id, wasReleased);
     return { ok: true, notified: players.length };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
