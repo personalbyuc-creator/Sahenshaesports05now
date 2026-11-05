@@ -4,7 +4,7 @@ import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 
 export const AiHelpView: React.FC = () => {
-  const { chatMessages, sendAiMessage, socialLinks } = useApp();
+  const { chatMessages, sendAiMessage, socialLinks, vipActive } = useApp();
   const supportUrl = socialLinks.filter((l) => l.kind === 'support' && l.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]?.url || 'https://t.me/sahenshaesports05';
   const [inputText, setInputText] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -45,14 +45,14 @@ export const AiHelpView: React.FC = () => {
               <p className="text-xs text-slate-400">Instant answers about the app</p>
             </div>
           </div>
-          <a
+          {vipActive && <a
             href={supportUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="px-3 py-1.5 rounded-xl bg-cyan-500/15 border border-cyan-400/40 text-cyan-300 text-[11px] font-bold flex items-center gap-1 active:scale-95 transition-all"
           >
             Support
-          </a>
+          </a>}
         </div>
       </div>
 

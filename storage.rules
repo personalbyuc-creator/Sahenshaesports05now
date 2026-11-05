@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    // Photos only (no zip / pdf / video), max 5 MB.
+    function validPhoto() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|gif)')
+        && request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    // Profile photo: only the owner can change it.
+    match /avatars/{uid}/{file} {
+      allow read: if true;
+      allow write: if signedIn() && request.auth.uid == uid && validPhoto();
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Challenge result / dispute screenshots: uploader writes, logged-in users view.
+    match /proofs/{uid}/{file} {
+      allow read: if signedIn();
+      allow write: if signedIn() && request.auth.uid == uid && validPhoto();
+    }
+
+    // Banners, categories, product images, logos, staff proofs (admin + staff).
+    // Each person can only write inside their own folder; the database rules decide
+    // who may actually save the resulting link (admin / staff only).
+    match /content/{uid}/{file} {
+      allow read: if true;
+      allow write: if signedIn() && request.auth.uid == uid && validPhoto();
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}

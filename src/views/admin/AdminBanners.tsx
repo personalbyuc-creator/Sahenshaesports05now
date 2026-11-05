@@ -5,6 +5,7 @@ import { useDbList } from '../../hooks/useDb';
 import { BannerItem, BannerLinkType, BannerTheme, BannerSection, BANNER_SECTIONS } from '../../types';
 import { adminSaveBanner, adminDeleteBanner, adminMoveOrdered } from '../../services/admin';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm } from './ui';
+import { ImageInput } from '../../components/ImageInput';
 
 const THEMES: { id: BannerTheme; bg: string }[] = [
   { id: 'emerald', bg: 'linear-gradient(135deg,#052e22,#064e3b)' },
@@ -103,8 +104,8 @@ export const AdminBanners: React.FC = () => {
             ))}
           </div>
           {edit.type === 'image' ? (
-            <Field label="Banner image link" hint="Direct image URL (https://…). Best size 800 × 320.">
-              <input className={inputCls} value={edit.image || ''} onChange={(e) => setEdit({ ...edit, image: e.target.value })} placeholder="https://…/banner.jpg" />
+            <Field label="Banner image link" hint="Paste an image link or tap Upload. Best size 800 × 320.">
+              <ImageInput kind="admin" className={inputCls} value={edit.image || ''} onChange={(v) => setEdit({ ...edit, image: v })} placeholder="https://…/banner.jpg" />
             </Field>
           ) : (
             <Field label="Colour">

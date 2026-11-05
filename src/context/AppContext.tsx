@@ -135,6 +135,9 @@ interface AppContextType {
   vipConfig: VipConfig;
   vipActive: boolean;
   vipDaysLeft: number;
+  /** 'gold' (Neon Gold) is VIP-only; non-VIP players always get 'default'. */
+  theme: 'default' | 'gold';
+  setTheme: (t: 'default' | 'gold') => void;
   buyVip: (plan: VipPlan) => Promise<{ success: boolean; message: string }>;
   transactions: Transaction[];
   deposits: DepositRequest[];
@@ -718,6 +721,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const totalBalance = calculateTotalBalance({ deposit: depositBalance, winnings: winningsBalance, bonus: 0 });
   const vip = useMemo(() => vipStatus(user), [user]);
 
+  // Colour theme. Neon Gold is a VIP perk: it switches on only while the VIP pass is active.
+  const [themePref, setThemePref] = useState<'default' | 'gold'>(() => (readLS('theme') === 'gold' ? 'gold' : 'default'));
+  const theme: 'default' | 'gold' = themePref === 'gold' && vip.active ? 'gold' : 'default';
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+  }, [theme]);
+  const setTheme = (t: 'default' | 'gold') => {
+    setThemePref(t);
+    writeLS('theme', t);
+  };
+
   // Categories come from the database (admin creates/edits/deletes them). Defaults show only until the admin saves their own.
   const games: GameItem[] = useMemo(() => {
     const src = (dbGames.length > 0 || gamesConfigured ? dbGames : DEFAULT_GAMES).slice().sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
@@ -965,12 +979,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let links: { label: string; url: string }[] | undefined;
 
       if (has(/\b(human|agent|support|customer care|complaint|scam|fraud|cheat|not (received|credited|added)|payment (failed|stuck)|money (deducted|cut)|paise (kat|nahi))\b/)) {
-        reply = 'For this please talk to our customer support team – they will check your account and help you directly 👇';
-        links = supportLinks;
+        if (vip.active) {
+          reply = 'For this please talk to our customer support team – they will check your account and help you directly 👇';
+          links = supportLinks;
+        } else {
+          reply = 'Direct admin support is a VIP benefit. Tell me your problem here and I will try to help, or upgrade to VIP from Profile → VIP Membership to chat with the admin team directly.';
+        }
       } else if (has(/\bbonus\b/)) {
         reply = `Bonus is free money: signup bonus (₹${bonusConfig.signupAmount}), referral rewards, promo codes and Spin/Scratch prizes. In a tournament, Bonus pays up to ${bonusConfig.matchPct}% of the entry fee, the rest is taken from Deposit, then Winnings. Open Wallet → Bonus to see your balance and history. Bonus cannot be withdrawn.`;
       } else if (has(/\b(vip|membership|premium)\b/)) {
-        reply = `VIP pass: Weekly ₹${vipConfig.weeklyPrice} (${vipConfig.weeklyDays} days) or Monthly ₹${vipConfig.monthlyPrice} (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown and direct admin contact. Open Profile → VIP Membership to buy.`;
+        reply = `VIP pass: Weekly ₹${vipConfig.weeklyPrice} (${vipConfig.weeklyDays} days) or Monthly ₹${vipConfig.monthlyPrice} (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown, Neon Gold theme and direct admin support. Open Profile → VIP Membership to buy.`;
       } else if (has(/\b(spin|ticket|wheel)\b/)) {
         reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹3) are credited to your Bonus wallet.';
       } else if (has(/\b(scratch|card)\b/)) {
@@ -1040,6 +1058,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         vipConfig,
         vipActive: vip.active,
         vipDaysLeft: vip.daysLeft,
+        theme,
+        setTheme,
         buyVip,
         transactions,
         deposits,

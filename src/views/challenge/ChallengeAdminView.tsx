@@ -8,6 +8,7 @@ import {
   submitVerification, watchChallenge, watchChallenges, watchChat, watchConfig, watchDisputes, watchFinal, watchLogs, watchResults, watchVerification,
 } from '../../services/challenge';
 import { StatusPill } from './ChallengeModeView';
+import { ImageInput } from '../../components/ImageInput';
 
 type Tab = 'queue' | 'all' | 'history' | 'logs' | 'settings';
 const inputCls = 'w-full bg-[#050c0a] border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-400';
@@ -115,6 +116,7 @@ const AdminDetail: React.FC<{ id: string; actor: Actor; dispute?: CmDispute; onB
   const [text, setText] = useState('');
   const [winner, setWinner] = useState('');
   const [note, setNote] = useState('');
+  const [staffProof, setStaffProof] = useState('');
   const [staffUid, setStaffUid] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -189,6 +191,7 @@ const AdminDetail: React.FC<{ id: string; actor: Actor; dispute?: CmDispute; onB
         <div className="bg-[#08120f] border border-slate-800 rounded-2xl p-3.5 space-y-2">
           <div className="grid grid-cols-2 gap-2">{players.map((p) => <button key={p.uid} onClick={() => setWinner(p.uid)} className={`py-2 rounded-xl text-xs font-bold border ${winner === p.uid ? 'bg-cyan-400 text-slate-950 border-cyan-400' : 'text-slate-300 border-slate-700'}`}>{p.name} wins</button>)}</div>
           <input className={inputCls} placeholder="Note / reason" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+          {actor.role === 'staff' && <ImageInput kind="admin" className={inputCls} placeholder="Proof photo (optional) – link or Upload" value={staffProof} onChange={setStaffProof} />}
           <div className="flex gap-2">
             {!ver && c.opponentUid && <button disabled={busy || !winner} onClick={() => run(() => submitVerification(actor, c, winner, note), actor.role === 'staff' ? 'Verification sent to admin.' : 'Verified.')} className={`${btn} bg-purple-400 text-slate-950`}>{actor.role === 'staff' ? 'Send to Admin' : 'Verify'}</button>}
             <button disabled={busy || !winner} onClick={() => run(() => declareFinal(actor, c, { winnerUid: winner }, note), 'Winner declared – payout done.')} className={`${btn} bg-[#10e5a5] text-slate-950`}>Declare Winner & Pay</button>
@@ -198,7 +201,7 @@ const AdminDetail: React.FC<{ id: string; actor: Actor; dispute?: CmDispute; onB
           </div>
           <div className="flex gap-2">
             {c.opponentUid && <button disabled={busy} onClick={() => run(() => declareFinal(actor, c, { refund: true }, note || 'Refunded by staff'), 'Both players refunded.')} className={`${btn} border border-yellow-500/60 text-yellow-300`}>Refund Both</button>}
-            {actor.role === 'staff' && !dispute && c.opponentUid && <button disabled={busy || !note.trim()} onClick={() => run(() => raiseDispute(actor, c, note, '', 'staff'), 'Dispute reported to admin.')} className={`${btn} border border-red-500/50 text-red-400`}>Report Dispute</button>}
+            {actor.role === 'staff' && !dispute && c.opponentUid && <button disabled={busy || !note.trim()} onClick={() => run(() => raiseDispute(actor, c, note, staffProof, 'staff'), 'Dispute reported to admin.')} className={`${btn} border border-red-500/50 text-red-400`}>Report Dispute</button>}
             {dispute?.status === 'open' && <button disabled={busy || !note.trim()} onClick={() => run(() => resolveDispute(actor, c, note), 'Dispute marked resolved.')} className={`${btn} bg-yellow-400 text-slate-950`}>Resolve</button>}
             {actor.role === 'admin' && <button disabled={busy} onClick={() => run(() => cancelChallenge(actor, c, note || 'Cancelled by admin'), 'Cancelled and refunded.')} className={`${btn} border border-red-500/50 text-red-400`}>Cancel</button>}
           </div>

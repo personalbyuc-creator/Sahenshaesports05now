@@ -7,6 +7,7 @@ import { adminSetOrderStatus, adminSaveProduct, adminDeleteProduct } from '../..
 import { makeId, safeExternalUrl, siteName } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
+import { ImageInput } from '../../components/ImageInput';
 
 export const AdminStore: React.FC = () => {
   const { products } = useApp();
@@ -117,7 +118,7 @@ export const AdminStore: React.FC = () => {
             <Field label="Emoji icon"><input className={inputCls} value={edit.thumbnail} onChange={(e) => setEdit({ ...edit, thumbnail: e.target.value })} /></Field>
           </div>
           <Field label="Image URL (optional)">
-            <input className={inputCls} value={edit.imageUrl || ''} onChange={(e) => setEdit({ ...edit, imageUrl: e.target.value })} placeholder="https://… product image link" />
+            <ImageInput kind="admin" className={inputCls} value={edit.imageUrl || ''} onChange={(v) => setEdit({ ...edit, imageUrl: v })} placeholder="https://… product image link" />
           </Field>
           {safeExternalUrl(edit.imageUrl) && <img src={safeExternalUrl(edit.imageUrl) as string} alt="preview" referrerPolicy="no-referrer" className="w-24 h-24 rounded-xl object-cover border border-slate-700" />}
           <Field label="Description"><textarea rows={2} className={inputCls} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>

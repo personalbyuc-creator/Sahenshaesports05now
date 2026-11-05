@@ -144,7 +144,7 @@ export const MatchesView: React.FC = () => {
                           <div className="flex-1">
                             <div className="flex justify-between text-[11px] text-slate-400 mb-1 font-medium">
                               <span className="flex items-center gap-1"><Users className="w-3 h-3" /> {match.filledSlots}/{match.totalSlots}</span>
-                              <span className={spotsLeft <= 5 ? 'text-red-400 font-bold' : 'text-emerald-400'}>{spotsLeft > 0 ? `${spotsLeft} spots left` : 'Full'}</span>
+                              <span className={spotsLeft <= 5 ? 'text-red-400 font-bold' : 'text-emerald-400'}>{spotsLeft > 0 ? `${spotsLeft} slots left` : 'Full'}</span>
                             </div>
                             <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-800">
                               <div className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full transition-all" style={{ width: `${fill}%` }} />

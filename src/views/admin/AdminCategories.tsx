@@ -4,6 +4,7 @@ import { useApp, DEFAULT_GAMES } from '../../context/AppContext';
 import { useDbList } from '../../hooks/useDb';
 import { adminSaveGame, adminDeleteGame, adminMoveGame, GameDoc } from '../../services/admin';
 import { Btn, Field, inputCls, Empty, Modal, useToast, askConfirm } from './ui';
+import { ImageInput } from '../../components/ImageInput';
 
 export const AdminCategories: React.FC = () => {
   const { matches } = useApp();
@@ -88,8 +89,8 @@ export const AdminCategories: React.FC = () => {
         <Modal title={edit.id ? 'Edit category' : 'Create new category'} onClose={() => setEdit(null)}>
           <Field label="Category name"><input className={inputCls} value={edit.name || ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Battle Royale Squad" /></Field>
           <Field label="Short tagline (optional)"><input className={inputCls} value={edit.tagline || ''} onChange={(e) => setEdit({ ...edit, tagline: e.target.value })} placeholder="Erangel / Miramar Classic" /></Field>
-          <Field label="Cover / icon image URL" hint="Paste a direct image link (https://…). Leave empty to use a colour card.">
-            <input className={inputCls} value={edit.image || ''} onChange={(e) => setEdit({ ...edit, image: e.target.value })} placeholder="https://images.unsplash.com/…" />
+          <Field label="Cover / icon image URL" hint="Paste an image link or tap Upload. Leave empty to use a colour card.">
+            <ImageInput kind="admin" className={inputCls} value={edit.image || ''} onChange={(v) => setEdit({ ...edit, image: v })} placeholder="https://images.unsplash.com/…" />
           </Field>
           {edit.image && <img src={edit.image} alt="preview" className="w-full h-28 object-cover rounded-xl border border-[#1c2740]" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
           <div className="grid grid-cols-2 gap-2">

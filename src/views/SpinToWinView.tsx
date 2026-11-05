@@ -31,14 +31,16 @@ export const SpinToWinView: React.FC = () => {
       const targetSegment = await executeSpin();
       const segmentIndex = WHEEL_SEGMENTS.findIndex((s) => s.id === targetSegment.id);
 
-      // Segments are 60 degrees each.
-      // Index 0 is at top (-30 to +30 deg).
-      // To land on index i at the top pointer (0 deg / 12 o'clock):
-      // Target rotation angle = 360 - (i * 60) + random jitter between -15 and +15
+      // Slice i is drawn from i*slice to (i+1)*slice degrees (clockwise from 12 o'clock),
+      // so its centre is at i*slice + slice/2. Rotating the wheel by (360 - centre) brings that
+      // centre under the pointer. A small random jitter keeps it from always stopping dead-centre
+      // but never crosses the slice edge.
       const sliceAngle = 360 / WHEEL_SEGMENTS.length;
-      const targetAngle = 360 - segmentIndex * sliceAngle;
+      const centre = segmentIndex * sliceAngle + sliceAngle / 2;
+      const jitter = (Math.random() - 0.5) * sliceAngle * 0.6;
+      const targetAngle = 360 - centre + jitter;
       const fullRotations = 5 * 360; // 5 full turns
-      const totalNewRotation = rotation + fullRotations + targetAngle - (rotation % 360);
+      const totalNewRotation = rotation - (rotation % 360) + fullRotations + targetAngle;
 
       // Sound ticks during spin
       let tickInterval = 60;
@@ -149,63 +151,29 @@ export const SpinToWinView: React.FC = () => {
             }}
             className="w-full h-full rounded-full relative overflow-hidden shadow-[0_0_35px_rgba(0,0,0,0.9)] border-4 border-slate-800"
           >
-            {/* 6 Conic Slices matching Page 11 & 12 */}
+            {/* Slices and labels are drawn from WHEEL_SEGMENTS, so what is printed on the wheel is exactly what the pointer can land on. */}
             <svg viewBox="0 0 100 100" className="w-full h-full">
-              {/* Slices:
-                  0: 500 MEGA JACKPOT (pink #ec4899)
-                  1: 1 (slate #64748b)
-                  2: 2 (cyan #06b6d4)
-                  3: 5 (emerald #10b981)
-                  4: 10 (orange #f97316)
-                  5: 50 MINI JACKPOT (yellow #eab308)
-              */}
-              {/* Segment 0: 300 to 360 (or -30 to 30) */}
-              <path d="M50 50 L50 0 A50 50 0 0 1 93.3 25 Z" fill="#ec4899" />
-              {/* Segment 1: 30 to 90 */}
-              <path d="M50 50 L93.3 25 A50 50 0 0 1 93.3 75 Z" fill="#64748b" />
-              {/* Segment 2: 90 to 150 */}
-              <path d="M50 50 L93.3 75 A50 50 0 0 1 50 100 Z" fill="#06b6d4" />
-              {/* Segment 3: 150 to 210 */}
-              <path d="M50 50 L50 100 A50 50 0 0 1 6.7 75 Z" fill="#10b981" />
-              {/* Segment 4: 210 to 270 */}
-              <path d="M50 50 L6.7 75 A50 50 0 0 1 6.7 25 Z" fill="#f97316" />
-              {/* Segment 5: 270 to 330 */}
-              <path d="M50 50 L6.7 25 A50 50 0 0 1 50 0 Z" fill="#eab308" />
-
-              {/* Segment Labels */}
-              {/* 500 MEGA JACKPOT */}
-              <g transform="translate(68, 20) rotate(30)">
-                <text x="0" y="-3" fill="#ffffff" fontSize="4" fontWeight="900" textAnchor="middle">500</text>
-                <text x="0" y="2" fill="#ffffff" fontSize="3" fontWeight="bold" textAnchor="middle">MEGA</text>
-                <text x="0" y="6" fill="#ffffff" fontSize="3" fontWeight="bold" textAnchor="middle">JACKPOT</text>
-              </g>
-
-              {/* 1 */}
-              <g transform="translate(80, 50) rotate(90)">
-                <text x="0" y="2" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle">1</text>
-              </g>
-
-              {/* 2 */}
-              <g transform="translate(68, 80) rotate(150)">
-                <text x="0" y="2" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle">2</text>
-              </g>
-
-              {/* 5 */}
-              <g transform="translate(32, 80) rotate(210)">
-                <text x="0" y="2" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle">5</text>
-              </g>
-
-              {/* 10 */}
-              <g transform="translate(20, 50) rotate(270)">
-                <text x="0" y="2" fill="#ffffff" fontSize="8" fontWeight="bold" textAnchor="middle">10</text>
-              </g>
-
-              {/* 50 MINI JACKPOT */}
-              <g transform="translate(32, 20) rotate(330)">
-                <text x="0" y="-3" fill="#1e1b4b" fontSize="4" fontWeight="900" textAnchor="middle">50</text>
-                <text x="0" y="2" fill="#1e1b4b" fontSize="3" fontWeight="bold" textAnchor="middle">MINI</text>
-                <text x="0" y="6" fill="#1e1b4b" fontSize="3" fontWeight="bold" textAnchor="middle">JACKPOT</text>
-              </g>
+              {WHEEL_SEGMENTS.map((seg, i) => {
+                const n = WHEEL_SEGMENTS.length;
+                const a0 = (i * 360) / n;
+                const a1 = ((i + 1) * 360) / n;
+                const pt = (deg: number, r: number) => {
+                  const rad = ((deg - 90) * Math.PI) / 180;
+                  return [50 + r * Math.cos(rad), 50 + r * Math.sin(rad)];
+                };
+                const [x0, y0] = pt(a0, 50);
+                const [x1, y1] = pt(a1, 50);
+                const mid = (a0 + a1) / 2;
+                const [tx, ty] = pt(mid, 33);
+                return (
+                  <g key={seg.id}>
+                    <path d={`M50 50 L${x0} ${y0} A50 50 0 0 1 ${x1} ${y1} Z`} fill={seg.color} stroke="#0b1220" strokeWidth="0.5" />
+                    <g transform={`translate(${tx}, ${ty}) rotate(${mid})`}>
+                      <text x="0" y="3.5" fill="#ffffff" fontSize="10" fontWeight="900" textAnchor="middle">{seg.label}</text>
+                    </g>
+                  </g>
+                );
+              })}
             </svg>
           </div>
 

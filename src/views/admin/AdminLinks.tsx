@@ -4,6 +4,7 @@ import { useDbList } from '../../hooks/useDb';
 import { SocialLink } from '../../types';
 import { adminSaveLink, adminDeleteLink, adminMoveOrdered } from '../../services/admin';
 import { SocialIcon, ICON_PRESETS, detectIcon } from '../../components/SocialIcon';
+import { uploadImage } from '../../services/upload';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm } from './ui';
 
 /** Picks an image file and shrinks it to a small square PNG (data URL) – no storage bucket needed. */
@@ -62,7 +63,7 @@ export const AdminLinks: React.FC = () => {
   const onFile = async (f?: File | null) => {
     if (!f) return;
     try {
-      const data = await fileToIcon(f);
+      const data = await uploadImage(f, 'admin');
       setEdit((p) => (p ? { ...p, iconUrl: data } : p));
     } catch (e: any) {
       toast.show(e?.message || 'Upload failed', true);
@@ -133,7 +134,7 @@ export const AdminLinks: React.FC = () => {
           </Field>
           <div className="flex items-center gap-2">
             <SocialIcon icon={edit.icon} iconUrl={edit.iconUrl} size={46} />
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
             <Btn small tone="ghost" onClick={() => fileRef.current?.click()}><Upload className="w-3.5 h-3.5" /> Upload own logo</Btn>
             {edit.iconUrl && <Btn small tone="danger" onClick={() => setEdit({ ...edit, iconUrl: undefined })}>Remove</Btn>}
           </div>

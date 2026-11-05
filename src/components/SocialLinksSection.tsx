@@ -5,12 +5,13 @@ import { SocialIcon } from './SocialIcon';
 
 /** Profile: community channels (grid) + help & support (list). Everything is editable in Admin → Links. */
 export const SocialLinksSection: React.FC = () => {
-  const { socialLinks } = useApp();
+  const { socialLinks, vipActive } = useApp();
   const active = socialLinks.filter((l) => l.active !== false).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const channels = active.filter((l) => l.kind === 'channel');
   const support = active.filter((l) => l.kind === 'support');
   // before the admin adds any support link the old Telegram support keeps working
-  const supportList = support.length > 0 ? support : [{ id: 'tg-default', title: 'Help & Support', url: 'https://t.me/sahenshaesports05', icon: 'telegram', kind: 'support' as const, note: 'Telegram: @sahenshaesports05', active: true, order: 0 }];
+  // Admin support is a VIP-only benefit: normal players do not see these links.
+  const supportList = !vipActive ? [] : support.length > 0 ? support : [{ id: 'tg-default', title: 'Help & Support', url: 'https://t.me/sahenshaesports05', icon: 'telegram', kind: 'support' as const, note: 'Telegram: @sahenshaesports05', active: true, order: 0 }];
 
   return (
     <>

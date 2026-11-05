@@ -82,7 +82,7 @@ export interface Presence { uid: string; name: string; ign: string; at: number; 
 
 export type Actor = { uid: string; name: string; role: 'player' | 'staff' | 'admin' };
 
-export const IMGBB_HELP = 'Image link nahi pata? imgbb.com par jao, image upload karo, phir "Direct link" (image URL) copy karke yahan paste karo.';
+export const IMGBB_HELP = 'Upload button se seedha photo choose karo, ya image ka link paste karo.';
 
 const toList = <T,>(v: any): T[] => (v ? (Object.values(v) as T[]) : []);
 const clean = (o: Record<string, any>) => JSON.parse(JSON.stringify(o));

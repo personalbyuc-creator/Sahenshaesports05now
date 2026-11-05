@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Crown,
   PlayCircle,
@@ -20,6 +20,8 @@ import {
   Clock,
   Bell,
   Coins,
+  Camera,
+  Loader2,
 } from 'lucide-react';
 import { ref, update } from 'firebase/database';
 import { db } from '../config/firebase';
@@ -29,13 +31,30 @@ import type { MyMatchEntry } from '../types';
 import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { SocialLinksSection } from '../components/SocialLinksSection';
+import { uploadImage } from '../services/upload';
 
 export const ProfileView: React.FC = () => {
-  const { user, logout, navigateTo, can, isAdmin, adminNeedsVerification, isStaff, vipActive, vipDaysLeft, firebaseUser, myMatches, matches, totalBalance, unreadCount, showToast } = useApp();
+  const { user, logout, navigateTo, can, isAdmin, adminNeedsVerification, isStaff, vipActive, vipDaysLeft, firebaseUser, myMatches, matches, totalBalance, unreadCount, showToast, theme, setTheme } = useApp();
 
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoRef = useRef<HTMLInputElement>(null);
+
+  const onPhotoPicked = async (file?: File | null) => {
+    if (!file || !firebaseUser) return;
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadImage(file, 'avatar');
+      await update(ref(db, `users/${firebaseUser.uid}/profile`), { avatarUrl: url });
+      showToast('Photo updated', 'Your profile photo is changed.');
+    } catch (e: any) {
+      showToast('Upload failed', e?.message || 'Could not upload the photo. Please try again.');
+    }
+    setUploadingPhoto(false);
+    if (photoRef.current) photoRef.current.value = '';
+  };
 
   // ---- Real stats from the player's own match entries ----
   const entries = useMemo(
@@ -114,9 +133,17 @@ export const ProfileView: React.FC = () => {
       {user && (
         <div className="flex flex-col items-center text-center pt-2">
           <div className="relative">
-            <div className={`w-28 h-28 rounded-full flex items-center justify-center font-heading font-black text-4xl bg-[#0a1411] border-4 ${vipActive ? 'border-yellow-400 text-yellow-300' : 'border-indigo-400 text-cyan-400'} shadow-[0_0_25px_rgba(99,102,241,0.35)] overflow-hidden`}>
+            <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={(e) => onPhotoPicked(e.target.files?.[0])} />
+            <button
+              type="button"
+              onClick={() => photoRef.current?.click()}
+              disabled={uploadingPhoto}
+              aria-label="Change profile photo"
+              className={`relative w-28 h-28 rounded-full flex items-center justify-center font-heading font-black text-4xl bg-[#0a1411] border-4 ${vipActive ? 'border-yellow-400 text-yellow-300' : 'border-indigo-400 text-cyan-400'} shadow-[0_0_25px_rgba(99,102,241,0.35)] overflow-hidden active:scale-95 transition-all`}
+            >
               {user.avatarUrl ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : initials}
-            </div>
+              {uploadingPhoto && <span className="absolute inset-0 bg-black/60 flex items-center justify-center"><Loader2 className="w-7 h-7 text-cyan-300 animate-spin" /></span>}
+            </button>
             <button
               onClick={() => { setNameDraft(displayName); setActiveModal('edit_name'); }}
               aria-label="Edit profile"
@@ -384,6 +411,15 @@ export const ProfileView: React.FC = () => {
               <h3 className="font-heading font-bold text-lg text-slate-100">Edit Profile</h3>
               <button onClick={() => setActiveModal(null)} className="text-slate-400 p-1">✕</button>
             </div>
+            <button
+              type="button"
+              onClick={() => photoRef.current?.click()}
+              disabled={uploadingPhoto}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-cyan-400/60 bg-cyan-500/10 text-cyan-300 text-xs font-bold uppercase disabled:opacity-60"
+            >
+              {uploadingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+              {uploadingPhoto ? 'Uploading…' : user?.avatarUrl ? 'Change photo' : 'Upload photo'}
+            </button>
             <div>
               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Display name</label>
               <input
@@ -483,20 +519,19 @@ export const ProfileView: React.FC = () => {
               </div>
             ) : (
               <div className="space-y-3 text-xs text-slate-300">
-                <p className="text-emerald-400 font-semibold">
-                  Official Telegram Support:{' '}
-                  <a
-                    href="https://t.me/sahenshaesports05"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-cyan-400 underline font-bold"
-                  >
-                    @sahenshaesports05
-                  </a>
-                </p>
+                <p className="text-yellow-300 font-semibold">🔒 Direct admin support is only for VIP members.</p>
                 <p>
-                  You can also use the <strong>AI Help Assistant</strong> anytime for 24/7 instant answers.
+                  Meanwhile you can use the <strong>AI Help Assistant</strong> anytime for 24/7 instant answers.
                 </p>
+                <button
+                  onClick={() => {
+                    setActiveModal(null);
+                    navigateTo('ai_help');
+                  }}
+                  className="w-full border border-cyan-400/60 text-cyan-300 font-bold py-2.5 rounded-xl text-xs uppercase"
+                >
+                  Ask AI Assistant
+                </button>
                 <button
                   onClick={() => {
                     setActiveModal(null);
@@ -558,11 +593,26 @@ export const ProfileView: React.FC = () => {
               <div>
                 <label className="text-slate-400 font-bold block mb-1">COLOR THEME</label>
                 <div className="grid grid-cols-2 gap-2">
-                  <button className="py-2 px-3 rounded-xl border border-emerald-400 bg-emerald-950/60 text-emerald-300 font-semibold text-xs">
-                    Cyber Emerald (Default)
+                  <button
+                    onClick={() => setTheme('default')}
+                    className={`py-2 px-3 rounded-xl border font-semibold text-xs ${theme === 'default' ? 'border-emerald-400 bg-emerald-950/60 text-emerald-300' : 'border-slate-800 bg-[#050c0a] text-slate-400'}`}
+                  >
+                    Cyber Emerald (Default){theme === 'default' ? ' ✓' : ''}
                   </button>
-                  <button className="py-2 px-3 rounded-xl border border-slate-800 bg-[#050c0a] text-slate-400 font-semibold text-xs">
-                    Neon Gold VIP
+                  <button
+                    onClick={() => {
+                      if (!vipActive) {
+                        showToast('VIP only', 'Neon Gold theme is for VIP members. Buy a VIP pass to unlock it.');
+                        setActiveModal(null);
+                        navigateTo('vip');
+                        return;
+                      }
+                      setTheme('gold');
+                    }}
+                    className={`py-2 px-3 rounded-xl border font-semibold text-xs flex items-center justify-center gap-1 ${theme === 'gold' ? 'border-yellow-400 bg-yellow-950/60 text-yellow-300' : 'border-slate-800 bg-[#050c0a] text-slate-400'}`}
+                  >
+                    {!vipActive && <Lock className="w-3 h-3 text-yellow-400" />}
+                    Neon Gold VIP{theme === 'gold' ? ' ✓' : ''}
                   </button>
                 </div>
               </div>

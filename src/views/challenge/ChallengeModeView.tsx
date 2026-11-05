@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Plus, Swords, Send, Lock, Flag, Trophy, X, Copy, Wallet, Flame, Users, Clock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { ImageInput } from '../../components/ImageInput';
 import { formatTs } from '../../utils/format';
 import {
   Actor, Challenge, CmCategory, CmConfig, CmFinal, CmMessage, CmResult, CM_CATEGORIES, CM_MAPS, DEFAULT_CM_CONFIG, IMGBB_HELP,
@@ -325,7 +326,7 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
                   <p className="text-[10px] text-yellow-200/80">Be honest – a false “I won” claim can get your account banned.</p>
                   <div className="grid grid-cols-2 gap-2">{(['win', 'loss'] as const).map((o) => <button key={o} onClick={() => setRes({ ...res, outcome: o })} className={`py-2 rounded-xl text-xs font-bold border ${res.outcome === o ? 'bg-cyan-400 text-slate-950 border-cyan-400' : 'text-slate-300 border-slate-700'}`}>{o === 'win' ? 'I WON' : 'I LOST'}</button>)}</div>
                   <input className={inputCls} inputMode="numeric" placeholder="My kills (optional)" value={res.kills} onChange={(e) => setRes({ ...res, kills: e.target.value.replace(/\D/g, '').slice(0, 3) })} />
-                  <input className={inputCls} placeholder="Scoreboard image URL (https://…)" value={res.proofUrl} onChange={(e) => setRes({ ...res, proofUrl: e.target.value })} />
+                  <ImageInput kind="proof" className={inputCls} placeholder="Scoreboard image URL (https://…)" value={res.proofUrl} onChange={(v) => setRes({ ...res, proofUrl: v })} />
                   <p className="text-[10px] text-slate-500">{IMGBB_HELP}</p>
                   <input className={inputCls} placeholder="Note (optional)" maxLength={300} value={res.note} onChange={(e) => setRes({ ...res, note: e.target.value })} />
                   <button disabled={busy} onClick={() => run(() => submitResult(actor, c, { outcome: res.outcome, kills: res.kills ? Number(res.kills) : undefined, proofUrl: res.proofUrl, note: res.note }), 'Result submitted.')} className={btnCls}>Submit Result</button>
@@ -344,7 +345,7 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
           <div className="w-full max-w-sm bg-[#091512] border border-red-500/60 rounded-3xl p-5 space-y-3">
             <div className="flex justify-between items-center"><h3 className="font-heading font-bold text-lg text-slate-100">Report Match</h3><button onClick={() => setRep({ ...rep, open: false })} className="text-slate-400 p-1" aria-label="Close"><X className="w-4 h-4" /></button></div>
             <textarea className={inputCls} rows={3} maxLength={400} placeholder="What went wrong? (settings changed, cheating, wrong result…)" value={rep.reason} onChange={(e) => setRep({ ...rep, reason: e.target.value })} />
-            <input className={inputCls} placeholder="Proof image URL (optional, https://…)" value={rep.proofUrl} onChange={(e) => setRep({ ...rep, proofUrl: e.target.value })} />
+            <ImageInput kind="proof" className={inputCls} placeholder="Proof image URL (optional, https://…)" value={rep.proofUrl} onChange={(v) => setRep({ ...rep, proofUrl: v })} />
             <p className="text-[10px] text-slate-500">{IMGBB_HELP}</p>
             <button disabled={busy} onClick={() => run(async () => { await raiseDispute(actor, c, rep.reason, rep.proofUrl); setRep({ open: false, reason: '', proofUrl: '' }); }, 'Report sent. Stake stays frozen until staff decide.')} className={btnCls}>Send Report</button>
           </div>
