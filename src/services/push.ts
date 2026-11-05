@@ -22,15 +22,16 @@ export function pushLogout() {
   } catch { /* ignore */ }
 }
 
-/** Admin: push to the joined players of a match. Fails silently - in-app notification still exists. */
+/** Admin / staff: push to the joined players of a match. Fails silently - in-app notification still exists. */
 export async function pushRoomToJoined(matchId: string, updated: boolean, roomId: string, roomPassword: string): Promise<void> {
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return;
-    await fetch('/api/push/room', {
+    const r = await fetch('/api/push/room', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ matchId, updated, roomId, roomPassword }),
     });
-  } catch { /* ignore */ }
+    if (!r.ok) console.warn('[push] room push failed', r.status, await r.text().catch(() => ''));
+  } catch (e) { console.warn('[push] room push error', e); }
 }

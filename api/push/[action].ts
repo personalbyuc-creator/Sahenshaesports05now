@@ -1,7 +1,7 @@
 /**
  * Push notifications through OneSignal (Vercel serverless function).
  *
- *   POST /api/push/room   { matchId, updated? }   (Authorization: Bearer <Firebase ID token>, admin only)
+ *   POST /api/push/room   { matchId, updated? }   (Authorization: Bearer <Firebase ID token>, admin or staff of that game)
  *
  * Sends a push ONLY to the players whose status is "joined" in matchParticipants/<matchId>.
  * Players are targeted by OneSignal external_id = Firebase uid (set by the app after login).
@@ -34,13 +34,22 @@ function setup(): boolean {
   } catch (e: any) { setupError = `Firebase service account is invalid: ${e?.message || e}`; return false; }
 }
 
-async function adminOnly(req: any): Promise<boolean> {
+/** Verifies the caller's Firebase login. Returns who they are, or null if the token is missing/invalid. */
+async function caller(req: any): Promise<{ uid: string; isAdmin: boolean } | null> {
   const m = /^Bearer (.+)$/.exec(String(req.headers.authorization || ''));
-  if (!m) return false;
+  if (!m) return null;
   try {
     const t = await getAuth().verifyIdToken(m[1]);
-    return String(t.email || '').toLowerCase() === ADMIN_EMAIL;   // same rule as api/cm and api/cleanup
-  } catch { return false; }
+    return { uid: t.uid, isAdmin: String(t.email || '').toLowerCase() === ADMIN_EMAIL };   // same admin rule as api/cm and api/cleanup
+  } catch { return null; }
+}
+
+/** Staff may release rooms only for the games (categories) the admin gave them - same rule as the database rules. */
+async function staffCanManageGame(uid: string, gameId: string): Promise<boolean> {
+  if (!gameId) return false;
+  const snap = await getDatabase().ref(`staff/${uid}`).get();
+  const st = snap.val() || {};
+  return st.active === true && st.cats?.[gameId] === true;
 }
 
 async function sendPush(uids: string[], title: string, message: string, data: Record<string, unknown>) {
@@ -71,7 +80,8 @@ async function sendPush(uids: string[], title: string, message: string, data: Re
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST only' });
   if (!setup()) return json(res, 500, { ok: false, error: setupError });
-  if (!(await adminOnly(req))) { console.error('[push] admin check failed'); return json(res, 403, { ok: false, error: 'Admin only.' }); }
+  const who = await caller(req);
+  if (!who) { console.error('[push] login check failed'); return json(res, 403, { ok: false, error: 'Please login again.' }); }
 
   const action = String(req.query?.action || '');
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
@@ -82,6 +92,10 @@ export default async function handler(req: any, res: any) {
     const db = getDatabase();
     const [mSnap, pSnap, rSnap] = await Promise.all([db.ref(`matches/${matchId}`).get(), db.ref(`matchParticipants/${matchId}`).get(), db.ref(`matchRooms/${matchId}`).get()]);
     if (!mSnap.exists()) return json(res, 404, { ok: false, error: 'Match not found.' });
+    if (!who.isAdmin && !(await staffCanManageGame(who.uid, String(mSnap.val()?.gameId || '')))) {
+      console.error(`[push/room] not allowed uid=${who.uid} match=${matchId}`);
+      return json(res, 403, { ok: false, error: 'Not allowed for this match.' });
+    }
     const title = String(mSnap.val()?.title || 'Match');
     const room = rSnap.val() || {};
     const roomId = String(room.roomId || body.roomId || '').trim();
