@@ -5,7 +5,7 @@
  *
  * Sends a push ONLY to the players whose status is "joined" in matchParticipants/<matchId>.
  * Players are targeted by OneSignal external_id = Firebase uid (set by the app after login).
- * The Room ID / Password are NOT put in the push text - players open the app to see them.
+ * The push text contains the Room ID and Password (read from matchRooms/<matchId>).
  *
  * Vercel environment variables needed:
  *   FIREBASE_SERVICE_ACCOUNT   (already used by the other api routes)
@@ -80,9 +80,13 @@ export default async function handler(req: any, res: any) {
     const matchId = String(body.matchId || '').trim();
     if (!matchId) return json(res, 400, { ok: false, error: 'matchId missing' });
     const db = getDatabase();
-    const [mSnap, pSnap] = await Promise.all([db.ref(`matches/${matchId}`).get(), db.ref(`matchParticipants/${matchId}`).get()]);
+    const [mSnap, pSnap, rSnap] = await Promise.all([db.ref(`matches/${matchId}`).get(), db.ref(`matchParticipants/${matchId}`).get(), db.ref(`matchRooms/${matchId}`).get()]);
     if (!mSnap.exists()) return json(res, 404, { ok: false, error: 'Match not found.' });
     const title = String(mSnap.val()?.title || 'Match');
+    const room = rSnap.val() || {};
+    const roomId = String(room.roomId || body.roomId || '').trim();
+    const roomPass = String(room.roomPassword || body.roomPassword || '').trim();
+    if (!roomId || !roomPass) return json(res, 400, { ok: false, error: 'Room ID / Password not found for this match.' });
     const uids = Object.entries((pSnap.val() || {}) as Record<string, any>)
       .filter(([, p]) => p?.status === 'joined')
       .map(([uid]) => uid);
@@ -92,7 +96,7 @@ export default async function handler(req: any, res: any) {
       const sent = await sendPush(
         uids,
         body.updated ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑',
-        `${title}: room details are ready. Open the app and join now!`,
+        `${title} room released!\nRoom ID: ${roomId}\nPassword: ${roomPass}\nJoin the custom room now!`,
         { type: 'match', matchId }
       );
       console.log(`[push/room] sent to ${sent} players`);

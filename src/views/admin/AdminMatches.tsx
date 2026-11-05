@@ -462,6 +462,13 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
             <Btn small full onClick={() => setManageId(m.id)}><Swords className="w-3.5 h-3.5" /> Manage</Btn>
             {(m.status === 'upcoming' || m.status === 'ongoing') && <Btn small tone="ghost" onClick={() => setForm(m)}><Pencil className="w-3.5 h-3.5" /></Btn>}
             <Btn small tone="ghost" onClick={() => setCopyOf(m)}><Copy className="w-3.5 h-3.5" /></Btn>
+            {(m.status === 'results' || m.status === 'cancelled') && (
+              <Btn small tone="danger" title="Delete match" onClick={async () => {
+                if (!await askConfirm(`Delete "${m.title}" permanently? (${m.status === 'results' ? 'Result' : 'Cancelled'} match)`)) return;
+                const r = await adminDeleteMatch(m);
+                toast.show(r.ok ? 'Match deleted.' : (r.error || 'Could not delete.'), !r.ok);
+              }}><Trash2 className="w-3.5 h-3.5" /></Btn>
+            )}
           </div>
         </Card>
       ))}

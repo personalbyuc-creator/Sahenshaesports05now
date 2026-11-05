@@ -23,14 +23,14 @@ export function pushLogout() {
 }
 
 /** Admin: push to the joined players of a match. Fails silently - in-app notification still exists. */
-export async function pushRoomToJoined(matchId: string, updated: boolean): Promise<void> {
+export async function pushRoomToJoined(matchId: string, updated: boolean, roomId: string, roomPassword: string): Promise<void> {
   try {
     const token = await auth.currentUser?.getIdToken();
     if (!token) return;
     await fetch('/api/push/room', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ matchId, updated }),
+      body: JSON.stringify({ matchId, updated, roomId, roomPassword }),
     });
   } catch { /* ignore */ }
 }

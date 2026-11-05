@@ -263,7 +263,7 @@ export async function adminSetRoom(match: Match, roomId: string, roomPassword: s
         )
       )
     );
-    void pushRoomToJoined(match.id, wasReleased);
+    void pushRoomToJoined(match.id, wasReleased, rid, pass);
     return { ok: true, notified: players.length };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -564,7 +564,8 @@ export async function adminDeclareResults(match: Match, rowsInput: MatchResultRo
 /** Remove an empty / cancelled match completely. */
 export async function adminDeleteMatch(match: Match): Promise<OpResult> {
   const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined' || p.status === 'joining' || p.status === 'settled');
-  if (players.length > 0 && match.status !== 'cancelled') {
+  // Finished (results declared) and cancelled matches are already settled / refunded, so they can be deleted.
+  if (players.length > 0 && match.status !== 'cancelled' && match.status !== 'results') {
     return { ok: false, error: 'This match has players. Cancel it first (everyone is refunded), then delete.' };
   }
   try {
