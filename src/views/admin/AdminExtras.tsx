@@ -3,7 +3,7 @@ import { Gift, BellRing, Ticket, Trash2, Dices, Pencil, Users } from 'lucide-rea
 import { useApp } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { PromoCode } from '../../types';
-import { adminSaveDraw, adminUpdateDraw, adminDrawWinners, adminCancelDraw, adminSavePromo, adminDeletePromo } from '../../services/payments';
+import { adminSaveDraw, adminUpdateDraw, adminDrawWinners, adminCancelDraw, adminDeleteDraw, adminSavePromo, adminDeletePromo } from '../../services/payments';
 import { broadcastNotification } from '../../services/notify';
 import { ref, set } from 'firebase/database';
 import { db } from '../../config/firebase';
@@ -96,6 +96,14 @@ export const AdminLuckyDraw: React.FC = () => {
     r.ok ? toast.show(`${r.refunded} ticket(s) refunded.`) : toast.show(r.error || 'Error', true);
   };
 
+  const removeDraw = async (d: any) => {
+    if (!await askConfirm(`Delete "${d.title}" permanently? This cannot be undone.`)) return;
+    setBusy(d.id);
+    const r = await adminDeleteDraw(d);
+    setBusy(null);
+    r.ok ? toast.show('Lucky draw deleted.') : toast.show(r.error || 'Error', true);
+  };
+
   // AUTO DRAW: jab set kiya hua time aa jaye, draw khud ho jata hai (admin/staff panel khula ho tab).
   useEffect(() => {
     const tick = async () => {
@@ -146,6 +154,7 @@ export const AdminLuckyDraw: React.FC = () => {
               <Btn small tone="danger" disabled={busy === d.id} onClick={() => cancel(d)}>Cancel</Btn>
             </div>
           )}
+          <Btn small tone="danger" full disabled={busy === d.id} onClick={() => removeDraw(d)}><Trash2 className="w-3.5 h-3.5" /> Delete draw</Btn>
           {d.status === 'resulted' && d.winnersList && d.winnersList.length > 0 && <p className="text-[11px] text-slate-400">Winners: {d.winnersList.join(', ')}</p>}
         </Card>
       ))}

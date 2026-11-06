@@ -23,7 +23,7 @@ type Tab = 'home' | 'banners' | 'links' | 'settings' | 'cats' | 'staff' | 'match
 
 /** perm: permission key a staff member needs (null = admin only) */
 const TABS: { id: Tab; label: string; icon: React.ReactNode; perm: string | null }[] = [
-  { id: 'home', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, perm: null },
+  { id: 'home', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, perm: 'overview' },
   { id: 'matches', label: 'Matches', icon: <Trophy className="w-4 h-4" />, perm: 'matches' },
   { id: 'cats', label: 'Categories', icon: <Layers className="w-4 h-4" />, perm: 'categories' },
   { id: 'money', label: 'Money', icon: <Wallet className="w-4 h-4" />, perm: 'money' },
@@ -39,11 +39,44 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode; perm: string | null
   { id: 'settings', label: 'Settings', icon: <SettingsIcon className="w-4 h-4" />, perm: null },
 ];
 
-const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
-  const { matches, games } = useApp();
-  const { challenges } = useChallenge();
+/** Money numbers – only mounted for people who may read deposits / withdrawals (admin, or staff with Money permission). */
+const MoneyPart: React.FC<{ part: 'revenue' | 'queues'; go: (t: Tab) => void }> = ({ part, go }) => {
+  const { deposits, withdrawals } = useMoneyQueues();
+  const pd = deposits.filter((d) => d.status === 'pending');
+  const pw = withdrawals.filter((w) => w.status === 'pending');
+  const totalDeposit = deposits.filter((d) => d.status === 'approved').reduce((a, d) => a + (Number(d.amount) || 0), 0);
+  const totalWithdraw = withdrawals.filter((w) => w.status === 'paid').reduce((a, w) => a + (Number(w.netAmount) || 0), 0);
+  const revenue = Math.round((totalDeposit - totalWithdraw) * 100) / 100;
+  if (part === 'revenue') {
+    return (
+      <div className="rounded-2xl border border-emerald-500/40 bg-[#091512] p-4">
+        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total revenue</p>
+        <p className={`text-3xl font-black mt-1 ${revenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>₹{revenue.toLocaleString('en-IN')}</p>
+        <p className="text-[11px] text-slate-500 mt-1">Deposits ₹{totalDeposit.toLocaleString('en-IN')} − Withdrawals ₹{totalWithdraw.toLocaleString('en-IN')}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-2.5">
+        <Stat label="Deposits to verify" value={pd.length} color={pd.length ? 'text-amber-400' : 'text-slate-300'} sub={pd.length ? `₹${pd.reduce((s, d) => s + d.amount, 0)} waiting` : 'all clear'} />
+        <Stat label="Withdrawals to pay" value={pw.length} color={pw.length ? 'text-amber-400' : 'text-slate-300'} sub={pw.length ? `₹${pw.reduce((s, w) => s + w.netAmount, 0)} to send` : 'all clear'} />
+      </div>
+      {(pd.length > 0 || pw.length > 0) && <Btn full tone="amber" onClick={() => go('money')}>Open money queue</Btn>}
+    </>
+  );
+};
+
+const UsersStat: React.FC = () => {
   const usersCount = Object.keys(useDbValue<Record<string, any>>('users').data || {}).length;
-  const cleanup = useDbValue<{ at?: number; deleted?: Record<string, number> }>('config/cleanup').data;
+  return <Stat label="Total users" value={usersCount} color="text-cyan-400" />;
+};
+
+const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
+  const { matches, games, isAdmin, can } = useApp();
+  const { challenges } = useChallenge();
+  // Staff only see the numbers their other permissions already allow (money / players / duels).
+  const cleanup = useDbValue<{ at?: number; deleted?: Record<string, number> }>(isAdmin ? 'config/cleanup' : null).data;
   const [cleaning, setCleaning] = useState(false);
   const [cleanMsg, setCleanMsg] = useState('');
   const runCleanup = async () => {
@@ -59,38 +92,28 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
     }
     setCleaning(false);
   };
-  const { deposits, withdrawals } = useMoneyQueues();
-  const pd = deposits.filter((d) => d.status === 'pending');
-  const pw = withdrawals.filter((w) => w.status === 'pending');
-  const totalDeposit = deposits.filter((d) => d.status === 'approved').reduce((a, d) => a + (Number(d.amount) || 0), 0);
-  const totalWithdraw = withdrawals.filter((w) => w.status === 'paid').reduce((a, w) => a + (Number(w.netAmount) || 0), 0);
-  const revenue = Math.round((totalDeposit - totalWithdraw) * 100) / 100;
   const live = matches.filter((m) => m.status === 'upcoming' || m.status === 'ongoing');
-  const disputes = challenges.filter((c) => c.status === 'DISPUTED').length;
+  const disputes = can('duels') ? challenges.filter((c) => c.status === 'DISPUTED').length : 0;
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-emerald-500/40 bg-[#091512] p-4">
-        <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total revenue</p>
-        <p className={`text-3xl font-black mt-1 ${revenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>₹{revenue.toLocaleString('en-IN')}</p>
-        <p className="text-[11px] text-slate-500 mt-1">Deposits ₹{totalDeposit.toLocaleString('en-IN')} − Withdrawals ₹{totalWithdraw.toLocaleString('en-IN')}</p>
-      </div>
+      {can('money') && <MoneyPart part="revenue" go={go} />}
       <div className="grid grid-cols-2 gap-2.5">
-        <Stat label="Total users" value={usersCount} color="text-cyan-400" />
+        {can('players') && <UsersStat />}
         <Stat label="Categories" value={games.length} color="text-amber-400" />
         <Stat label="Active matches" value={live.length} />
         <Stat label="Players joined" value={live.reduce((s, m) => s + (m.filledSlots || 0), 0)} color="text-cyan-400" />
-        <Stat label="Deposits to verify" value={pd.length} color={pd.length ? 'text-amber-400' : 'text-slate-300'} sub={pd.length ? `₹${pd.reduce((s, d) => s + d.amount, 0)} waiting` : 'all clear'} />
-        <Stat label="Withdrawals to pay" value={pw.length} color={pw.length ? 'text-amber-400' : 'text-slate-300'} sub={pw.length ? `₹${pw.reduce((s, w) => s + w.netAmount, 0)} to send` : 'all clear'} />
       </div>
-      {(pd.length > 0 || pw.length > 0) && <Btn full tone="amber" onClick={() => go('money')}>Open money queue</Btn>}
+      {can('money') && <MoneyPart part="queues" go={go} />}
       {disputes > 0 && <Btn full tone="danger" onClick={() => go('duels')}>⚠️ {disputes} challenge dispute(s)</Btn>}
-      <Card className="space-y-2">
-        <h4 className="text-[11px] font-bold text-cyan-400 uppercase tracking-wider">Auto cleanup (keeps the database light)</h4>
-        <p className="text-[11px] text-slate-400 leading-relaxed">Every night old notifications (24 h), wallet history & admin logs (7 days) and old finished payment records (30 days) are deleted. Matches and results are never deleted.</p>
-        <p className="text-[11px] text-slate-500">Last cleanup: {cleanup?.at ? formatTs(cleanup.at) : 'not run yet'}{cleanup?.deleted ? ` • removed ${Object.values(cleanup.deleted).reduce((a, b) => a + b, 0)} records` : ''}</p>
-        <Btn full tone="ghost" disabled={cleaning} onClick={runCleanup}>{cleaning && <Loader2 className="w-4 h-4 animate-spin" />} Clean now</Btn>
-        {cleanMsg && <p className="text-[11px] text-amber-300">{cleanMsg}</p>}
-      </Card>
+      {isAdmin && (
+        <Card className="space-y-2">
+          <h4 className="text-[11px] font-bold text-cyan-400 uppercase tracking-wider">Auto cleanup (keeps the database light)</h4>
+          <p className="text-[11px] text-slate-400 leading-relaxed">Every night old notifications (24 h), wallet history & admin logs (7 days) and old finished payment records (30 days) are deleted. Matches and results are never deleted.</p>
+          <p className="text-[11px] text-slate-500">Last cleanup: {cleanup?.at ? formatTs(cleanup.at) : 'not run yet'}{cleanup?.deleted ? ` • removed ${Object.values(cleanup.deleted).reduce((a, b) => a + b, 0)} records` : ''}</p>
+          <Btn full tone="ghost" disabled={cleaning} onClick={runCleanup}>{cleaning && <Loader2 className="w-4 h-4 animate-spin" />} Clean now</Btn>
+          {cleanMsg && <p className="text-[11px] text-amber-300">{cleanMsg}</p>}
+        </Card>
+      )}
       <Card>
         <h4 className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider mb-1.5">How match day works</h4>
         <ol className="text-[11px] text-slate-400 space-y-1 list-decimal pl-4">

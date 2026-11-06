@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { useDbValue } from '../hooks/useDb';
 import { RoomPanel, ResultsPanel, JoinModal } from '../components/MatchParts';
 import { scheduleLabel, relativeTime, toList } from '../utils/format';
+import { PrizeArrow, PrizePanel, prizePoolText } from '../components/PrizeBreakdown';
 
 export const DEFAULT_RULES = ['Record your gameplay (POV is mandatory)', 'Hack / cheat = permanent ban', 'No emulators allowed'];
 
@@ -11,6 +12,7 @@ export const MatchDetailView: React.FC = () => {
   const { matches, selectedMatchId, games, myMatches, joinMatch, totalBalance, goBack } = useApp();
   const [tab, setTab] = useState<'rules' | 'members'>('rules');
   const [joining, setJoining] = useState(false);
+  const [showPrize, setShowPrize] = useState(false);
   const match = matches.find((m) => m.id === selectedMatchId);
   const members = useDbValue<Record<string, { name: string }>>(match ? `matchMembers/${match.id}` : null).data;
 
@@ -61,13 +63,14 @@ export const MatchDetailView: React.FC = () => {
 
       {/* stats */}
       <div className="grid grid-cols-3 gap-2 px-4 -mt-3 relative z-10">
-        {[['Prize Pool', `₹${match.totalPrize}`, 'text-amber-400'], ['Per Kill', `₹${match.perKill}`, 'text-emerald-400'], ['Entry Fee', match.entryFee > 0 ? `₹${match.entryFee}` : 'FREE', 'text-slate-100']].map(([l, v, c]) => (
+        {[['Prize Pool', prizePoolText(match), 'text-amber-400'], ['Per Kill', `₹${match.perKill}`, 'text-emerald-400'], ['Entry Fee', match.entryFee > 0 ? `₹${match.entryFee}` : 'FREE', 'text-slate-100']].map(([l, v, c]) => (
           <div key={l} className="bg-[#0a1411] border border-emerald-900/60 rounded-2xl py-3 text-center shadow-lg">
             <span className="text-[9px] text-slate-400 uppercase font-bold tracking-wider block">{l}</span>
-            <span className={`text-lg font-black font-mono ${c}`}>{v}</span>
+            <span className={`text-lg font-black font-mono ${c}`}>{v}{l === 'Prize Pool' && <PrizeArrow match={match} open={showPrize} onToggle={() => setShowPrize(!showPrize)} />}</span>
           </div>
         ))}
       </div>
+      {showPrize && <div className="px-4 mt-2"><PrizePanel match={match} /></div>}
 
       {/* status banners */}
       <div className="px-4 mt-3 space-y-2">

@@ -544,6 +544,20 @@ export async function adminDrawWinners(draw: LuckyDrawItem): Promise<OpResult<{ 
   }
 }
 
+/** Deletes a lucky draw. Only allowed when no player money is tied up: finished/cancelled draws, or draws with 0 tickets sold. */
+export async function adminDeleteDraw(draw: LuckyDrawItem): Promise<OpResult> {
+  if (draw.status === 'upcoming' && (Number(draw.soldTickets) || 0) > 0) {
+    return { ok: false, error: 'Tickets are sold. Press Cancel first (it refunds every player), then delete.' };
+  }
+  try {
+    await remove(ref(db, `luckyDraws/${draw.id}`));
+    void remove(ref(db, `luckyTickets/${draw.id}`)).catch(() => {});   // admin only; staff just leave the old ticket records
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
 export async function adminCancelDraw(draw: LuckyDrawItem): Promise<OpResult<{ refunded: number }>> {
   if (draw.status === 'resulted') return { ok: false, error: 'Draw already resulted.' };
   const snap = await get(ref(db, `luckyTickets/${draw.id}`));

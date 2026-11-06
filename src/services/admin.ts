@@ -101,6 +101,7 @@ export async function adminUnbanUser(uid: string, name: string): Promise<OpResul
 
 /* ------------------------------------ staff ------------------------------------ */
 export const PERM_LIST: { key: string; label: string; hint: string }[] = [
+  { key: 'overview', label: 'Overview', hint: 'see the Overview dashboard (only the numbers their other permissions allow)' },
   { key: 'matches', label: 'Matches', hint: 'create / run matches of the ticked categories' },
   { key: 'categories', label: 'Categories', hint: 'add, edit, delete game categories' },
   { key: 'money', label: 'Money', hint: 'see deposits & withdrawals only' },
@@ -177,6 +178,21 @@ export async function adminUpdateStaff(s: StaffDoc, patch: Partial<Pick<StaffDoc
     if (patch.categories) await set(ref(db, `staff/${s.uid}/cats`), upd.cats);
     if (patch.perms) await set(ref(db, `staff/${s.uid}/perms`), upd.perms);
     void logAudit('staff.update', `${s.name}: ${Object.keys(patch).join(', ')}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/**
+ * Removes the STAFF ROLE only. The person's login account is not touched – they just lose every
+ * staff permission and can no longer open the staff panel. (Their Firebase login stays, so they can
+ * still use the app as a normal player.)
+ */
+export async function adminDeleteStaff(s: StaffDoc): Promise<OpResult> {
+  try {
+    await remove(ref(db, `staff/${s.uid}`));
+    void logAudit('staff.delete', `${s.name} (${s.email}) – staff role removed`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

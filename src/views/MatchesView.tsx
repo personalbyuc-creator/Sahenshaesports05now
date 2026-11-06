@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { RoomPanel, ResultsPanel, JoinModal } from '../components/MatchParts';
 import { scheduleLabel, relativeTime } from '../utils/format';
+import { PrizeArrow, PrizePanel, prizePoolText } from '../components/PrizeBreakdown';
 
 const useNow = (ms = 30000) => {
   const [now, setNow] = useState(Date.now());
@@ -16,6 +17,7 @@ const useNow = (ms = 30000) => {
 };
 
 export const MatchesView: React.FC = () => {
+  const [openPrize, setOpenPrize] = useState<string | null>(null);
   const { matches, selectedGameId, joinMatch, myMatches, totalBalance, games, openMatch } = useApp();
   const now = useNow();
   const [tab, setTab] = useState<'Upcoming' | 'Ongoing' | 'Results'>('Upcoming');
@@ -120,9 +122,10 @@ export const MatchesView: React.FC = () => {
                     </div>
                     <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800">
                       <span className="text-[9px] text-slate-400 uppercase font-semibold block">Prize Pool</span>
-                      <span className="font-black text-amber-400 text-sm">₹{match.totalPrize}</span>
+                      <span className="font-black text-amber-400 text-sm">{prizePoolText(match)}<PrizeArrow match={match} open={openPrize === match.id} onToggle={() => setOpenPrize(openPrize === match.id ? null : match.id)} /></span>
                     </div>
                   </div>
+                  {openPrize === match.id && <PrizePanel match={match} />}
 
                   {cancelled ? (
                     <div className="mt-3 rounded-xl border border-red-500/30 bg-red-950/30 px-3 py-2.5 text-xs space-y-1">

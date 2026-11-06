@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { Search, UserPlus, ShieldCheck, Activity, Sparkles, KeyRound, Power, Pencil, Loader2 } from 'lucide-react';
+import { Search, UserPlus, ShieldCheck, Activity, Sparkles, KeyRound, Power, Pencil, Loader2, Trash2 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useDbList } from '../../hooks/useDb';
-import { adminCreateStaff, adminUpdateStaff, adminStaffPasswordReset, generatePassword, PERM_LIST, StaffDoc, GameDoc } from '../../services/admin';
-import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, SearchBox, matchesQuery } from './ui';
+import { adminCreateStaff, adminUpdateStaff, adminStaffPasswordReset, adminDeleteStaff, generatePassword, PERM_LIST, StaffDoc, GameDoc } from '../../services/admin';
+import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, SearchBox, matchesQuery, askConfirm } from './ui';
 
 interface AuditRow { id: string; action: string; detail: string; actorName: string; role: string; time: string; createdAt: number }
 
@@ -94,6 +94,7 @@ export const AdminStaff: React.FC = () => {
                 <Btn small tone="ghost" onClick={() => openEdit(s)}><Pencil className="w-3.5 h-3.5" /> Edit</Btn>
                 <Btn small tone={s.active ? 'danger' : 'primary'} onClick={async () => { const r = await adminUpdateStaff(s, { active: !s.active }); toast.show(r.ok ? (s.active ? 'Staff disabled – cannot login.' : 'Staff enabled.') : r.error || 'Failed', !r.ok); }}><Power className="w-3.5 h-3.5" /> {s.active ? 'Disable' : 'Enable'}</Btn>
                 <Btn small tone="amber" onClick={async () => { const r = await adminStaffPasswordReset(s.email); toast.show(r.ok ? `Reset link sent to ${s.email}` : r.error || 'Failed', !r.ok); }}><KeyRound className="w-3.5 h-3.5" /> Reset</Btn>
+                <Btn small tone="danger" full className="col-span-3" onClick={async () => { if (!await askConfirm(`Remove ${s.name} from staff? All staff permissions are deleted permanently. Their login account stays (they become a normal player).`)) return; const r = await adminDeleteStaff(s); toast.show(r.ok ? 'Staff removed.' : r.error || 'Failed', !r.ok); }}><Trash2 className="w-3.5 h-3.5" /> Delete staff</Btn>
               </div>
             </Card>
           ))}

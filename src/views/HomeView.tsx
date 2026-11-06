@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { prizePoolText } from '../components/PrizeBreakdown';
 import { DollarSign, Trophy, Wallet, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { HomeBanners } from '../components/HomeBanners';
@@ -138,7 +139,7 @@ export const HomeView: React.FC = () => {
                 <div className="text-right flex items-center gap-2">
                   <div>
                     <span className="text-[10px] text-slate-400 block">Pool</span>
-                    <span className="text-xs font-bold text-amber-400">₹{match.totalPrize}</span>
+                    <span className="text-xs font-bold text-amber-400">{prizePoolText(match)}</span>
                   </div>
                   <ChevronRight className="w-4 h-4 text-slate-500" />
                 </div>
