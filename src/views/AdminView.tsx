@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldCheck, MailWarning, Swords, Wallet, Users, Trophy, Store, Gift, Ticket, Bell, LayoutDashboard, Loader2, LogOut, Layers, ShieldHalf, Image as ImageIcon, Link2, Settings as SettingsIcon } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useChallenge } from '../context/ChallengeContext';
@@ -72,6 +72,53 @@ const UsersStat: React.FC = () => {
   return <Stat label="Total users" value={usersCount} color="text-cyan-400" />;
 };
 
+/** Total users + income + revenue. Comes from /api/stats so staff with ONLY the Overview permission can see it without opening Deposits / Withdrawals. */
+const StatsPanel: React.FC = () => {
+  const { can } = useApp();
+  const [st, setSt] = useState<{ totalUsers: number; income: number; payout: number; revenue: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = async () => {
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      const res = await fetch('/api/stats', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const j = await res.json().catch(() => null);
+      if (j?.ok) { setSt(j); setFailed(false); } else setFailed(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+  useEffect(() => { void load(); }, []);
+  const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  if (st) {
+    return (
+      <div className="space-y-2.5">
+        <div className="rounded-2xl border border-emerald-500/40 bg-[#091512] p-4">
+          <div className="flex items-center justify-between">
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total revenue</p>
+            <button onClick={load} className="text-[10px] text-slate-500 hover:text-emerald-400">↻ refresh</button>
+          </div>
+          <p className={`text-3xl font-black mt-1 ${st.revenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{inr(st.revenue)}</p>
+          <p className="text-[11px] text-slate-500 mt-1">Income {inr(st.income)} − Paid out {inr(st.payout)}</p>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5">
+          <Stat label="Total users" value={st.totalUsers} color="text-cyan-400" />
+          <Stat label="Total income" value={inr(st.income)} color="text-emerald-400" />
+        </div>
+      </div>
+    );
+  }
+  // Server numbers not reachable (e.g. local preview): fall back to direct reads for those who are allowed to read them.
+  if (failed) {
+    return (
+      <>
+        {can('money') && <MoneyPart part="revenue" go={() => {}} />}
+        {can('players') && <div className="grid grid-cols-2 gap-2.5"><UsersStat /></div>}
+      </>
+    );
+  }
+  return <div className="rounded-2xl border border-slate-800 bg-[#091512] p-4 text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading numbers…</div>;
+};
+
 const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
   const { matches, games, isAdmin, can } = useApp();
   const { challenges } = useChallenge();
@@ -96,9 +143,8 @@ const Overview: React.FC<{ go: (t: Tab) => void }> = ({ go }) => {
   const disputes = can('duels') ? challenges.filter((c) => c.status === 'DISPUTED').length : 0;
   return (
     <div className="space-y-3">
-      {can('money') && <MoneyPart part="revenue" go={go} />}
+      <StatsPanel />
       <div className="grid grid-cols-2 gap-2.5">
-        {can('players') && <UsersStat />}
         <Stat label="Categories" value={games.length} color="text-amber-400" />
         <Stat label="Active matches" value={live.length} />
         <Stat label="Players joined" value={live.reduce((s, m) => s + (m.filledSlots || 0), 0)} color="text-cyan-400" />

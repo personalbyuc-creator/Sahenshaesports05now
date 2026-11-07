@@ -176,7 +176,21 @@ async function buy(uid: string, body: any) {
   await logTx(uid, id, `VIP Pass (${label} • ${days} days)`, price, 'match_fee', false).catch(() => {});
   await notify(uid, id, 'VIP activated 👑', `Your ${label} VIP pass is active until ${stamp(until)}. ₹${price} was taken from your wallet.`).catch(() => {});
   await db.ref(`vipPurchases/${uid}/${id}`).set({ id, uid, plan, days, price, until, createdAt: now }).catch(() => {});
+  await syncPublic(uid).catch(() => {});
   return { status: 200, body: { ok: true, vipUntil: until, days, price, message: `VIP activated for ${days} days!` } };
+}
+
+/** Copies the SAFE, public parts of a profile (photo + VIP state) to publicProfiles/{uid} so the leaderboard can show them to everyone. */
+async function syncPublic(uid: string) {
+  const db = getDatabase();
+  const p = (await db.ref(`users/${uid}/profile`).get()).val() || {};
+  const avatar = typeof p.avatarUrl === 'string' && p.avatarUrl.length > 0 && p.avatarUrl.length < 2000 ? p.avatarUrl : null;
+  await db.ref(`publicProfiles/${uid}`).set({
+    avatarUrl: avatar,
+    isVip: p.isVip === true,
+    vipDaysLeft: num(p.vipDaysLeft),
+    vipUntil: num(p.vipUntil) || null,
+  });
 }
 
 export default async function handler(req: any, res: any) {
@@ -188,6 +202,10 @@ export default async function handler(req: any, res: any) {
   const action = String(req.query?.action || '');
   try {
     if ((await getDatabase().ref(`bans/${uid}`).get()).exists()) return json(res, 403, { ok: false, error: 'Account restricted.' });
+    if (action === 'sync') {
+      await syncPublic(uid);
+      return json(res, 200, { ok: true });
+    }
     const r = action === 'buy' ? await buy(uid, readBody(req)) : { status: 404, body: { ok: false, error: 'Not found' } };
     return json(res, r.status, r.body);
   } catch (e: any) {

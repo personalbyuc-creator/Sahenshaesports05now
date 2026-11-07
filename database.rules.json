@@ -284,6 +284,12 @@
       ".read": "auth != null",
       ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/categories').val() === true)"
     },
+    "publicProfiles": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/players').val() === true)"
+      }
+    },
     "bans": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/players').val() === true)",
       "$uid": {

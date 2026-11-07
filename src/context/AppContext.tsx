@@ -48,7 +48,7 @@ import { joinMatchTx } from '../services/matches';
 import { createGatewayOrder, verifyGatewayOrder, openZapPayment } from '../services/zapupi';
 import { readStaff, StaffDoc, GameDoc } from '../services/admin';
 import { claimSignupBonus, checkPromoOnServer } from '../services/bonus';
-import { buyVipPass, VipPlan } from '../services/vip';
+import { buyVipPass, syncPublicProfile, VipPlan } from '../services/vip';
 import { captureReferralFromUrl, getPendingReferral, clearPendingReferral, claimReferral, checkReferral } from '../services/referral';
 import { setAuditActor } from '../services/audit';
 import {
@@ -265,6 +265,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Auth
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const publicSyncedFor = useRef<string>('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
 
@@ -609,6 +610,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           }
           const d = snap.val();
           if (d.profile) setUser(d.profile as UserProfile);
+          if (d.profile && publicSyncedFor.current !== uid) {
+            publicSyncedFor.current = uid;
+            void syncPublicProfile();
+          }
           setDepositBalance(num(d.depositBalance));
           setWinningsBalance(num(d.winningsBalance));
           setBonusBalance(num(d.bonusBalance));

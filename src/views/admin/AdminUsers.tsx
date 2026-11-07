@@ -68,6 +68,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
   const setVip = async (on: boolean) => {
     try {
       await update(ref(db, `users/${u.uid}/profile`), { isVip: on, vipDaysLeft: on ? 30 : 0, vipUntil: on ? Date.now() + 30 * 86400000 : null });
+      await update(ref(db, `publicProfiles/${u.uid}`), { isVip: on, vipDaysLeft: on ? 30 : 0, vipUntil: on ? Date.now() + 30 * 86400000 : null }).catch(() => {});
       void logAudit(on ? 'vip.grant' : 'vip.remove', p?.name || u.uid);
       toast(on ? 'VIP granted for 30 days.' : 'VIP removed.');
     } catch (e: any) {

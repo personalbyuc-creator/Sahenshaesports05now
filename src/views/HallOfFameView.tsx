@@ -10,13 +10,22 @@ import {
   ChevronRight,
   Medal,
   Award,
+  Crown,
 } from 'lucide-react';
 import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
+import { useDbValue } from '../hooks/useDb';
+import { vipStatus } from '../utils/format';
 import { LeaderboardPlayer, MatchResultRow } from '../types';
 
 export const HallOfFameView: React.FC = () => {
-  const { user, matches, firebaseUser } = useApp();
+  const { user, matches, firebaseUser, vipActive } = useApp();
+  // public photo + VIP state of every player (written by the server, see api/vip/sync)
+  const publicProfiles = useDbValue<Record<string, { avatarUrl?: string; isVip?: boolean; vipDaysLeft?: number; vipUntil?: number }>>('publicProfiles').data || {};
+  const extra = (uid: string): { avatarUrl?: string; isVip: boolean } =>
+    uid === firebaseUser?.uid
+      ? { avatarUrl: user?.avatarUrl || undefined, isVip: vipActive }
+      : { avatarUrl: publicProfiles[uid]?.avatarUrl || undefined, isVip: vipStatus(publicProfiles[uid]).active };
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showRewardsModal, setShowRewardsModal] = useState(false);
 
@@ -69,13 +78,14 @@ export const HallOfFameView: React.FC = () => {
       metricValue: format(value(r)),
       avatarBg: gradFor(r.uid),
       isCurrentUser: r.uid === myUid,
+      ...extra(r.uid),
     }));
     if (myUid && !top.some((p) => p.isCurrentUser)) {
       const idx = ranked.findIndex((r) => r.uid === myUid);
       if (idx >= 0) {
-        top.push({ rank: idx + 1, name: user?.name || 'You', metric: label, metricValue: format(value(ranked[idx])), avatarBg: gradFor(myUid), isCurrentUser: true });
+        top.push({ rank: idx + 1, name: user?.name || 'You', metric: label, metricValue: format(value(ranked[idx])), avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) });
       } else if (myFallback) {
-        top.push({ rank: 0, name: user?.name || 'You', metric: label, metricValue: myFallback.text, avatarBg: gradFor(myUid), isCurrentUser: true });
+        top.push({ rank: 0, name: user?.name || 'You', metric: label, metricValue: myFallback.text, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) });
       }
     }
     return top;
@@ -89,8 +99,8 @@ export const HallOfFameView: React.FC = () => {
     'MOST MATCHES': build('Matches', (r) => r.matches, (n) => `${n} Played`),
     'TOP EARNINGS': build('Earnings', (r) => r.earned, inr),
     // Login streak and referral counts are private per player – only your own real value can be shown.
-    'LOGIN STREAK': user && user.loginStreak > 0 ? [{ rank: 0, name: user.name, metric: 'Streak', metricValue: `${user.loginStreak} Days`, avatarBg: gradFor(myUid), isCurrentUser: true }] : [],
-    'TOP REFERRALS': user && user.friendsInvited > 0 ? [{ rank: 0, name: user.name, metric: 'Referrals', metricValue: `${user.friendsInvited} Friends`, avatarBg: gradFor(myUid), isCurrentUser: true }] : [],
+    'LOGIN STREAK': user && user.loginStreak > 0 ? [{ rank: 0, name: user.name, metric: 'Streak', metricValue: `${user.loginStreak} Days`, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) }] : [],
+    'TOP REFERRALS': user && user.friendsInvited > 0 ? [{ rank: 0, name: user.name, metric: 'Referrals', metricValue: `${user.friendsInvited} Friends`, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) }] : [],
     'WEEKLY LEADERBOARD': build('Weekly', (r) => r.weekly, inr),
     'OVERALL LEADERBOARD': build('All-Time', (r) => r.earned, inr),
   };
@@ -265,14 +275,24 @@ export const HallOfFameView: React.FC = () => {
                     >
                       {player.rank > 0 ? `#${player.rank}` : '—'}
                     </span>
-                    <div
-                      className={`w-9 h-9 rounded-full bg-gradient-to-tr ${player.avatarBg} flex items-center justify-center font-bold text-xs text-white shadow-sm`}
-                    >
-                      {player.name.slice(0, 2).toUpperCase()}
+                    <div className="relative shrink-0">
+                      <div
+                        className={`w-9 h-9 rounded-full overflow-hidden bg-gradient-to-tr ${player.avatarBg} flex items-center justify-center font-bold text-xs text-white shadow-sm ${
+                          player.isVip ? 'ring-2 ring-yellow-400 shadow-[0_0_12px_rgba(250,204,21,0.8)] animate-pulse' : ''
+                        }`}
+                      >
+                        {player.avatarUrl ? (
+                          <img src={player.avatarUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="w-full h-full object-cover" />
+                        ) : (
+                          player.name.slice(0, 2).toUpperCase()
+                        )}
+                      </div>
+                      {player.isVip && <Crown className="absolute -top-2 -right-1.5 w-4 h-4 text-yellow-300 fill-yellow-400 drop-shadow-[0_0_4px_rgba(250,204,21,0.9)]" />}
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-slate-100 block">
+                      <span className={`text-xs font-semibold block ${player.isVip ? 'text-yellow-300' : 'text-slate-100'}`}>
                         {player.name} {player.isCurrentUser && '(You)'}
+                        {player.isVip && <span className="ml-1.5 align-middle text-[8px] font-black tracking-wider px-1.5 py-0.5 rounded bg-yellow-400/20 border border-yellow-400/60 text-yellow-300">VIP</span>}
                       </span>
                       <span className="text-[10px] text-slate-400">{player.metric}</span>
                     </div>

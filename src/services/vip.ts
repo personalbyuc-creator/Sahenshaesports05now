@@ -3,6 +3,17 @@ import { auth } from '../config/firebase';
 
 export type VipPlan = 'weekly' | 'monthly';
 
+/** Publishes your profile photo + VIP state so other players see them on the leaderboard. Safe to call any time. */
+export async function syncPublicProfile(): Promise<void> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return;
+    await fetch('/api/vip/sync', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
+  } catch {
+    /* cosmetic only – ignore */
+  }
+}
+
 export async function buyVipPass(plan: VipPlan): Promise<{ ok: boolean; message: string }> {
   try {
     const token = await auth.currentUser?.getIdToken();

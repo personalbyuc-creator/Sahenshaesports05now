@@ -32,6 +32,7 @@ import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { SocialLinksSection } from '../components/SocialLinksSection';
 import { uploadImage } from '../services/upload';
+import { syncPublicProfile } from '../services/vip';
 
 export const ProfileView: React.FC = () => {
   const { user, logout, navigateTo, can, isAdmin, adminNeedsVerification, isStaff, vipActive, vipDaysLeft, firebaseUser, myMatches, matches, totalBalance, unreadCount, showToast, theme, setTheme } = useApp();
@@ -48,6 +49,7 @@ export const ProfileView: React.FC = () => {
     try {
       const url = await uploadImage(file, 'avatar');
       await update(ref(db, `users/${firebaseUser.uid}/profile`), { avatarUrl: url });
+      void syncPublicProfile();
       showToast('Photo updated', 'Your profile photo is changed.');
     } catch (e: any) {
       showToast('Upload failed', e?.message || 'Could not upload the photo. Please try again.');

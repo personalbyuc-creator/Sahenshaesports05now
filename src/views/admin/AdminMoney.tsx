@@ -84,7 +84,7 @@ export const AdminMoney: React.FC = () => {
           <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Recent history</h4>
           {histD.map((d) => (
             <div key={d.id} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{d.name} • ₹{d.amount}</span><span className="text-[10px] text-slate-500 font-mono">{d.utr}</span></div>
+              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{d.name} • ₹{d.amount}</span><span className="text-[10px] text-slate-500 font-mono block">{d.utr}</span><span className="text-[10px] text-slate-500 block">🕒 {formatTs(d.createdAt)}{d.resolvedAt ? ` • done ${formatTs(d.resolvedAt)}` : ''}</span></div>
               <Badge color={d.status === 'approved' ? 'green' : 'red'}>{d.status}</Badge>
             </div>
           ))}
@@ -127,7 +127,7 @@ export const AdminMoney: React.FC = () => {
           <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Recent history</h4>
           {histW.map((w) => (
             <div key={w.id} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{w.name} • ₹{w.amount}</span><span className="text-[10px] text-slate-500 font-mono truncate block">{w.address}</span></div>
+              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{w.name} • ₹{w.amount}</span><span className="text-[10px] text-slate-500 font-mono truncate block">{w.address}</span><span className="text-[10px] text-slate-500 block">🕒 {formatTs(w.createdAt)}{w.resolvedAt ? ` • done ${formatTs(w.resolvedAt)}` : ''}</span></div>
               <Badge color={w.status === 'paid' ? 'green' : 'red'}>{w.status}</Badge>
             </div>
           ))}

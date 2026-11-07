@@ -175,6 +175,10 @@ export interface LeaderboardPlayer {
   metricValue: string | number;
   avatarBg: string;
   isCurrentUser?: boolean;
+  /** profile photo (public) */
+  avatarUrl?: string;
+  /** true while the player's VIP pass is active */
+  isVip?: boolean;
 }
 
 export interface ChatMessage {
