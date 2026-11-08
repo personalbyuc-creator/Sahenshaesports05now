@@ -56,19 +56,21 @@ export const SpinToWinView: React.FC = () => {
         setIsSpinning(false);
         setWinResult(targetSegment);
 
-        if (targetSegment.type === 'mega_jackpot' || targetSegment.type === 'mini_jackpot') {
+        if (targetSegment.type === 'mega_jackpot') {
           sound.playJackpot();
-        } else {
+        } else if (targetSegment.value > 0) {
           sound.playCoin();
         }
 
-        // Trigger victory confetti
-        confetti({
-          particleCount: 80,
-          spread: 70,
-          origin: { y: 0.6 },
-          colors: ['#00e599', '#00f2fe', '#f59e0b', '#ec4899'],
-        });
+        // Victory confetti only when something was won
+        if (targetSegment.value > 0) {
+          confetti({
+            particleCount: targetSegment.type === 'mega_jackpot' ? 220 : 80,
+            spread: 70,
+            origin: { y: 0.6 },
+            colors: ['#00e599', '#00f2fe', '#f59e0b', '#ec4899'],
+          });
+        }
       }, 4500);
     } catch (err: unknown) {
       setIsSpinning(false);
@@ -169,7 +171,7 @@ export const SpinToWinView: React.FC = () => {
                   <g key={seg.id}>
                     <path d={`M50 50 L${x0} ${y0} A50 50 0 0 1 ${x1} ${y1} Z`} fill={seg.color} stroke="#0b1220" strokeWidth="0.5" />
                     <g transform={`translate(${tx}, ${ty}) rotate(${mid})`}>
-                      <text x="0" y="3.5" fill="#ffffff" fontSize="10" fontWeight="900" textAnchor="middle">{seg.label}</text>
+                      <text x="0" y="2.2" fill="#ffffff" fontSize={seg.label.length > 2 ? 5.2 : 10} fontWeight="900" textAnchor="middle">{seg.label}</text>
                     </g>
                   </g>
                 );
@@ -205,26 +207,34 @@ export const SpinToWinView: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-xs bg-[#091512] border-2 border-emerald-400 rounded-3xl p-6 text-center shadow-[0_0_30px_rgba(16,229,165,0.4)] space-y-4">
             <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/80 flex items-center justify-center">
-              <Award className="w-10 h-10 text-emerald-400" />
+              {winResult.value > 0 ? <Award className="w-10 h-10 text-emerald-400" /> : <span className="text-3xl">🍀</span>}
             </div>
 
-            <div>
-              <span className="text-[10px] text-emerald-400 font-bold tracking-widest uppercase">
-                Congratulations!
-              </span>
-              <h3 className="font-heading font-black text-2xl text-slate-100 mt-1">
-                You Won {winResult.value} Coins!
-              </h3>
-              <p className="text-xs text-slate-300 mt-1">
-                ₹{winResult.value} has been added to your Bonus wallet.
-              </p>
-            </div>
+            {winResult.value > 0 ? (
+              <div>
+                <span className="text-[10px] text-emerald-400 font-bold tracking-widest uppercase">
+                  {winResult.type === 'mega_jackpot' ? '🎉 MEGA JACKPOT! 🎉' : 'Congratulations!'}
+                </span>
+                <h3 className="font-heading font-black text-2xl text-slate-100 mt-1">
+                  You Won ₹{winResult.value}!
+                </h3>
+                <p className="text-xs text-slate-300 mt-1">
+                  ₹{winResult.value} has been added to your Bonus wallet.
+                </p>
+              </div>
+            ) : (
+              <div>
+                <span className="text-[10px] text-slate-400 font-bold tracking-widest uppercase">No Luck</span>
+                <h3 className="font-heading font-black text-2xl text-slate-100 mt-1">Better luck next time!</h3>
+                <p className="text-xs text-slate-300 mt-1">Play more matches to earn another free spin.</p>
+              </div>
+            )}
 
             <button
               onClick={() => setWinResult(null)}
               className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold py-3 rounded-xl text-xs uppercase tracking-wider"
             >
-              Collect & Continue
+              {winResult.value > 0 ? 'Collect & Continue' : 'OK'}
             </button>
           </div>
         </div>

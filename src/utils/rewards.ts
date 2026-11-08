@@ -7,19 +7,25 @@ export interface WheelSegment {
   id: string;
   label: string;
   value: number;
-  type: 'coins' | 'mini_jackpot' | 'mega_jackpot';
+  type: 'no_luck' | 'coins' | 'mini_jackpot' | 'mega_jackpot';
   color: string;
-  weight: number; // probability weight
+  weight: number; // probability weight (all weights add up to 100 = percent chance)
 }
 
+/**
+ * Spin wheel (8 slices). The SERVER picks the result (api/bonus/spin) with the same weights, so keep both lists identical.
+ *   No Luck 50%  |  ₹1 22%  |  ₹2 15%  |  ₹3 8%  |  ₹4 4%  |  Mega Jackpot ₹7 only 1%
+ * Average payout = ₹0.99 per spin. Everything is credited to the Bonus wallet.
+ */
 export const WHEEL_SEGMENTS: WheelSegment[] = [
-  // Small rewards only: mostly ₹1 / ₹2, ₹3 is rare. Everything is credited to the Bonus wallet.
-  { id: 'a1', label: '1', value: 1, type: 'coins', color: '#64748b', weight: 28 },
-  { id: 'a2', label: '2', value: 2, type: 'coins', color: '#06b6d4', weight: 18 },
-  { id: 'b1', label: '1', value: 1, type: 'coins', color: '#10b981', weight: 28 },
-  { id: 'b2', label: '2', value: 2, type: 'coins', color: '#f97316', weight: 18 },
-  { id: 'c3', label: '3', value: 3, type: 'coins', color: '#eab308', weight: 5 },
-  { id: 'c1', label: '1', value: 1, type: 'coins', color: '#ec4899', weight: 3 },
+  { id: 'nl1', label: 'NO LUCK', value: 0, type: 'no_luck', color: '#334155', weight: 17 },
+  { id: 'r1', label: '1', value: 1, type: 'coins', color: '#10b981', weight: 22 },
+  { id: 'nl2', label: 'NO LUCK', value: 0, type: 'no_luck', color: '#475569', weight: 17 },
+  { id: 'r2', label: '2', value: 2, type: 'coins', color: '#06b6d4', weight: 15 },
+  { id: 'nl3', label: 'NO LUCK', value: 0, type: 'no_luck', color: '#334155', weight: 16 },
+  { id: 'r3', label: '3', value: 3, type: 'coins', color: '#eab308', weight: 8 },
+  { id: 'r4', label: '4', value: 4, type: 'coins', color: '#f97316', weight: 4 },
+  { id: 'mega', label: 'JACKPOT 7', value: 7, type: 'mega_jackpot', color: '#ec4899', weight: 1 },
 ];
 
 /**
@@ -55,7 +61,7 @@ export function pickWheelSegment(randomFloat = Math.random()): WheelSegment {
     }
     threshold -= segment.weight;
   }
-  return WHEEL_SEGMENTS[1]; // fallback 1 coin
+  return WHEEL_SEGMENTS[0]; // fallback: No Luck
 }
 
 /**
@@ -130,14 +136,21 @@ export interface WithdrawalFeeCalculation {
 }
 
 /** Tax (in %) taken from an Instant withdrawal. VIP members never pay it. Change the number here to change the tax. */
-export const INSTANT_TAX_PERCENT = 2;
+export const INSTANT_TAX_PERCENT = 4;
+
+/** Keeps a (possibly admin-edited) tax % inside a safe range. */
+export const safeTaxPercent = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(50, Math.max(0, n)) : INSTANT_TAX_PERCENT;
+};
 
 /**
  * Calculates withdrawal charges:
  * Standard withdrawal: ₹0 tax, paid in 4-6 hours (never later than 24 hours)
  * Instant withdrawal: tax of INSTANT_TAX_PERCENT for normal users (₹0 for VIP), paid in 1-2 hours
  */
-export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false): WithdrawalFeeCalculation {
+export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false, taxPercent: number = INSTANT_TAX_PERCENT): WithdrawalFeeCalculation {
+  const pct = safeTaxPercent(taxPercent);
   if (isNaN(amount) || amount <= 0) {
     return { fee: 0, netAmount: 0, ratePercent: 0, isInstant, etaText: 'N/A' };
   }
@@ -153,12 +166,12 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip
   if (isVip) {
     return { fee: 0, netAmount: amount, ratePercent: 0, isInstant: true, etaText: '⚡ Within 1-2 Hours (Instant • VIP: 0% tax)' };
   }
-  const fee = Math.max(1, Math.round((amount * INSTANT_TAX_PERCENT) / 100));
+  const fee = pct > 0 ? Math.max(1, Math.round((amount * pct) / 100)) : 0;
   const netAmount = amount - fee;
   return {
     fee,
     netAmount,
-    ratePercent: INSTANT_TAX_PERCENT,
+    ratePercent: pct,
     isInstant: true,
     etaText: '⚡ Within 1-2 Hours (Instant)',
   };

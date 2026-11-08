@@ -14,6 +14,7 @@ export const WalletView: React.FC = () => {
     bonusBalance,
     totalBalance,
     vipActive,
+    withdrawalConfig,
     navigateTo,
     transactions,
     startGatewayDeposit,
@@ -83,7 +84,7 @@ export const WalletView: React.FC = () => {
     if (promoBusy) return;
     if (!(withdrawAmount > 0)) return setWdPromoMsg({ text: 'Enter the withdrawal amount first.', error: true });
     setPromoBusy(true);
-    const baseFee = calculateWithdrawalFee(withdrawAmount, isInstantWithdraw, vipActive).fee;
+    const baseFee = calculateWithdrawalFee(withdrawAmount, isInstantWithdraw, vipActive, withdrawalConfig.instantTaxPercent).fee;
     const q = await checkPromo(wdPromo, 'withdrawal', withdrawAmount, baseFee);
     setPromoBusy(false);
     if (!q.ok) {
@@ -671,7 +672,7 @@ export const WalletView: React.FC = () => {
                     </span>
                   ) : isInstantWithdraw ? (
                     <span className="font-bold text-amber-400 font-mono">
-                      {calculateWithdrawalFee(withdrawAmount, true).ratePercent}% (₹{calculateWithdrawalFee(withdrawAmount, true).fee.toFixed(2)}) • You get ₹{calculateWithdrawalFee(withdrawAmount, true).netAmount.toFixed(2)}
+                      {calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).ratePercent}% (₹{calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).fee.toFixed(2)}) • You get ₹{calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).netAmount.toFixed(2)}
                     </span>
                   ) : (
                     <span className="font-bold text-emerald-400 font-mono">

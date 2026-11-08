@@ -6,7 +6,7 @@ import { db } from '../config/firebase';
 import { friendlyError, OpResult } from './wallet';
 import { logAudit } from './audit';
 import { makeId } from '../utils/format';
-import type { BannerItem, SocialLink, ReferralConfig, BonusConfig, VipConfig } from '../types';
+import type { BannerItem, SocialLink, ReferralConfig, BonusConfig, VipConfig, WithdrawalConfig } from '../types';
 
 /* ------------------------------ games / categories ------------------------------ */
 export interface GameDoc {
@@ -357,6 +357,20 @@ export async function adminSaveVipConfig(c: VipConfig): Promise<OpResult> {
   try {
     await set(ref(db, 'config/vip'), clean);
     void logAudit('vip.config', `weekly ₹${clean.weeklyPrice}/${clean.weeklyDays}d, monthly ₹${clean.monthlyPrice}/${clean.monthlyDays}d${clean.enabled ? '' : ' (OFF)'}`);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
+/** Instant-withdrawal tax % (config/withdrawal). The database rules enforce it, so a player cannot send a lower fee. */
+export async function adminSaveWithdrawalConfig(c: WithdrawalConfig): Promise<OpResult> {
+  const pct = Number(c.instantTaxPercent);
+  if (!Number.isFinite(pct) || pct < 0 || pct > 20) return { ok: false, error: 'Tax % must be between 0 and 20.' };
+  const clean: WithdrawalConfig = { instantTaxPercent: Math.round(pct * 100) / 100 };
+  try {
+    await set(ref(db, 'config/withdrawal'), clean);
+    void logAudit('withdrawal.config', `instant withdrawal tax ${clean.instantTaxPercent}%`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

@@ -23,12 +23,14 @@ import {
   BonusEntry,
   VipConfig,
   DEFAULT_VIP,
+  WithdrawalConfig,
+  DEFAULT_WITHDRAWAL,
   DepositRequest,
   GatewayOrder,
   WithdrawalRequest,
   PromoQuote,
 } from '../types';
-import { calculateTotalBalance, pickWheelSegment, WheelSegment } from '../utils/rewards';
+import { calculateTotalBalance, WHEEL_SEGMENTS, WheelSegment } from '../utils/rewards';
 import { sound } from '../utils/sound';
 import { auth, db } from '../config/firebase';
 import {
@@ -133,6 +135,7 @@ interface AppContextType {
   bonusConfig: BonusConfig;
   bonusEntries: BonusEntry[];
   vipConfig: VipConfig;
+  withdrawalConfig: WithdrawalConfig;
   vipActive: boolean;
   vipDaysLeft: number;
   /** 'gold' (Neon Gold) is VIP-only; non-VIP players always get 'default'. */
@@ -302,6 +305,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [referralConfig, setReferralConfig] = useState<ReferralConfig>(DEFAULT_REFERRAL);
   const [bonusConfig, setBonusConfig] = useState<BonusConfig>(DEFAULT_BONUS);
   const [vipConfig, setVipConfig] = useState<VipConfig>(DEFAULT_VIP);
+  const [withdrawalConfig, setWithdrawalConfig] = useState<WithdrawalConfig>(DEFAULT_WITHDRAWAL);
   const [bonusEntries, setBonusEntries] = useState<BonusEntry[]>([]);
   const [referralStats, setReferralStats] = useState<ReferralStats>({ invited: 0, rewarded: 0, earned: 0 });
   const [referralInfo, setReferralInfo] = useState<{ referredBy?: string; welcomeAmount?: number; rewarded?: boolean } | null>(null);
@@ -552,6 +556,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unsubs.push(onValue(ref(db, 'config/bannersConfigured'), (s) => setBannersConfigured(s.val() === true), () => {}));
     unsubs.push(onValue(ref(db, 'socialLinks'), (s) => setSocialLinks(toList<SocialLink>(s.val())), () => {}));
     unsubs.push(onValue(ref(db, 'config/referral'), (s) => setReferralConfig({ ...DEFAULT_REFERRAL, ...(s.val() || {}) }), () => {}));
+    unsubs.push(onValue(ref(db, 'config/withdrawal'), (s) => setWithdrawalConfig({ ...DEFAULT_WITHDRAWAL, ...(s.val() || {}) }), () => {}));
     unsubs.push(onValue(ref(db, 'config/bonus'), (s) => setBonusConfig({ ...DEFAULT_BONUS, ...(s.val() || {}) }), () => {}));
     unsubs.push(
       onValue(
@@ -853,7 +858,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false, ifsc = '', promoCode = '') => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc, promoCode);
+    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc, promoCode, withdrawalConfig.instantTaxPercent);
     if (!r.ok) return { success: false, message: r.error || 'Failed to process withdrawal.' };
     sound.playCoin();
     return { success: true, message: r.message || 'Withdrawal submitted.' };
@@ -868,16 +873,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
   const checkPromo = (code: string, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0) => checkPromoOnServer(code, use, amount, baseFee);
 
+  // Matches nobody joined are moved to the next day by the server (see api/bonus roll-matches). Any open app may ask; the server decides.
+  useEffect(() => {
+    if (!uid) return;
+    let stop = false;
+    const roll = async () => {
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (!token || stop) return;
+        await fetch('/api/bonus/roll-matches', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
+      } catch {
+        /* silent: it simply runs again in 5 minutes */
+      }
+    };
+    void roll();
+    const t = setInterval(roll, 5 * 60 * 1000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [uid]);
+
   /* ------------------------------- rewards ------------------------------- */
   const executeSpin = async (): Promise<WheelSegment> => {
     if (!uid) throw new Error('Please login again.');
     if (spinTickets <= 0) throw new Error('No spin tickets available.');
-    const segment = pickWheelSegment();
-    const key = makeId('spin');
-    const r = await applyReward(uid, key, { bonus: segment.value }, 'spin');
-    if (!r.ok) throw new Error(r.error);
-    await logTx(uid, { id: key.toUpperCase(), type: 'spin_win', title: `Spin to Win: Won ₹${segment.value} (Bonus)`, amount: segment.value, isCredit: true, referenceId: 'SPIN-' + segment.id });
-    await logBonus(uid, { id: `BN-${key.toUpperCase()}`, kind: 'credit', source: 'spin', amount: segment.value, title: 'Spin to Win prize' });
+    // The SERVER draws the result (so it cannot be faked), takes the ticket and pays the prize into the Bonus wallet.
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) throw new Error('Please login again.');
+    let j: any = null;
+    try {
+      const res = await fetch('/api/bonus/spin', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
+      j = await res.json().catch(() => null);
+    } catch {
+      throw new Error('Could not reach the server. Check your internet and try again.');
+    }
+    if (!j?.ok) throw new Error(j?.message || j?.error || 'Spin failed. Please try again.');
+    const segment = WHEEL_SEGMENTS.find((x) => x.id === j.id);
+    if (!segment) throw new Error('Spin result was not recognised. Please refresh the app.');
     return segment;
   };
 
@@ -995,7 +1028,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (has(/\b(vip|membership|premium)\b/)) {
         reply = `VIP pass: Weekly ₹${vipConfig.weeklyPrice} (${vipConfig.weeklyDays} days) or Monthly ₹${vipConfig.monthlyPrice} (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown, Neon Gold theme and direct admin support. Open Profile → VIP Membership to buy.`;
       } else if (has(/\b(spin|ticket|wheel)\b/)) {
-        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹3) are credited to your Bonus wallet.';
+        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹4, or No Luck) are credited to your Bonus wallet. There is also a 1% chance of the ₹7 Mega Jackpot!';
       } else if (has(/\b(scratch|card)\b/)) {
         reply = 'You earn 1 free scratch card for every 7 matches (₹5 or more entry fee) whose results are declared. Prizes (₹1 to ₹3) are credited to your Bonus wallet.';
       } else if (has(/\b(refund|cancel|cancelled|canceled)\b/)) {
@@ -1003,7 +1036,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (has(/\b(deposit|add money|add cash|add balance|jama)\b/)) {
         reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
       } else if (has(/\b(withdraw|withdrawal|payout|nikal)/)) {
-        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vip.active ? 40 : 50}${vip.active ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a 2% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
+        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vip.active ? 40 : 50}${vip.active ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a ${withdrawalConfig.instantTaxPercent}% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
       } else if (has(/\b(room|password|roomid|room id)\b/)) {
         reply = 'Room ID & Password appear inside your joined match card (and in Notifications) once the admin releases them, usually 10-15 minutes before start. Only joined players can see them.';
       } else if (has(/\b(refer|referral|invite)\b/)) {
@@ -1061,6 +1094,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         bonusConfig,
         bonusEntries,
         vipConfig,
+        withdrawalConfig,
         vipActive: vip.active,
         vipDaysLeft: vip.daysLeft,
         theme,

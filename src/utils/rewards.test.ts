@@ -29,10 +29,10 @@ test('scratch card progress gives 1 card per 7 matches', () => {
 });
 
 test('pickWheelSegment picks segments proportionally and returns valid item', () => {
-  // lowest random value picks the first segment (₹1)
+  // lowest random value picks the first segment (No Luck)
   const first = pickWheelSegment(0.001);
-  assert.equal(first.id, 'a1');
-  assert.equal(first.value, 1);
+  assert.equal(first.id, 'nl1');
+  assert.equal(first.value, 0);
 
   // Wheel segments sum to 100
   const sumWeights = WHEEL_SEGMENTS.reduce((s, seg) => s + seg.weight, 0);
@@ -61,22 +61,24 @@ test('validateWithdrawal enforces business constraints', () => {
   assert.equal(validateWithdrawal(80, 100, 'upi', 'gamer@upi').valid, true);
 });
 
-test('calculateWithdrawalFee handles 0% standard free vs 2% instant fee', () => {
+test('calculateWithdrawalFee handles 0% standard free vs 4% instant fee', () => {
   // Normal withdrawal has zero charges (0% fee, full net payout)
   const standard = calculateWithdrawalFee(100, false);
   assert.equal(standard.fee, 0);
   assert.equal(standard.netAmount, 100);
   assert.equal(standard.ratePercent, 0);
 
-  // Instant withdrawal has 2% fee
+  // Instant withdrawal has 4% fee
   const instant100 = calculateWithdrawalFee(100, true);
-  assert.equal(instant100.fee, 2);
-  assert.equal(instant100.netAmount, 98);
-  assert.equal(instant100.ratePercent, 2);
+  assert.equal(instant100.fee, 4);
+  assert.equal(instant100.netAmount, 96);
+  assert.equal(instant100.ratePercent, 4);
 
   const instant500 = calculateWithdrawalFee(500, true);
-  assert.equal(instant500.fee, 10);
-  assert.equal(instant500.netAmount, 490);
+  assert.equal(instant500.fee, 20);
+  assert.equal(instant500.netAmount, 480);
+  // admin-edited percentage
+  assert.equal(calculateWithdrawalFee(500, true, false, 5).fee, 25);
 });
 
 test('validatePromoRecord validates admin-created cash codes', () => {
@@ -124,7 +126,7 @@ test('bonusCap rounds down to paise', () => {
 });
 
 test('VIP: no fee on instant withdrawal and lower minimum', () => {
-  assert.equal(calculateWithdrawalFee(500, true).fee, 10);
+  assert.equal(calculateWithdrawalFee(500, true).fee, 20);
   assert.equal(calculateWithdrawalFee(500, true, true).fee, 0);
   assert.equal(validateWithdrawal(45, 100, 'upi', 'a@upi').valid, false);
   assert.equal(validateWithdrawal(45, 100, 'upi', 'a@upi', true).valid, true);
@@ -132,10 +134,16 @@ test('VIP: no fee on instant withdrawal and lower minimum', () => {
 });
 
 
-test('wheel only gives small rewards (max 3)', () => {
-  const max = Math.max(...WHEEL_SEGMENTS.map((s) => s.value));
-  assert.ok(max <= 3);
-  for (let i = 0; i < 200; i++) assert.ok(pickWheelSegment(i / 200).value <= 3);
+test('wheel: 50% No Luck, ₹1-₹4, 1% mega jackpot of ₹7', () => {
+  const pct = (f: (x: (typeof WHEEL_SEGMENTS)[number]) => boolean) => WHEEL_SEGMENTS.filter(f).reduce((a, x) => a + x.weight, 0);
+  assert.equal(pct((x) => x.type === 'no_luck'), 50);
+  assert.equal(pct((x) => x.type === 'mega_jackpot'), 1);
+  assert.equal(pct((x) => x.value === 1), 22);
+  assert.equal(pct((x) => x.value === 2), 15);
+  assert.equal(pct((x) => x.value === 3), 8);
+  assert.equal(pct((x) => x.value === 4), 4);
+  assert.equal(Math.max(...WHEEL_SEGMENTS.map((x) => x.value)), 7);
+  for (let i = 0; i < 200; i++) assert.ok(pickWheelSegment(i / 200).value <= 7);
 });
 
 test('bank withdrawals need a valid IFSC code', () => {
@@ -145,7 +153,7 @@ test('bank withdrawals need a valid IFSC code', () => {
 });
 
 test('instant payout: tax for normal users, none for VIP; standard has no tax', () => {
-  assert.equal(calculateWithdrawalFee(100, true).fee, 2);
+  assert.equal(calculateWithdrawalFee(100, true).fee, 4);
   assert.equal(calculateWithdrawalFee(100, true, true).fee, 0);
   assert.equal(calculateWithdrawalFee(100, false).fee, 0);
   assert.ok(calculateWithdrawalFee(100, true).etaText.includes('1-2 Hours'));

@@ -121,11 +121,12 @@ export async function submitWithdrawal(
   winningsBalance: number,
   isVip = false,
   ifsc = '',
-  promoCode = ''
+  promoCode = '',
+  taxPercent?: number
 ): Promise<OpResult<{ id: string; message: string }>> {
   const v = validateWithdrawal(amount, winningsBalance, method, address, isVip, ifsc);
   if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
-  const calc = calculateWithdrawalFee(amount, isInstant, isVip);
+  const calc = calculateWithdrawalFee(amount, isInstant, isVip, taxPercent);
   let fee = { ...calc };
   const id = makeId('WD');
   const base = ref(db, `withdrawals/${who.uid}/${id}`);

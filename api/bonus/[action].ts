@@ -6,6 +6,8 @@
  *                                     (promo % codes are refused here – they only work in Deposit / Withdraw)
  *   POST /api/bonus/promo-check   { code, use:'deposit'|'withdrawal', amount, baseFee? }  → preview of the promo benefit
  *   POST /api/bonus/promo-reserve { code, amount, baseFee, refId }  → withdrawal: uses one promo use up, returns fee / net
+ *   POST /api/bonus/spin                                            → Spin to Win: the SERVER draws the result, takes 1 ticket, pays the prize into the Bonus wallet
+ *   POST /api/bonus/roll-matches                                    → moves an upcoming match with 0 joined players to the next day (same time) 15 min after its start
  *   POST /api/bonus/promo-release { refId }                         → gives the use back if the withdrawal request failed
  *
  * Self-contained on purpose (no relative imports) – same reason as api/referral/[action].ts.
@@ -14,6 +16,7 @@
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
+import { randomInt } from 'node:crypto';
 
 const DEFAULT_DB_URL = 'https://sahenshaesports05-b3e70-default-rtdb.asia-southeast1.firebasedatabase.app';
 
@@ -347,6 +350,106 @@ async function promoReleaseWithdrawal(uid: string, body: any) {
   return { status: 200, body: { ok: true } };
 }
 
+
+/* ----------------------------------- spin to win ----------------------------------- */
+// Keep identical to WHEEL_SEGMENTS in src/utils/rewards.ts (weights add up to 100 = percent chance).
+//   No Luck 50% | Rs1 22% | Rs2 15% | Rs3 8% | Rs4 4% | Mega Jackpot Rs7 1%
+const SPIN_SEGMENTS: { id: string; value: number; weight: number; jackpot?: boolean }[] = [
+  { id: 'nl1', value: 0, weight: 17 },
+  { id: 'r1', value: 1, weight: 22 },
+  { id: 'nl2', value: 0, weight: 17 },
+  { id: 'r2', value: 2, weight: 15 },
+  { id: 'nl3', value: 0, weight: 16 },
+  { id: 'r3', value: 3, weight: 8 },
+  { id: 'r4', value: 4, weight: 4 },
+  { id: 'mega', value: 7, weight: 1, jackpot: true },
+];
+
+async function spin(uid: string) {
+  const db = getDatabase();
+  const total = SPIN_SEGMENTS.reduce((a, x) => a + x.weight, 0);
+  let t = randomInt(0, total); // cryptographically secure draw, made on the server
+  let seg = SPIN_SEGMENTS[0];
+  for (const x of SPIN_SEGMENTS) {
+    if (t < x.weight) {
+      seg = x;
+      break;
+    }
+    t -= x.weight;
+  }
+  const key = `spin-${Date.now()}-${randomInt(100000, 999999)}`;
+  let failure = '';
+  const res = await db.ref(`users/${uid}`).transaction((node: any) => {
+    failure = '';
+    if (node === null || typeof node !== 'object') {
+      failure = 'Your wallet is not ready yet. Please try again in a moment.';
+      return node;
+    }
+    if (num(node.spinTickets) < 1) {
+      failure = 'No spin tickets available.';
+      return; // abort
+    }
+    node.spinTickets = num(node.spinTickets) - 1;
+    if (seg.value > 0) node.bonusBalance = r2(num(node.bonusBalance) + seg.value);
+    node.ledger = { ...(node.ledger || {}), [key]: { bonus: seg.value, deposit: 0, winnings: 0, kind: 'reward', at: Date.now() } };
+    return node;
+  });
+  if (!res.committed) return { status: 200, body: { ok: false, message: failure || 'Spin could not be completed. Please try again.' } };
+  if (seg.value > 0) {
+    const id = key.toUpperCase();
+    const title = seg.jackpot ? `MEGA JACKPOT! Spin to Win: Won \u20b9${seg.value} (Bonus)` : `Spin to Win: Won \u20b9${seg.value} (Bonus)`;
+    await logTx(uid, id, title, seg.value, 'spin_win', true).catch(() => {});
+    await logBonus(uid, `BN-${id}`, 'spin', seg.jackpot ? 'Spin to Win MEGA JACKPOT' : 'Spin to Win prize', seg.value).catch(() => {});
+  }
+  return { status: 200, body: { ok: true, id: seg.id, value: seg.value } };
+}
+
+/* ------------------------------ empty matches -> next day ------------------------------ */
+const DAY_MS = 24 * 3600 * 1000;
+const ROLL_GRACE_MS = 15 * 60 * 1000; // 15 minutes after the start time
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Same text the app creates ("8 Nov, 12:00 pm"), in Indian time. */
+function scheduleText(ms: number): string {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).formatToParts(new Date(ms));
+  const g = (k: string) => p.find((x) => x.type === k)?.value || '';
+  return `${g('day')} ${MON[Number(g('month')) - 1] || ''}, ${g('hour').padStart(2, '0')}:${g('minute')} ${g('dayPeriod').toLowerCase()}`;
+}
+
+/**
+ * A match that is still 'upcoming', has 0 joined players (no participant record at all) and whose start time + 15 min
+ * has passed is moved to the same time on the next day (repeats every day until someone joins).
+ * If even ONE player has joined (or the match is live / finished / cancelled) nothing is touched.
+ */
+async function rollEmptyMatches() {
+  const db = getDatabase();
+  const now = Date.now();
+  // at most one sweep per minute, whoever asks
+  const gate = await db.ref('system/matchRollAt').transaction((c: any) => (now - num(c) < 60_000 ? undefined : now));
+  if (!gate.committed) return { status: 200, body: { ok: true, moved: 0, skipped: true } };
+
+  const all = (await db.ref('matches').get()).val() || {};
+  let moved = 0;
+  for (const [id, m] of Object.entries<any>(all)) {
+    if (!m || m.status !== 'upcoming') continue;
+    const startAt = num(m.startAt);
+    if (!(startAt > 0) || num(m.filledSlots) > 0) continue;
+    if (now < startAt + ROLL_GRACE_MS) continue;
+    // someone may be in the middle of joining: any participant record means "do not move"
+    if ((await db.ref(`matchParticipants/${id}`).get()).exists()) continue;
+    let next = startAt;
+    while (next + ROLL_GRACE_MS <= now) next += DAY_MS;
+    const r = await db.ref(`matches/${id}`).transaction((cur: any) => {
+      if (!cur || cur.status !== 'upcoming' || num(cur.filledSlots) > 0 || num(cur.startAt) !== startAt) return; // changed meanwhile -> abort
+      cur.startAt = next;
+      cur.scheduleTime = scheduleText(next);
+      cur.rolledCount = num(cur.rolledCount) + 1;
+      return cur;
+    });
+    if (r.committed) moved++;
+  }
+  return { status: 200, body: { ok: true, moved } };
+}
+
 /* ---------------------------------- handler ---------------------------------- */
 export default async function handler(req: any, res: any) {
   setup();
@@ -361,6 +464,8 @@ export default async function handler(req: any, res: any) {
     const r =
       action === 'signup' ? await signup(uid)
       : action === 'redeem' ? await redeem(uid, body.code)
+      : action === 'spin' ? await spin(uid)
+      : action === 'roll-matches' ? await rollEmptyMatches()
       : action === 'promo-check' ? await promoCheck(uid, body)
       : action === 'promo-reserve' ? await promoReserveWithdrawal(uid, body)
       : action === 'promo-release' ? await promoReleaseWithdrawal(uid, body)

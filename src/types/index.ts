@@ -460,6 +460,13 @@ export const DEFAULT_VIP_BENEFITS: string[] = [
   'Direct admin support contact unlocked',
 ];
 
+/** Admin-editable withdrawal settings (config/withdrawal). */
+export interface WithdrawalConfig {
+  /** Tax (in %) on Instant withdrawals for normal players. VIP never pays it. */
+  instantTaxPercent: number;
+}
+export const DEFAULT_WITHDRAWAL: WithdrawalConfig = { instantTaxPercent: 4 };
+
 export const DEFAULT_VIP: VipConfig = {
   enabled: true,
   weeklyPrice: 99,

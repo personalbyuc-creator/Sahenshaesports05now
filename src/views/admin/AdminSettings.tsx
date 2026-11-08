@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Gift, Crown, Wallet } from 'lucide-react';
+import { Gift, Crown, Wallet, Zap } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { adminSaveReferralConfig, adminSaveBonusConfig, adminSaveVipConfig } from '../../services/admin';
+import { adminSaveReferralConfig, adminSaveBonusConfig, adminSaveVipConfig, adminSaveWithdrawalConfig } from '../../services/admin';
 import { NumInput } from '../../components/NumInput';
 import { ReferralConfig, BonusConfig, VipConfig } from '../../types';
 import { Card, Btn, Field, inputCls, useToast } from './ui';
 
 export const AdminSettings: React.FC = () => {
-  const { referralConfig, bonusConfig, vipConfig } = useApp();
+  const { referralConfig, bonusConfig, vipConfig, withdrawalConfig } = useApp();
+  const [wTax, setWTax] = useState<number>(withdrawalConfig.instantTaxPercent);
+  useEffect(() => setWTax(withdrawalConfig.instantTaxPercent), [withdrawalConfig]);
   const [b, setB] = useState<BonusConfig>(bonusConfig);
   const [v, setV] = useState<VipConfig>(vipConfig);
   const [benefitsText, setBenefitsText] = useState(vipConfig.benefits.join('\n'));
@@ -34,6 +36,12 @@ export const AdminSettings: React.FC = () => {
     setBusy(false);
     toast.show(r.ok ? 'Bonus settings saved.' : r.error || 'Failed', !r.ok);
   };
+  const saveWithdrawal = async () => {
+    setBusy(true);
+    const r = await adminSaveWithdrawalConfig({ instantTaxPercent: wTax });
+    setBusy(false);
+    toast.show(r.ok ? 'Instant withdrawal tax saved.' : r.error || 'Failed', !r.ok);
+  };
   const saveVip = async () => {
     setBusy(true);
     const r = await adminSaveVipConfig({ ...v, benefits: benefitsText.split('\n') });
@@ -43,6 +51,15 @@ export const AdminSettings: React.FC = () => {
 
   return (
     <div className="space-y-3">
+      <Card className="space-y-3">
+        <h3 className="font-heading font-bold text-sm text-slate-100 uppercase tracking-wider flex items-center gap-2"><Zap className="w-4 h-4 text-amber-400" /> Instant withdrawal tax</h3>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Tax taken from <b>Instant</b> withdrawals (paid in 1-2 hours). Standard withdrawals stay free and VIP players never pay it. The database enforces this %, so a player cannot send a lower fee.
+        </p>
+        <Field label="Instant tax % (0 - 20)"><NumInput className={inputCls} value={wTax} onChange={(e) => setWTax(Number(e.target.value))} /></Field>
+        <Btn full disabled={busy} onClick={saveWithdrawal}>{busy ? 'Saving…' : 'Save instant tax'}</Btn>
+      </Card>
+
       <Card className="space-y-3">
         <h3 className="font-heading font-bold text-sm text-slate-100 uppercase tracking-wider flex items-center gap-2"><Wallet className="w-4 h-4 text-amber-400" /> Bonus wallet</h3>
         <p className="text-[11px] text-slate-400 leading-relaxed">
