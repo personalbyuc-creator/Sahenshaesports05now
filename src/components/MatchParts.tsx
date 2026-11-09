@@ -5,6 +5,8 @@ import { Match, MatchRoom, MatchResultRow, MyMatchEntry } from '../types';
 import { useApp } from '../context/AppContext';
 import { computeFeeAllocation } from '../utils/rewards';
 
+// (seat names are typed one per slot)
+
 export const CopyChip: React.FC<{ label: string; value: string }> = ({ label, value }) => {
   const [ok, setOk] = useState(false);
   return (
@@ -106,7 +108,7 @@ export const JoinModal: React.FC<{
   /** (old prop, no longer needed – the spendable balance is worked out here) */
   balance?: number;
   onClose: () => void;
-  onJoin: (matchId: string, inGameName: string, slots: number[]) => Promise<{ success: boolean; message: string }>;
+  onJoin: (matchId: string, inGameNames: Record<number, string>, slots: number[]) => Promise<{ success: boolean; message: string }>;
 }> = ({ match, onClose, onJoin }) => {
   const { depositBalance, winningsBalance, bonusBalance, bonusConfig, vipActive, vipConfig } = useApp();
   const size = teamSizeOf(match.matchType);
@@ -117,7 +119,8 @@ export const JoinModal: React.FC<{
 
   const [step, setStep] = useState<'slot' | 'details'>('slot');
   const [picked, setPicked] = useState<number[]>([]);
-  const [name, setName] = useState('');
+  // one in-game name per seat: { [seatNo]: name } (kept when the player goes back to change slots)
+  const [names, setNames] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; error?: boolean } | null>(null);
 
@@ -171,7 +174,15 @@ export const JoinModal: React.FC<{
     if (busy || !count) return;
     setBusy(true);
     setMsg(null);
-    const res = await onJoin(match.id, name, picked);
+    const clean: Record<number, string> = {};
+    for (const n of picked) clean[n] = (names[n] || '').trim();
+    const missing = picked.find((n) => clean[n].length < 2);
+    if (missing) {
+      setBusy(false);
+      setMsg({ text: `Enter the in-game name for ${seatLabel(missing, size).replace('·', ' • ')}.`, error: true });
+      return;
+    }
+    const res = await onJoin(match.id, clean, picked);
     setBusy(false);
     setMsg({ text: res.message, error: !res.success });
     if (res.success) setTimeout(onClose, 1400);
@@ -341,10 +352,33 @@ export const JoinModal: React.FC<{
               </div>
             </div>
 
-            <div>
-              <label className="text-[11px] font-bold text-slate-300 block mb-1 uppercase">{size > 1 ? 'Team Leader In-Game Name' : 'In-Game Player Name'}</label>
-              <input type="text" required autoFocus placeholder="e.g. MortalGamer77" value={name} onChange={(e) => setName(e.target.value)} className="w-full bg-[#040907] border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-3 text-sm text-slate-100 focus:outline-none" />
-              {size > 1 && count > 1 && <p className="text-[10px] text-slate-500 mt-1">Room ID & password will be visible on this account. Share them with your teammates.</p>}
+            {/* one in-game name per slot */}
+            <div className="space-y-2.5">
+              <span className="text-[11px] font-bold text-slate-300 block uppercase">{count === 1 ? 'In-Game Player Name' : `In-Game Names (${count} players)`}</span>
+              {picked.map((n, idx) => {
+                const label = seatLabel(n, size).replace('·', ' • ');
+                return (
+                  <div key={n} className="rounded-2xl border border-slate-800 bg-[#0a1411] px-3 py-2.5">
+                    <label htmlFor={`ign-${n}`} className="flex items-center justify-between mb-1.5">
+                      <span className="px-2.5 py-0.5 rounded-lg bg-gradient-to-br from-[#10e5a5] to-[#00d4f0] text-slate-950 text-[11px] font-black">{label}</span>
+                      <span className="text-[10px] font-bold text-slate-500 uppercase">Player {idx + 1}</span>
+                    </label>
+                    <input
+                      id={`ign-${n}`}
+                      type="text"
+                      required
+                      maxLength={30}
+                      autoFocus={idx === 0}
+                      autoComplete="off"
+                      placeholder="e.g. MortalGamer77"
+                      value={names[n] || ''}
+                      onChange={(e) => setNames((cur) => ({ ...cur, [n]: e.target.value }))}
+                      className="w-full bg-[#040907] border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-3 text-sm text-slate-100 focus:outline-none"
+                    />
+                  </div>
+                );
+              })}
+              {count > 1 && <p className="text-[10px] text-slate-500">Room ID & password will be visible on this account. Share them with your teammates.</p>}
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
@@ -380,7 +414,7 @@ export const JoinModal: React.FC<{
           </div>
 
           <div className="px-4 pt-3 pb-5 border-t border-emerald-950 bg-[#0a1411]">
-            <button type="submit" disabled={busy || !name.trim()} className="w-full bg-gradient-to-r from-[#10e5a5] to-[#00d4f0] disabled:opacity-60 text-slate-950 font-black py-3.5 rounded-2xl shadow-[0_0_15px_rgba(16,229,165,0.4)] text-sm uppercase tracking-wider active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+            <button type="submit" disabled={busy || picked.some((n) => (names[n] || '').trim().length < 2)} className="w-full bg-gradient-to-r from-[#10e5a5] to-[#00d4f0] disabled:opacity-60 text-slate-950 font-black py-3.5 rounded-2xl shadow-[0_0_15px_rgba(16,229,165,0.4)] text-sm uppercase tracking-wider active:scale-[0.98] transition-all flex items-center justify-center gap-2">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
               <span>{busy ? 'Registering…' : !isFree ? `Pay ₹${total} & Join ${count} ${count === 1 ? 'Slot' : 'Slots'}` : 'Join (Free)'}</span>
             </button>

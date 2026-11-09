@@ -116,3 +116,6 @@ export const vipStatus = (p?: { isVip?: boolean; vipDaysLeft?: number; vipUntil?
   }
   return { active: true, daysLeft: Math.max(0, num(p.vipDaysLeft)) };
 };
+
+/** Database key for a seat's player name (prefixed so Firebase never turns the map into an array). */
+export const seatKey = (n: number) => `s${n}`;

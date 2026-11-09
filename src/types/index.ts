@@ -120,6 +120,8 @@ export interface MatchParticipant {
   slot?: number;
   slots?: number[];
   slotCount?: number;
+  /** In-game name of the player sitting on each seat: { s1: 'Name', s2: 'Name' }. */
+  slotNames?: Record<string, string>;
   kills?: number;
   rank?: number;
   prize?: number;
@@ -136,6 +138,7 @@ export interface MyMatchEntry {
   joinedAt: number;
   slot?: number;
   slots?: number[];
+  slotNames?: Record<string, string>;
   prize?: number;
   kills?: number;
   rank?: number;

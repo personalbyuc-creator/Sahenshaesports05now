@@ -3,7 +3,7 @@ import { ArrowLeft, Shield, Users, Clock, Zap, XCircle, RotateCcw, Award } from 
 import { useApp } from '../context/AppContext';
 import { useDbValue } from '../hooks/useDb';
 import { RoomPanel, ResultsPanel, JoinModal, teamSizeOf, seatLabel } from '../components/MatchParts';
-import { scheduleLabel, relativeTime, toList } from '../utils/format';
+import { scheduleLabel, relativeTime, toList, seatKey } from '../utils/format';
 import { PrizeArrow, PrizePanel, prizePoolText } from '../components/PrizeBreakdown';
 
 export const DEFAULT_RULES = ['Record your gameplay (POV is mandatory)', 'Hack / cheat = permanent ban', 'No emulators allowed'];
@@ -14,7 +14,7 @@ export const MatchDetailView: React.FC = () => {
   const [joining, setJoining] = useState(false);
   const [showPrize, setShowPrize] = useState(false);
   const match = matches.find((m) => m.id === selectedMatchId);
-  const members = useDbValue<Record<string, { name: string; slot?: number; slots?: number[] }>>(match ? `matchMembers/${match.id}` : null).data;
+  const members = useDbValue<Record<string, { name: string; slot?: number; slots?: number[]; slotNames?: Record<string, string> }>>(match ? `matchMembers/${match.id}` : null).data;
 
   if (!match) {
     return (
@@ -34,7 +34,15 @@ export const MatchDetailView: React.FC = () => {
   const canJoin = match.status === 'upcoming' && !(match as any).cancelling && !isJoined && spotsLeft > 0;
   const rules = (match.rules || '').split('\n').map((r) => r.trim()).filter(Boolean);
   const shownRules = rules.length ? rules : DEFAULT_RULES;
-  const memberList = toList<{ id?: string; name: string; slot?: number; slots?: number[] }>(members).sort((a, b) => (a.slot || 999) - (b.slot || 999));
+  // one row per seat ("T1·S1  Name"), sorted by seat. Older bookings (one name for all seats) show that name on each seat.
+  const size = teamSizeOf(match.matchType);
+  const seatRows = toList<{ id?: string; name: string; slot?: number; slots?: number[]; slotNames?: Record<string, string> }>(members)
+    .flatMap((m) => {
+      const seats = m.slots?.length ? m.slots : m.slot ? [m.slot] : [];
+      if (!seats.length) return [{ key: m.id || m.name, seat: 0, label: '', name: m.name }];
+      return seats.map((n) => ({ key: `${m.id || m.name}-${n}`, seat: n, label: seatLabel(n, size).replace('Slot ', 'S'), name: m.slotNames?.[seatKey(n)] || m.name }));
+    })
+    .sort((a, b) => (a.seat || 999) - (b.seat || 999));
   const shortId = match.id.replace(/^M-/, '#').slice(0, 9);
 
   return (
@@ -124,14 +132,14 @@ export const MatchDetailView: React.FC = () => {
           </>
         ) : (
           <div className="bg-[#0a1411] border border-emerald-900/50 rounded-2xl p-3">
-            {memberList.length === 0 ? (
+            {seatRows.length === 0 ? (
               <p className="text-center text-xs text-slate-500 py-8 flex flex-col items-center gap-2"><Users className="w-8 h-8 text-slate-700" />No members have joined yet. Be the first!</p>
             ) : (
               <div className="divide-y divide-slate-800/80">
-                {memberList.map((m, i) => (
-                  <div key={m.id || i} className="flex items-center gap-3 py-2 px-1">
-                    <span className="min-w-[2.25rem] h-7 px-2 whitespace-nowrap rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black flex items-center justify-center">{m.slots?.length ? m.slots.map((n) => seatLabel(n, teamSizeOf(match.matchType)).replace('Slot ', 'S')).join(' ') : m.slot ? `S${m.slot}` : i + 1}</span>
-                    <span className="text-sm font-semibold text-slate-100 truncate">{m.name}</span>
+                {seatRows.map((r, i) => (
+                  <div key={r.key} className="flex items-center gap-3 py-2 px-1">
+                    <span className="w-14 shrink-0 h-7 whitespace-nowrap rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black flex items-center justify-center">{r.label || i + 1}</span>
+                    <span className="text-sm font-semibold text-slate-100 truncate min-w-0">{r.name}</span>
                   </div>
                 ))}
               </div>

@@ -30,7 +30,7 @@ import {
 } from './wallet';
 import { notifyUser } from './notify';
 import { logAudit } from './audit';
-import { r2, num, formatTs, makeId, toList } from '../utils/format';
+import { r2, num, formatTs, makeId, toList, seatKey } from '../utils/format';
 import type { Match, MatchParticipant, MatchResultRow, WalletAlloc } from '../types';
 
 const STALE_LOCK_MS = 45_000;
@@ -45,13 +45,27 @@ export async function joinMatchTx(
   matchId: string,
   uid: string,
   name: string,
-  inGameName: string,
+  /** One in-game name per seat ({ [seatNo]: name }). A plain string is used for every seat (single seat). */
+  inGameNames: string | Record<number, string>,
   slotNos?: number | number[]
 ): Promise<OpResult<{ message: string }>> {
-  const igName = inGameName.trim();
-  if (igName.length < 2 || igName.length > 30) return { ok: false, error: 'Enter a valid in-game name (2-30 characters).' };
   // seats the player wants (several seats = a duo / squad booked by one person; the fee is per seat)
   const wanted = Array.from(new Set((Array.isArray(slotNos) ? slotNos : [slotNos]).map((x) => Math.floor(num(x))))).filter((x) => x >= 1).sort((a, b) => a - b);
+  if (!wanted.length) return { ok: false, error: 'Please select your slot number first.' };
+
+  // every seat needs its own player name
+  const slotNames: Record<string, string> = {};
+  const seen = new Set<string>();
+  for (const n of wanted) {
+    const raw = typeof inGameNames === 'string' ? inGameNames : (inGameNames || {})[n];
+    const nm = String(raw ?? '').trim();
+    if (nm.length < 2 || nm.length > 30) return { ok: false, error: `Enter a valid in-game name for slot ${n} (2-30 characters).` };
+    const low = nm.toLowerCase();
+    if (seen.has(low) && wanted.length > 1) return { ok: false, error: `"${nm}" is used for more than one slot. Enter each player's own name.` };
+    seen.add(low);
+    slotNames[seatKey(n)] = nm;
+  }
+  const igName = slotNames[seatKey(wanted[0])]; // first seat's name = the account's main name (results, admin list)
 
   try {
     const msnap = await get(ref(db, `matches/${matchId}`));
@@ -92,17 +106,17 @@ export async function joinMatchTx(
       if (cur && cur.status !== 'refunded') {
         if (cur.status === 'joining' && now - num(cur.joinedAt) > STALE_LOCK_MS) {
           resumed = cur; // previous attempt died half-way: resume it (same payment key => never charged twice)
-          return { ...cur, uid, name, inGameName: igName };
+          return { ...cur, uid, name, inGameName: cur.inGameName || igName, slotNames: cur.slotNames || slotNames };
         }
         return; // joined already, or another attempt is running
       }
-      return { uid, name, inGameName: igName, fee: totalFee, slot: wanted[0], slots: wanted, slotCount: want, status: 'joining', joinedAt: now };
+      return { uid, name, inGameName: igName, slotNames, fee: totalFee, slot: wanted[0], slots: wanted, slotCount: want, status: 'joining', joinedAt: now };
     });
     if (!lock.committed) {
       const cur = lock.snapshot.val();
       return { ok: false, error: cur?.status === 'joining' ? 'Your registration is already in progress…' : 'You have already joined this match!' };
     }
-    const lockData = lock.snapshot.val() as MatchParticipant & { slotReserved?: boolean; slots?: number[]; slotCount?: number };
+    const lockData = lock.snapshot.val() as MatchParticipant & { slotReserved?: boolean; slots?: number[]; slotCount?: number; slotNames?: Record<string, string> };
     const payKey = `join-${matchId}-${lockData.joinedAt}`;
     const fee = r2(num(lockData.fee)); // what THIS player pays in total (VIP discount + all seats; same on a resumed attempt)
     const seats: number[] = Array.isArray(lockData.slots) && lockData.slots.length ? lockData.slots.map((x) => Math.floor(num(x))) : lockData.slot ? [Math.floor(num(lockData.slot))] : wanted;
@@ -174,21 +188,22 @@ export async function joinMatchTx(
     };
     await update(ref(db), {
       [`matchParticipants/${matchId}/${uid}`]: joinedRecord,
-      [`matchMembers/${matchId}/${uid}`]: { name: igName, at: lockData.joinedAt, slot: seat, slots: seats },
+      [`matchMembers/${matchId}/${uid}`]: { name: lockData.inGameName || igName, at: lockData.joinedAt, slot: seat, slots: seats, slotNames: lockData.slotNames || slotNames },
       [`userMatches/${uid}/${matchId}`]: {
         matchId,
         status: 'joined',
         fee,
         slot: seat,
         slots: seats,
-        inGameName: igName,
+        slotNames: lockData.slotNames || slotNames,
+        inGameName: lockData.inGameName || igName,
         joinedAt: lockData.joinedAt,
       },
     });
     if (!isFree) await logTx(uid, {
       id: `JOIN-${payKey}`,
       type: 'match_fee',
-      title: `Joined: ${m.title} • Slot${seats.length > 1 ? 's' : ''} ${seats.join(', ')} (${igName})${vipOff > 0 ? ` • 👑 VIP saved ₹${vipOff}` : ''}`,
+      title: `Joined: ${m.title} • Slot${seats.length > 1 ? 's' : ''} ${seats.join(', ')} (${seats.length > 1 ? Object.values(lockData.slotNames || slotNames).join(', ') : igName})${vipOff > 0 ? ` • 👑 VIP saved ₹${vipOff}` : ''}`,
       amount: fee,
       isCredit: false,
       referenceId: `MATCH-${matchId}`,
