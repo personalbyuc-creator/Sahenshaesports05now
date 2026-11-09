@@ -109,7 +109,7 @@ export const AdminMoney: React.FC = () => {
                 </div>
               </div>
               <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-                <span className="text-slate-400 uppercase">{w.method === 'redeem' ? '🎁 REDEEM CODE • E-MAIL' : w.method}</span>
+                <span className="text-slate-400 uppercase">{w.method === 'redeem' ? 'REDEEM CODE • E-MAIL' : w.method}</span>
                 <span className="font-mono font-bold text-slate-100 flex items-center gap-1.5">{w.address}<Copy1 text={w.address} /></span>
               </div>
               {w.method === 'redeem' && (

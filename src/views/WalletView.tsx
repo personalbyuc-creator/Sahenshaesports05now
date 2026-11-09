@@ -422,8 +422,8 @@ export const WalletView: React.FC = () => {
 
       {/* Deposit Modal */}
       {showDepositModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#091512] border border-emerald-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs overflow-y-auto overscroll-contain p-4 flex" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div className="w-full max-w-sm bg-[#091512] border border-emerald-500/50 rounded-2xl p-5 shadow-2xl space-y-4 m-auto">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <span className="text-[10px] uppercase font-bold text-emerald-400">Add Cash</span>
@@ -541,8 +541,8 @@ export const WalletView: React.FC = () => {
 
       {/* Withdraw Modal */}
       {showWithdrawModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-[#091512] border border-cyan-500/50 rounded-2xl p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xs overflow-y-auto overscroll-contain p-4 flex" style={{ WebkitOverflowScrolling: 'touch' }}>
+          <div className="w-full max-w-sm bg-[#091512] border border-cyan-500/50 rounded-2xl p-5 shadow-2xl space-y-4 m-auto">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
               <div>
                 <span className="text-[10px] uppercase font-bold text-cyan-400">Withdraw Winnings</span>
@@ -636,7 +636,7 @@ export const WalletView: React.FC = () => {
                         : 'border-slate-800 text-slate-400'
                     }`}
                   >
-                    🎁 Redeem Code
+                    Redeem Code
                   </button>
                 </div>
               </div>
@@ -657,7 +657,6 @@ export const WalletView: React.FC = () => {
 
               {withdrawMethod === 'redeem' && (
                 <div className="space-y-3 rounded-xl border border-pink-500/30 bg-pink-950/20 p-3">
-                  <p className="text-[11px] text-pink-200 leading-snug">🎁 Get your winnings as a <b>redeem code</b>. The admin will send the code to your e-mail / WhatsApp after approval.</p>
                   <div>
                     <label className="text-[11px] font-bold text-slate-400 block mb-1">WHATSAPP NUMBER</label>
                     <input type="tel" inputMode="numeric" required maxLength={15} value={wdWhatsapp} onChange={(e) => setWdWhatsapp(e.target.value.replace(/[^0-9+]/g, ''))} placeholder="e.g. 9876543210" className="w-full bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-sm" />
