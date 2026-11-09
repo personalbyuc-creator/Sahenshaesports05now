@@ -14,7 +14,7 @@ export const MatchDetailView: React.FC = () => {
   const [joining, setJoining] = useState(false);
   const [showPrize, setShowPrize] = useState(false);
   const match = matches.find((m) => m.id === selectedMatchId);
-  const members = useDbValue<Record<string, { name: string }>>(match ? `matchMembers/${match.id}` : null).data;
+  const members = useDbValue<Record<string, { name: string; slot?: number }>>(match ? `matchMembers/${match.id}` : null).data;
 
   if (!match) {
     return (
@@ -34,7 +34,7 @@ export const MatchDetailView: React.FC = () => {
   const canJoin = match.status === 'upcoming' && !(match as any).cancelling && !isJoined && spotsLeft > 0;
   const rules = (match.rules || '').split('\n').map((r) => r.trim()).filter(Boolean);
   const shownRules = rules.length ? rules : DEFAULT_RULES;
-  const memberList = toList<{ id?: string; name: string }>(members);
+  const memberList = toList<{ id?: string; name: string; slot?: number }>(members).sort((a, b) => (a.slot || 999) - (b.slot || 999));
   const shortId = match.id.replace(/^M-/, '#').slice(0, 9);
 
   return (
@@ -130,7 +130,7 @@ export const MatchDetailView: React.FC = () => {
               <div className="divide-y divide-slate-800/80">
                 {memberList.map((m, i) => (
                   <div key={m.id || i} className="flex items-center gap-3 py-2 px-1">
-                    <span className="w-7 h-7 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
+                    <span className="min-w-[2.25rem] h-7 px-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[11px] font-black flex items-center justify-center">{m.slot ? `S${m.slot}` : i + 1}</span>
                     <span className="text-sm font-semibold text-slate-100 truncate">{m.name}</span>
                   </div>
                 ))}
@@ -145,10 +145,10 @@ export const MatchDetailView: React.FC = () => {
         <div className="fixed bottom-0 left-0 right-0 z-40 flex justify-center pointer-events-none">
           <div className="w-full max-w-md px-4 pb-6 pt-3 bg-gradient-to-t from-[#060b09] via-[#060b09]/95 to-transparent pointer-events-auto">
             {isJoined ? (
-              <div className="w-full text-center py-3.5 rounded-2xl font-bold text-sm bg-emerald-950 text-emerald-300 border border-emerald-500/40">You are registered ✓</div>
+              <div className="w-full text-center py-3.5 rounded-2xl font-bold text-sm bg-emerald-950 text-emerald-300 border border-emerald-500/40">You are registered ✓{mine?.slot ? ` • Slot ${mine.slot}` : ''}</div>
             ) : canJoin ? (
               <button onClick={() => setJoining(true)} className="w-full py-3.5 rounded-2xl font-bold text-sm uppercase tracking-wider bg-gradient-to-r from-[#10e5a5] to-[#00d4f0] text-slate-950 shadow-[0_0_20px_rgba(16,229,165,0.4)] active:scale-[0.98] flex items-center justify-center gap-2">
-                <Zap className="w-4 h-4" /> Join now {match.entryFee > 0 ? `(₹${match.entryFee})` : '(Free)'}
+                <Zap className="w-4 h-4" /> Select slot &amp; join {match.entryFee > 0 ? `(₹${match.entryFee})` : '(Free)'}
               </button>
             ) : (
               <div className="w-full text-center py-3.5 rounded-2xl font-bold text-sm bg-slate-900 text-slate-500 border border-slate-800">{spotsLeft <= 0 ? 'Match is full' : 'Registration closed'}</div>

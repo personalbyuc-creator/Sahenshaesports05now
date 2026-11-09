@@ -115,18 +115,20 @@ export async function adminRejectDeposit(req: DepositRequest, note: string): Pro
 export async function submitWithdrawal(
   who: Who,
   amount: number,
-  method: 'upi' | 'bank',
+  method: 'upi' | 'bank' | 'redeem',
   address: string,
   isInstant: boolean,
   winningsBalance: number,
   isVip = false,
   ifsc = '',
   promoCode = '',
-  taxPercent?: number
+  taxPercent?: number,
+  vipTaxDiscountPct = 100,
+  contact: { whatsapp?: string; telegram?: string } = {}
 ): Promise<OpResult<{ id: string; message: string }>> {
-  const v = validateWithdrawal(amount, winningsBalance, method, address, isVip, ifsc);
+  const v = validateWithdrawal(amount, winningsBalance, method, address, isVip, ifsc, contact);
   if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
-  const calc = calculateWithdrawalFee(amount, isInstant, isVip, taxPercent);
+  const calc = calculateWithdrawalFee(amount, isInstant, isVip, taxPercent, vipTaxDiscountPct);
   let fee = { ...calc };
   const id = makeId('WD');
   const base = ref(db, `withdrawals/${who.uid}/${id}`);
@@ -152,6 +154,7 @@ export async function submitWithdrawal(
       method,
       address: address.trim(),
       ...(method === 'bank' ? { ifsc: ifsc.trim().toUpperCase() } : {}),
+      ...(method === 'redeem' ? { whatsapp: String(contact.whatsapp || '').replace(/[\s+-]/g, ''), ...(String(contact.telegram || '').trim() ? { telegram: '@' + String(contact.telegram).trim().replace(/^@/, '') } : {}) } : {}),
       isInstant,
       status: 'pending',
       createdAt: Date.now(),
@@ -168,7 +171,7 @@ export async function submitWithdrawal(
     await logTx(who.uid, {
       id: `WD-${id}`,
       type: 'withdrawal',
-      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ₹${fee.fee}` : ''}${promo ? ` • Promo ${promo.code}` : ''} – Pending`,
+      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method === 'redeem' ? 'REDEEM CODE' : method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ₹${fee.fee}` : ''}${promo ? ` • Promo ${promo.code}` : ''} – Pending`,
       amount: r2(amount),
       isCredit: false,
       status: 'PENDING',
@@ -196,9 +199,9 @@ export async function adminMarkWithdrawalPaid(req: WithdrawalRequest, payoutRef:
   if (!locked) return { ok: false, error: 'Safety check failed: the winnings were NOT locked for this request. Do not pay.' };
   try {
     await update(ref(db, `withdrawals/${req.uid}/${req.id}`), { status: 'paid', resolvedAt: Date.now(), payoutRef: payoutRef.trim() || null });
-    await update(ref(db, `userTx/${req.uid}/WD-${req.id}`), { status: 'SUCCESS', title: `Withdrawal paid to ${req.method.toUpperCase()} (${req.address})` });
+    await update(ref(db, `userTx/${req.uid}/WD-${req.id}`), { status: 'SUCCESS', title: `Withdrawal paid to ${req.method === 'redeem' ? 'REDEEM CODE' : req.method.toUpperCase()} (${req.address})` });
     void logAudit('withdraw.paid', `${req.name} ₹${req.netAmount} → ${req.address}`);
-    await notifyUser(req.uid, 'Withdrawal Paid 💸', `₹${req.netAmount} sent to ${req.address}${payoutRef ? ` (Ref ${payoutRef})` : ''}.`, 'reward', `WDP-${req.id}`);
+    await notifyUser(req.uid, 'Withdrawal Paid 💸', req.method === 'redeem' ? `Your redeem code for ₹${req.netAmount} has been sent to ${req.address}${(req as any).whatsapp ? ' / WhatsApp ' + (req as any).whatsapp : ''}.` : `₹${req.netAmount} sent to ${req.address}${payoutRef ? ` (Ref ${payoutRef})` : ''}.`, 'reward', `WDP-${req.id}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

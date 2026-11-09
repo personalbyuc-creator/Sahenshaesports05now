@@ -11,6 +11,8 @@
  */
 import { pushRoomToJoined } from './push';
 import { ref, get, set, update, remove, runTransaction } from 'firebase/database';
+import { vipStatus } from '../utils/format';
+import { DEFAULT_VIP } from '../types';
 import { db } from '../config/firebase';
 import {
   debitWallet,
@@ -43,10 +45,12 @@ export async function joinMatchTx(
   matchId: string,
   uid: string,
   name: string,
-  inGameName: string
+  inGameName: string,
+  slotNo?: number
 ): Promise<OpResult<{ message: string }>> {
   const igName = inGameName.trim();
   if (igName.length < 2 || igName.length > 30) return { ok: false, error: 'Enter a valid in-game name (2-30 characters).' };
+  const wantedSlot = Math.floor(num(slotNo));
 
   try {
     const msnap = await get(ref(db, `matches/${matchId}`));
@@ -54,6 +58,23 @@ export async function joinMatchTx(
     const m = { ...(msnap.val() as Match), id: matchId };
     if (m.status !== 'upcoming' || (m as any).cancelling) return { ok: false, error: 'Registration for this match is closed.' };
     if (num(m.filledSlots) >= num(m.totalSlots)) return { ok: false, error: 'Match is full.' };
+    if (!(wantedSlot >= 1 && wantedSlot <= num(m.totalSlots))) return { ok: false, error: 'Please select your slot number first.' };
+
+    /* VIP entry discount (percent is set by the admin in Settings → VIP pass) */
+    let chargeFee = r2(num(m.entryFee));
+    let vipOff = 0;
+    if (chargeFee > 0) {
+      try {
+        const [pSnap, cSnap] = await Promise.all([get(ref(db, `users/${uid}/profile`)), get(ref(db, 'config/vip'))]);
+        const pct = Math.max(0, Math.min(90, num((cSnap.val() || {}).entryDiscountPct ?? DEFAULT_VIP.entryDiscountPct)));
+        if (pct > 0 && vipStatus(pSnap.val()).active) {
+          chargeFee = Math.max(1, r2(chargeFee * (1 - pct / 100)));
+          vipOff = r2(num(m.entryFee) - chargeFee);
+        }
+      } catch {
+        /* could not read VIP state → normal price */
+      }
+    }
 
     /* 1. lock the player's seat (prevents double tap / double join) */
     const now = Date.now();
@@ -68,7 +89,7 @@ export async function joinMatchTx(
         }
         return; // joined already, or another attempt is running
       }
-      return { uid, name, inGameName: igName, fee: num(m.entryFee), status: 'joining', joinedAt: now };
+      return { uid, name, inGameName: igName, fee: chargeFee, status: 'joining', joinedAt: now };
     });
     if (!lock.committed) {
       const cur = lock.snapshot.val();
@@ -76,13 +97,25 @@ export async function joinMatchTx(
     }
     const lockData = lock.snapshot.val() as MatchParticipant & { slotReserved?: boolean };
     const payKey = `join-${matchId}-${lockData.joinedAt}`;
+    const fee = r2(num(lockData.fee)); // what THIS player pays (VIP discount already inside; same on a resumed attempt)
+    const seat = lockData.slot && lockData.slot >= 1 ? lockData.slot : wantedSlot;
+    const slotRef = ref(db, `matchSlots/${matchId}/${seat}`);
 
     const abortJoin = async (decrementSlot: boolean) => {
+      await runTransaction(slotRef, (c: any) => (c === uid ? null : c)).catch(() => {});
       if (decrementSlot) {
         await runTransaction(ref(db, `matches/${matchId}/filledSlots`), (c: any) => (num(c) > 0 ? num(c) - 1 : c)).catch(() => {});
       }
       await remove(pRef).catch(() => {});
     };
+
+    /* 1b. claim the chosen seat number (one player per seat – decided atomically) */
+    const seatTx = await runTransaction(slotRef, (c: any) => (c === null || c === uid ? uid : undefined));
+    if (!seatTx.committed) {
+      await abortJoin(false);
+      return { ok: false, error: `Slot ${seat} was just booked by another player. Please pick a different slot.` };
+    }
+    if (lockData.slot !== seat) await update(pRef, { slot: seat }).catch(() => {});
 
     /* 2. reserve a slot atomically */
     if (!lockData.slotReserved) {
@@ -100,10 +133,10 @@ export async function joinMatchTx(
 
     /* 3. take the entry fee atomically */
     // FREE match (entry fee ₹0): nothing to charge – each player can take only 1 slot (seat lock above)
-    const isFree = !(r2(num(m.entryFee)) > 0);
+    const isFree = !(fee > 0);
     const paid: any = isFree
       ? { ok: true, alloc: { bonus: 0, deposit: 0, winnings: 0 }, already: false }
-      : await debitWallet(uid, num(m.entryFee), payKey, { bonusPct: await getBonusPct() });
+      : await debitWallet(uid, fee, payKey, { bonusPct: await getBonusPct() });
     if (!paid.ok) {
       if (!resumed) await abortJoin(true);
       return { ok: false, error: paid.error };
@@ -116,14 +149,16 @@ export async function joinMatchTx(
       paid: paid.alloc,
       status: 'joined',
       slotReserved: true,
+      slot: seat,
     };
     await update(ref(db), {
       [`matchParticipants/${matchId}/${uid}`]: joinedRecord,
-      [`matchMembers/${matchId}/${uid}`]: { name: igName, at: lockData.joinedAt },
+      [`matchMembers/${matchId}/${uid}`]: { name: igName, at: lockData.joinedAt, slot: seat },
       [`userMatches/${uid}/${matchId}`]: {
         matchId,
         status: 'joined',
-        fee: num(m.entryFee),
+        fee,
+        slot: seat,
         inGameName: igName,
         joinedAt: lockData.joinedAt,
       },
@@ -131,15 +166,15 @@ export async function joinMatchTx(
     if (!isFree) await logTx(uid, {
       id: `JOIN-${payKey}`,
       type: 'match_fee',
-      title: `Joined: ${m.title} (${igName})`,
-      amount: num(m.entryFee),
+      title: `Joined: ${m.title} • Slot ${seat} (${igName})${vipOff > 0 ? ` • 👑 VIP saved ₹${vipOff}` : ''}`,
+      amount: fee,
       isCredit: false,
       referenceId: `MATCH-${matchId}`,
     });
     if (!paid.already && paid.alloc && paid.alloc.bonus > 0) {
       await logBonus(uid, { id: `BN-${payKey}`, kind: 'used', source: 'match_entry', amount: paid.alloc.bonus, title: `Used for entry: ${m.title}` });
     }
-    return { ok: true, message: `Successfully registered for ${m.title}!` };
+    return { ok: true, message: `Slot ${seat} booked – you are registered for ${m.title}!${vipOff > 0 ? ` 👑 VIP discount: you saved ₹${vipOff}.` : ''}` };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }
@@ -301,7 +336,7 @@ export async function adminStartMatch(match: Match): Promise<OpResult> {
 
 /** Works out exactly which wallets paid a player's entry fee. */
 async function resolvePaidAlloc(match: Match, p: MatchParticipant): Promise<WalletAlloc | null> {
-  const fee = r2(num(match.entryFee));
+  const fee = r2(num((p as any).fee !== undefined && (p as any).fee !== null ? (p as any).fee : match.entryFee)); // what this player really paid (VIP discount included)
   const key = (p as any).payKey as string | undefined;
   if (key) {
     const led = await readLedgerAlloc(p.uid, key);
@@ -356,6 +391,7 @@ export async function refundParticipant(
       [`matchParticipants/${match.id}/${p.uid}/refundReason`]: reason || 'Refunded by admin',
       [`userMatches/${p.uid}/${match.id}/status`]: 'refunded',
       [`matchMembers/${match.id}/${p.uid}`]: null,
+      ...((p as any).slot ? { [`matchSlots/${match.id}/${(p as any).slot}`]: null } : {}),
     });
 
     if (opts.releaseSlot && (p as any).slotReserved !== false) {

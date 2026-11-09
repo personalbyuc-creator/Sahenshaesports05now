@@ -379,6 +379,15 @@
     },
     "treasury": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+    },
+    "matchSlots": {
+      ".read": "auth != null",
+      "$mid": {
+        "$slot": {
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || ((auth != null && root.child('staff/'+auth.uid+'/active').val() === true) && root.child('staff/'+auth.uid+'/cats/'+root.child('matches/'+$mid+'/gameId').val()).val() === true) || (auth != null && !root.child('bans/'+auth.uid).exists() && root.child('matches/'+$mid+'/status').val() === 'upcoming' && root.child('matchParticipants/'+$mid+'/'+auth.uid+'/status').val() === 'joining' && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists())))",
+          ".validate": "!newData.exists() || newData.isString()"
+        }
+      }
     }
   }
 }

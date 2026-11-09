@@ -352,11 +352,14 @@ export async function adminSaveVipConfig(c: VipConfig): Promise<OpResult> {
     weeklyDays: Math.max(1, Math.min(3650, Math.floor(Number(c.weeklyDays) || 0))),
     monthlyPrice: Math.max(1, Math.min(100000, Number(c.monthlyPrice) || 0)),
     monthlyDays: Math.max(1, Math.min(3650, Math.floor(Number(c.monthlyDays) || 0))),
+    entryDiscountPct: Math.max(0, Math.min(90, Math.round((Number(c.entryDiscountPct) || 0) * 100) / 100)),
+    depositBonusPct: Math.max(0, Math.min(100, Math.round((Number(c.depositBonusPct) || 0) * 100) / 100)),
+    taxDiscountPct: Math.max(0, Math.min(100, Math.round((Number(c.taxDiscountPct) || 0) * 100) / 100)),
     benefits,
   };
   try {
     await set(ref(db, 'config/vip'), clean);
-    void logAudit('vip.config', `weekly ₹${clean.weeklyPrice}/${clean.weeklyDays}d, monthly ₹${clean.monthlyPrice}/${clean.monthlyDays}d${clean.enabled ? '' : ' (OFF)'}`);
+    void logAudit('vip.config', `weekly ₹${clean.weeklyPrice}/${clean.weeklyDays}d, monthly ₹${clean.monthlyPrice}/${clean.monthlyDays}d, entry -${clean.entryDiscountPct}%, deposit +${clean.depositBonusPct}%, tax -${clean.taxDiscountPct}%${clean.enabled ? '' : ' (OFF)'}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

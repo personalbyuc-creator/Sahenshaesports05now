@@ -435,7 +435,8 @@ async function rollEmptyMatches() {
     if (!(startAt > 0) || num(m.filledSlots) > 0) continue;
     if (now < startAt + ROLL_GRACE_MS) continue;
     // someone may be in the middle of joining: any participant record means "do not move"
-    if ((await db.ref(`matchParticipants/${id}`).get()).exists()) continue;
+    const parts = (await db.ref(`matchParticipants/${id}`).get()).val() || {};
+    if (Object.values<any>(parts).some((p) => p && p.status !== 'refunded')) continue;
     let next = startAt;
     while (next + ROLL_GRACE_MS <= now) next += DAY_MS;
     const r = await db.ref(`matches/${id}`).transaction((cur: any) => {
@@ -445,7 +446,10 @@ async function rollEmptyMatches() {
       cur.rolledCount = num(cur.rolledCount) + 1;
       return cur;
     });
-    if (r.committed) moved++;
+    if (r.committed) {
+      moved++;
+      await db.ref(`matchSlots/${id}`).remove().catch(() => {}); // new day = all seats free again
+    }
   }
   return { status: 200, body: { ok: true, moved } };
 }

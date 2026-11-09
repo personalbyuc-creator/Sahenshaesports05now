@@ -34,7 +34,7 @@ export const AdminMoney: React.FC = () => {
   const pendingW = withdrawals.filter((w) => w.status === 'pending');
   const searching = q.trim().length > 0;
   const depHit = (d: DepositRequest) => matchesQuery(q, d.name, d.email, d.utr, d.amount, d.id, d.status);
-  const wdHit = (w: WithdrawalRequest) => matchesQuery(q, w.name, w.email, w.address, (w as any).ifsc, w.amount, w.netAmount, w.id, w.status, w.method);
+  const wdHit = (w: WithdrawalRequest) => matchesQuery(q, w.name, w.email, w.address, w.whatsapp, w.telegram, (w as any).ifsc, w.amount, w.netAmount, w.id, w.status, w.method);
   const shownPendingD = pendingD.filter(depHit);
   const shownPendingW = pendingW.filter(wdHit);
   const histD = deposits.filter((d) => d.status !== 'pending').filter(depHit).slice(0, searching ? 60 : 15);
@@ -109,9 +109,21 @@ export const AdminMoney: React.FC = () => {
                 </div>
               </div>
               <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-                <span className="text-slate-400 uppercase">{w.method}</span>
+                <span className="text-slate-400 uppercase">{w.method === 'redeem' ? '🎁 REDEEM CODE • E-MAIL' : w.method}</span>
                 <span className="font-mono font-bold text-slate-100 flex items-center gap-1.5">{w.address}<Copy1 text={w.address} /></span>
               </div>
+              {w.method === 'redeem' && (
+                <>
+                  <div className="bg-[#050c0a] border border-pink-500/30 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                    <span className="text-slate-400 uppercase">WhatsApp</span>
+                    <span className="font-mono font-bold text-pink-200 flex items-center gap-1.5">{w.whatsapp || '-'}{w.whatsapp && <Copy1 text={w.whatsapp} />}</span>
+                  </div>
+                  <div className="bg-[#050c0a] border border-pink-500/30 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+                    <span className="text-slate-400 uppercase">Telegram</span>
+                    <span className="font-mono font-bold text-pink-200 flex items-center gap-1.5">{w.telegram || 'not given'}{w.telegram && <Copy1 text={w.telegram} />}</span>
+                  </div>
+                </>
+              )}
               {(w as any).ifsc && (
                 <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
                   <span className="text-slate-400 uppercase">IFSC</span>

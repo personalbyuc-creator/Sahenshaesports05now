@@ -84,8 +84,17 @@ export const AdminSettings: React.FC = () => {
           <Field label="Monthly price ₹"><NumInput className={inputCls} value={v.monthlyPrice} onChange={(e) => setV({ ...v, monthlyPrice: Number(e.target.value) })} /></Field>
           <Field label="Monthly days"><NumInput decimal={false} className={inputCls} value={v.monthlyDays} onChange={(e) => setV({ ...v, monthlyDays: Number(e.target.value) })} /></Field>
         </div>
+        <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-2.5 space-y-2">
+          <span className="text-[11px] font-bold text-yellow-300 uppercase tracking-wider block">VIP perks (percent, editable)</span>
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="Tournament entry discount %"><NumInput className={inputCls} value={v.entryDiscountPct} onChange={(e) => setV({ ...v, entryDiscountPct: Number(e.target.value) })} /></Field>
+            <Field label="Deposit extra bonus %"><NumInput className={inputCls} value={v.depositBonusPct} onChange={(e) => setV({ ...v, depositBonusPct: Number(e.target.value) })} /></Field>
+            <Field label="Withdraw tax cut %"><NumInput className={inputCls} value={v.taxDiscountPct} onChange={(e) => setV({ ...v, taxDiscountPct: Number(e.target.value) })} /></Field>
+          </div>
+          <p className="text-[10px] text-slate-400 leading-relaxed">Example: 5 / 5 / 100 → VIP pays 5% less on every entry fee, gets 5% extra in the Deposit wallet on every deposit, and pays no instant-withdrawal tax (100 = tax fully removed, 50 = half the tax). 0 turns that perk off.</p>
+        </div>
         <Field label="Benefits shown to players (one per line)"><textarea rows={5} className={inputCls} value={benefitsText} onChange={(e) => setBenefitsText(e.target.value)} /></Field>
-        <p className="text-[10px] text-amber-300/80">The app itself enforces: 0% instant-withdrawal fee, ₹40 minimum withdrawal, VIP crown/tag and Admin Contact unlock. Only list other benefits if you give them manually.</p>
+        <p className="text-[10px] text-amber-300/80">The app itself enforces: the three % perks above, ₹40 minimum withdrawal, VIP crown/tag and Admin Contact unlock (the perks are added to the VIP page automatically). Only list other benefits if you give them manually.</p>
         <Btn full disabled={busy} onClick={saveVip}>{busy ? 'Saving…' : 'Save VIP settings'}</Btn>
       </Card>
 

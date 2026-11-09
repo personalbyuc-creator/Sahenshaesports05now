@@ -17,6 +17,12 @@ export const VipView: React.FC = () => {
     { id: 'monthly', label: 'MONTHLY', price: vipConfig.monthlyPrice, days: vipConfig.monthlyDays },
   ];
   const chosen = plans.find((p) => p.id === plan) || null;
+  // perks whose % the admin sets (a perk set to 0 is hidden)
+  const perks: { icon: string; title: string; text: string }[] = [
+    vipConfig.entryDiscountPct > 0 && { icon: '🏆', title: `${vipConfig.entryDiscountPct}% OFF tournament entry`, text: 'Every tournament entry fee is cheaper for VIP players.' },
+    vipConfig.depositBonusPct > 0 && { icon: '💰', title: `${vipConfig.depositBonusPct}% EXTRA on every deposit`, text: 'Bonus is added to your Deposit wallet on top of what you pay.' },
+    vipConfig.taxDiscountPct > 0 && { icon: '⚡', title: vipConfig.taxDiscountPct >= 100 ? '0% tax on Instant withdrawal' : `${vipConfig.taxDiscountPct}% less tax on Instant withdrawal`, text: vipConfig.taxDiscountPct >= 100 ? 'VIP never pays the instant-withdrawal tax.' : 'VIP pays a smaller instant-withdrawal tax.' },
+  ].filter(Boolean) as { icon: string; title: string; text: string }[];
 
   const buy = async () => {
     if (!chosen || busy) return;
@@ -58,6 +64,16 @@ export const VipView: React.FC = () => {
           <h2 className="flex items-center gap-2 font-heading font-black text-lg text-yellow-300 mb-1">
             <Sparkles className="w-5 h-5" /> VIP Benefits
           </h2>
+          {perks.length > 0 && (
+            <div className="grid gap-2 mt-2 mb-1">
+              {perks.map((p) => (
+                <div key={p.title} className="flex items-center gap-3 rounded-2xl border border-yellow-400/40 bg-yellow-500/10 px-3 py-2.5">
+                  <span className="text-2xl">{p.icon}</span>
+                  <div className="min-w-0"><span className="block text-[13px] font-black text-yellow-200">{p.title}</span><span className="block text-[11px] text-slate-300 leading-snug">{p.text}</span></div>
+                </div>
+              ))}
+            </div>
+          )}
           <ul>
             {vipConfig.benefits.map((b, i) => (
               <li key={i} className="flex items-start gap-3 py-3 border-b border-white/10 last:border-b-0 text-[13px] font-semibold text-slate-100">

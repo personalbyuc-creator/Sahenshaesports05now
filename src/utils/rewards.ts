@@ -97,10 +97,11 @@ export const minWithdrawalFor = (isVip: boolean): number => (isVip ? Math.round(
 export function validateWithdrawal(
   amount: number,
   winningsBalance: number,
-  payoutMethod: 'upi' | 'bank',
+  payoutMethod: 'upi' | 'bank' | 'redeem',
   payoutAddress: string,
   isVip = false,
-  ifsc = ''
+  ifsc = '',
+  contact: { whatsapp?: string; telegram?: string } = {}
 ): { valid: boolean; error?: string } {
   if (isNaN(amount) || amount <= 0) {
     return { valid: false, error: 'Please enter a valid positive amount.' };
@@ -111,6 +112,13 @@ export function validateWithdrawal(
   }
   if (amount > winningsBalance) {
     return { valid: false, error: 'Cannot withdraw more than your Winnings Balance.' };
+  }
+  if (payoutMethod === 'redeem') {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(payoutAddress.trim())) return { valid: false, error: 'Enter a valid e-mail address for the redeem code.' };
+    if (!/^[0-9]{10,15}$/.test(String(contact.whatsapp || '').replace(/[\s+-]/g, ''))) return { valid: false, error: 'Enter a valid WhatsApp number (10-15 digits).' };
+    const tg = String(contact.telegram || '').trim();
+    if (tg && !/^@?[A-Za-z0-9_]{5,32}$/.test(tg)) return { valid: false, error: 'Telegram username is not valid (leave it empty if you do not have one).' };
+    return { valid: true };
   }
   if (payoutMethod === 'upi') {
     if (!payoutAddress.includes('@') || payoutAddress.trim().length < 5) {
@@ -149,7 +157,7 @@ export const safeTaxPercent = (v: unknown): number => {
  * Standard withdrawal: ₹0 tax, paid in 4-6 hours (never later than 24 hours)
  * Instant withdrawal: tax of INSTANT_TAX_PERCENT for normal users (₹0 for VIP), paid in 1-2 hours
  */
-export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false, taxPercent: number = INSTANT_TAX_PERCENT): WithdrawalFeeCalculation {
+export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false, taxPercent: number = INSTANT_TAX_PERCENT, vipTaxDiscountPct = 100): WithdrawalFeeCalculation {
   const pct = safeTaxPercent(taxPercent);
   if (isNaN(amount) || amount <= 0) {
     return { fee: 0, netAmount: 0, ratePercent: 0, isInstant, etaText: 'N/A' };
@@ -163,8 +171,14 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip
       etaText: '4 to 6 Hours (Max 24 Hours • ₹0 Tax)',
     };
   }
-  if (isVip) {
+  const cut = isVip ? Math.max(0, Math.min(100, Number(vipTaxDiscountPct))) : 0; // % of the tax a VIP does not pay
+  if (isVip && cut >= 100) {
     return { fee: 0, netAmount: amount, ratePercent: 0, isInstant: true, etaText: '⚡ Within 1-2 Hours (Instant • VIP: 0% tax)' };
+  }
+  if (isVip && pct > 0) {
+    const vipPct = Math.round(pct * (100 - cut)) / 100;
+    const vfee = vipPct > 0 ? Math.max(1, Math.round((amount * vipPct) / 100)) : 0;
+    return { fee: vfee, netAmount: amount - vfee, ratePercent: vipPct, isInstant: true, etaText: `⚡ Within 1-2 Hours (Instant • VIP: ${vipPct}% tax)` };
   }
   const fee = pct > 0 ? Math.max(1, Math.round((amount * pct) / 100)) : 0;
   const netAmount = amount - fee;

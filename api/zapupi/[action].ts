@@ -250,11 +250,27 @@ async function createOrder(uid: string, amountRaw: unknown, appUrl: string, prom
     promo = { code: ev.code, benefit: q.benefit, mode: q.mode };
   }
 
+  // VIP extra bonus on every deposit (percent set by the admin in Settings → VIP pass; added to the Deposit wallet)
+  let vipBonus = 0;
+  try {
+    const prof = (await db.ref(`users/${uid}/profile`).get()).val() || {};
+    const vipOn = prof.isVip === true && (!num(prof.vipUntil) || num(prof.vipUntil) > Date.now());
+    if (vipOn) {
+      const vc = (await db.ref('config/vip').get()).val() || {};
+      const pct = Math.max(0, Math.min(100, vc.depositBonusPct !== undefined ? num(vc.depositBonusPct) : 5));
+      vipBonus = r2((amt * pct) / 100);
+      credit = r2(credit + vipBonus);
+    }
+  } catch {
+    vipBonus = 0;
+  }
+
   const createdAt = t0;
   const rand = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, '0');
   const orderId = `ZP${createdAt.toString(36).toUpperCase()}${rand}`;
   const order: Record<string, unknown> = { id: orderId, uid, amount: amt, status: 'created', createdAt };
-  if (promo) Object.assign(order, { promoCode: promo.code, promoMode: promo.mode, promoBenefit: promo.benefit, payAmount: pay, creditAmount: credit });
+  if (promo) Object.assign(order, { promoCode: promo.code, promoMode: promo.mode, promoBenefit: promo.benefit, payAmount: pay });
+  if (promo || vipBonus > 0) Object.assign(order, { creditAmount: credit, ...(vipBonus > 0 ? { vipBonus } : {}) });
   await db.ref().update({ [`gatewayOrders/${uid}/${orderId}`]: order, [`gatewayOrderIndex/${orderId}`]: uid });
 
   const base = appUrl.replace(/\/+$/, '');
@@ -388,7 +404,7 @@ async function confirmOrder(orderId: string, expectedUid?: string) {
   }
   if (!credit.already) {
     updates[`userNotifs/${uid}/ZAP-${orderId}`] = {
-      id: `ZAP-${orderId}`, title: 'Deposit Added ✅', message: `₹${creditAmount} has been added to your Deposit wallet.${order.promoCode ? ` (Promo ${order.promoCode} applied – you paid ₹${ourAmount})` : ''}`, type: 'reward', createdAt: t, time: formatIST(t),
+      id: `ZAP-${orderId}`, title: 'Deposit Added ✅', message: `₹${creditAmount} has been added to your Deposit wallet.${num(order.vipBonus) > 0 ? ` (includes 👑 VIP bonus ₹${num(order.vipBonus)})` : ''}${order.promoCode ? ` (Promo ${order.promoCode} applied – you paid ₹${ourAmount})` : ''}`, type: 'reward', createdAt: t, time: formatIST(t),
     };
   }
   await db.ref().update(updates).catch((e: any) => console.warn('[zapupi] records update warning:', e?.message));

@@ -156,11 +156,12 @@ interface AppContextType {
   clearGatewayNotice: () => void;
   withdrawFunds: (
     amount: number,
-    method: 'upi' | 'bank',
+    method: 'upi' | 'bank' | 'redeem',
     address: string,
     isInstant?: boolean,
     ifsc?: string,
-    promoCode?: string
+    promoCode?: string,
+    contact?: { whatsapp?: string; telegram?: string }
   ) => Promise<{ success: boolean; message: string }>;
   /** GIFT code → Wallet → Redeem Gift Code (promo % codes are refused here) */
   redeemCode: (code: string) => Promise<{ success: boolean; message: string }>;
@@ -191,7 +192,7 @@ interface AppContextType {
   myMatches: Record<string, MyMatchEntry>;
   /** Matches the player is currently registered in (not refunded). */
   userJoinedMatchIds: string[];
-  joinMatch: (matchId: string, inGameName: string) => Promise<{ success: boolean; message: string }>;
+  joinMatch: (matchId: string, inGameName: string, slot: number) => Promise<{ success: boolean; message: string }>;
 
   // Lucky Draw
   luckyDraws: LuckyDrawItem[];
@@ -855,10 +856,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearGatewayNotice = () => setGatewayNotice(null);
 
-  const withdrawFunds = async (amount: number, method: 'upi' | 'bank', address: string, isInstant = false, ifsc = '', promoCode = '') => {
+  const withdrawFunds = async (amount: number, method: 'upi' | 'bank' | 'redeem', address: string, isInstant = false, ifsc = '', promoCode = '', contact: { whatsapp?: string; telegram?: string } = {}) => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc, promoCode, withdrawalConfig.instantTaxPercent);
+    const r = await submitWithdrawal(who(), amount, method, address, isInstant, winningsBalance, vip.active, ifsc, promoCode, withdrawalConfig.instantTaxPercent, vipConfig.taxDiscountPct, contact);
     if (!r.ok) return { success: false, message: r.error || 'Failed to process withdrawal.' };
     sound.playCoin();
     return { success: true, message: r.message || 'Withdrawal submitted.' };
@@ -883,11 +884,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (!token || stop) return;
         await fetch('/api/bonus/roll-matches', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
       } catch {
-        /* silent: it simply runs again in 5 minutes */
+        /* silent: it simply runs again in 2 minutes */
       }
     };
     void roll();
-    const t = setInterval(roll, 5 * 60 * 1000);
+    const t = setInterval(roll, 2 * 60 * 1000);
     return () => {
       stop = true;
       clearInterval(t);
@@ -936,10 +937,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   /* ------------------------------- matches ------------------------------- */
-  const joinMatch = async (matchId: string, inGameName: string) => {
+  const joinMatch = async (matchId: string, inGameName: string, slot: number) => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName);
+    const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName, slot);
     if (!r.ok) return { success: false, message: r.error || 'Failed to join match.' };
     sound.playCoin();
     void checkReferral();

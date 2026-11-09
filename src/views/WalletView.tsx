@@ -15,6 +15,7 @@ export const WalletView: React.FC = () => {
     totalBalance,
     vipActive,
     withdrawalConfig,
+    vipConfig,
     navigateTo,
     transactions,
     startGatewayDeposit,
@@ -52,7 +53,9 @@ export const WalletView: React.FC = () => {
 
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
-  const [withdrawMethod, setWithdrawMethod] = useState<'upi' | 'bank'>('upi');
+  const [withdrawMethod, setWithdrawMethod] = useState<'upi' | 'bank' | 'redeem'>('upi');
+  const [wdWhatsapp, setWdWhatsapp] = useState('');
+  const [wdTelegram, setWdTelegram] = useState('');
   const [payoutAddress, setPayoutAddress] = useState('');
   const [ifsc, setIfsc] = useState('');
   const [isInstantWithdraw, setIsInstantWithdraw] = useState(false);
@@ -84,7 +87,7 @@ export const WalletView: React.FC = () => {
     if (promoBusy) return;
     if (!(withdrawAmount > 0)) return setWdPromoMsg({ text: 'Enter the withdrawal amount first.', error: true });
     setPromoBusy(true);
-    const baseFee = calculateWithdrawalFee(withdrawAmount, isInstantWithdraw, vipActive, withdrawalConfig.instantTaxPercent).fee;
+    const baseFee = calculateWithdrawalFee(withdrawAmount, isInstantWithdraw, vipActive, withdrawalConfig.instantTaxPercent, vipConfig.taxDiscountPct).fee;
     const q = await checkPromo(wdPromo, 'withdrawal', withdrawAmount, baseFee);
     setPromoBusy(false);
     if (!q.ok) {
@@ -150,7 +153,7 @@ export const WalletView: React.FC = () => {
   const handleWithdrawSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const res = await withdrawFunds(withdrawAmount, withdrawMethod, payoutAddress, isInstantWithdraw, ifsc, wdQuoteOk ? wdPromo : '');
+    const res = await withdrawFunds(withdrawAmount, withdrawMethod, payoutAddress, isInstantWithdraw, ifsc, wdQuoteOk ? wdPromo : '', { whatsapp: wdWhatsapp, telegram: wdTelegram });
     setBusy(false);
     if (!res.success) {
       setWithdrawMsg({ text: res.message, error: true });
@@ -159,6 +162,8 @@ export const WalletView: React.FC = () => {
       setWdPromo('');
       setWdQuote(null);
       setWdPromoMsg(null);
+      setWdWhatsapp('');
+      setWdTelegram('');
       setTimeout(() => {
         setShowWithdrawModal(false);
         setWithdrawMsg(null);
@@ -468,6 +473,13 @@ export const WalletView: React.FC = () => {
                 />
               </div>
 
+              {vipActive && vipConfig.depositBonusPct > 0 && (
+                <div className="rounded-xl border border-yellow-400/50 bg-yellow-500/10 px-3 py-2 text-[11px] font-semibold text-yellow-200">
+                  👑 VIP bonus: +{vipConfig.depositBonusPct}% extra on this deposit
+                  {depositAmount >= 10 ? ` = +₹${Math.round(depositAmount * vipConfig.depositBonusPct) / 100} added to your Deposit wallet` : ''}
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="text-[11px] font-bold text-slate-400 block">PROMO CODE (optional)</label>
                 <div className="flex gap-2">
@@ -580,7 +592,7 @@ export const WalletView: React.FC = () => {
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
                   PAYOUT METHOD
                 </label>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -611,21 +623,51 @@ export const WalletView: React.FC = () => {
                   >
                     Bank Account
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWithdrawMethod('redeem');
+                      setPayoutAddress('');
+                      setIfsc('');
+                    }}
+                    className={`py-2 text-xs font-bold rounded-xl border ${
+                      withdrawMethod === 'redeem'
+                        ? 'border-pink-400 bg-pink-950/50 text-pink-300'
+                        : 'border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    🎁 Redeem Code
+                  </button>
                 </div>
               </div>
 
               <div>
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
-                  {withdrawMethod === 'upi' ? 'UPI ID' : 'Bank Account Number'}
+                  {withdrawMethod === 'upi' ? 'UPI ID' : withdrawMethod === 'bank' ? 'Bank Account Number' : 'E-MAIL (redeem code will be sent here)'}
                 </label>
                 <input
-                  type="text"
+                  type={withdrawMethod === 'redeem' ? 'email' : 'text'}
                   required
                   value={payoutAddress}
+                  placeholder={withdrawMethod === 'redeem' ? 'you@gmail.com' : undefined}
                   onChange={(e) => setPayoutAddress(e.target.value)}
                   className="w-full bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-sm"
                 />
               </div>
+
+              {withdrawMethod === 'redeem' && (
+                <div className="space-y-3 rounded-xl border border-pink-500/30 bg-pink-950/20 p-3">
+                  <p className="text-[11px] text-pink-200 leading-snug">🎁 Get your winnings as a <b>redeem code</b>. The admin will send the code to your e-mail / WhatsApp after approval.</p>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-400 block mb-1">WHATSAPP NUMBER</label>
+                    <input type="tel" inputMode="numeric" required maxLength={15} value={wdWhatsapp} onChange={(e) => setWdWhatsapp(e.target.value.replace(/[^0-9+]/g, ''))} placeholder="e.g. 9876543210" className="w-full bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-sm" />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-bold text-slate-400 block mb-1">TELEGRAM USERNAME <span className="text-slate-500 font-normal">(optional)</span></label>
+                    <input type="text" maxLength={33} value={wdTelegram} onChange={(e) => setWdTelegram(e.target.value.replace(/[^A-Za-z0-9_@]/g, ''))} placeholder="@username" className="w-full bg-[#040907] border border-slate-700 rounded-xl px-3 py-2 text-slate-100 font-mono text-sm" />
+                  </div>
+                </div>
+              )}
 
               {withdrawMethod === 'bank' && (
                 <div>
@@ -668,7 +710,10 @@ export const WalletView: React.FC = () => {
                   <span className="text-slate-400">Tax:</span>
                   {isInstantWithdraw && vipActive ? (
                     <span className="font-bold text-yellow-300 font-mono">
-                      ₹0 (👑 VIP – no tax)
+                      {(() => {
+                        const c = calculateWithdrawalFee(withdrawAmount, true, true, withdrawalConfig.instantTaxPercent, vipConfig.taxDiscountPct);
+                        return c.fee > 0 ? `👑 VIP ${c.ratePercent}% (₹${c.fee.toFixed(2)}) • You get ₹${c.netAmount.toFixed(2)}` : '₹0 (👑 VIP – no tax)';
+                      })()}
                     </span>
                   ) : isInstantWithdraw ? (
                     <span className="font-bold text-amber-400 font-mono">

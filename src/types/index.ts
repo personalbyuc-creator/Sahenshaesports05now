@@ -116,6 +116,8 @@ export interface MatchParticipant {
   joinedAt: number;
   payKey?: string;
   slotReserved?: boolean;
+  /** Seat number the player picked (1..totalSlots). */
+  slot?: number;
   kills?: number;
   rank?: number;
   prize?: number;
@@ -130,6 +132,7 @@ export interface MyMatchEntry {
   fee: number;
   inGameName: string;
   joinedAt: number;
+  slot?: number;
   prize?: number;
   kills?: number;
   rank?: number;
@@ -285,8 +288,12 @@ export interface WithdrawalRequest {
   amount: number;
   fee: number;
   netAmount: number;
-  method: 'upi' | 'bank';
+  method: 'upi' | 'bank' | 'redeem';
+  /** UPI id / bank account number / (redeem code) the player's e-mail. */
   address: string;
+  /** Redeem-code payout: where the admin should send the code. */
+  whatsapp?: string;
+  telegram?: string;
   /** Bank IFSC code (only for bank payouts). */
   ifsc?: string;
   isInstant: boolean;
@@ -447,6 +454,12 @@ export interface VipConfig {
   weeklyDays: number;
   monthlyPrice: number;
   monthlyDays: number;
+  /** VIP perks (all editable by the admin): % off the entry fee of every tournament. */
+  entryDiscountPct: number;
+  /** % extra bonus on every deposit (credited to the Deposit wallet). */
+  depositBonusPct: number;
+  /** % of the instant-withdrawal tax that VIP does NOT pay (100 = no tax at all, 50 = half tax). */
+  taxDiscountPct: number;
   /** One benefit per line (shown on the VIP page). */
   benefits: string[];
 }
@@ -454,7 +467,6 @@ export interface VipConfig {
 export const VIP_MIN_WITHDRAWAL = 40;
 
 export const DEFAULT_VIP_BENEFITS: string[] = [
-  '0% tax on Instant withdrawals',
   `Lower minimum withdrawal (₹${VIP_MIN_WITHDRAWAL} instead of ₹50)`,
   'VIP tag & crown on your profile',
   'Direct admin support contact unlocked',
@@ -473,5 +485,8 @@ export const DEFAULT_VIP: VipConfig = {
   weeklyDays: 7,
   monthlyPrice: 349,
   monthlyDays: 30,
+  entryDiscountPct: 5,
+  depositBonusPct: 5,
+  taxDiscountPct: 100,
   benefits: DEFAULT_VIP_BENEFITS,
 };
