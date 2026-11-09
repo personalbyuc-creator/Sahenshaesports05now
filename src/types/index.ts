@@ -118,6 +118,8 @@ export interface MatchParticipant {
   slotReserved?: boolean;
   /** Seat number the player picked (1..totalSlots). */
   slot?: number;
+  slots?: number[];
+  slotCount?: number;
   kills?: number;
   rank?: number;
   prize?: number;
@@ -133,6 +135,7 @@ export interface MyMatchEntry {
   inGameName: string;
   joinedAt: number;
   slot?: number;
+  slots?: number[];
   prize?: number;
   kills?: number;
   rank?: number;

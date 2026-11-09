@@ -342,7 +342,7 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
             {players.sort((a, b) => a.joinedAt - b.joinedAt).map((p) => (
               <div key={p.uid} className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
                 <div className="flex-1 min-w-0">
-                  <span className="font-bold text-slate-100 block truncate">{(p as any).slot ? <span className="text-emerald-300 mr-1.5">[S{(p as any).slot}]</span> : null}{p.inGameName}</span>
+                  <span className="font-bold text-slate-100 block truncate">{(p as any).slots?.length || (p as any).slot ? <span className="text-emerald-300 mr-1.5">[S{((p as any).slots?.length ? (p as any).slots : [(p as any).slot]).join(',')}]</span> : null}{p.inGameName}</span>
                   <span className="text-[10px] text-slate-500 block truncate">{p.name}{p.paid ? ` • paid ${[p.paid.deposit && `₹${p.paid.deposit} deposit`, p.paid.winnings && `₹${p.paid.winnings} winnings`, p.paid.bonus && `₹${p.paid.bonus} old bonus`].filter(Boolean).join(' + ')}` : ''}</span>
                 </div>
                 {p.status === 'settled' ? <Badge color="purple">{p.prize ? `₹${p.prize}` : 'done'}</Badge>

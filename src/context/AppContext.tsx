@@ -192,7 +192,7 @@ interface AppContextType {
   myMatches: Record<string, MyMatchEntry>;
   /** Matches the player is currently registered in (not refunded). */
   userJoinedMatchIds: string[];
-  joinMatch: (matchId: string, inGameName: string, slot: number) => Promise<{ success: boolean; message: string }>;
+  joinMatch: (matchId: string, inGameName: string, slots: number[]) => Promise<{ success: boolean; message: string }>;
 
   // Lucky Draw
   luckyDraws: LuckyDrawItem[];
@@ -937,10 +937,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   /* ------------------------------- matches ------------------------------- */
-  const joinMatch = async (matchId: string, inGameName: string, slot: number) => {
+  const joinMatch = async (matchId: string, inGameName: string, slots: number[]) => {
     sound.playTap();
     if (!uid) return { success: false, message: 'Please login again.' };
-    const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName, slot);
+    const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameName, slots);
     if (!r.ok) return { success: false, message: r.error || 'Failed to join match.' };
     sound.playCoin();
     void checkReferral();
