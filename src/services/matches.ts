@@ -30,7 +30,7 @@ import {
 } from './wallet';
 import { notifyUser } from './notify';
 import { logAudit } from './audit';
-import { r2, num, formatTs, makeId, toList, seatKey } from '../utils/format';
+import { r2, num, formatTs, makeId, toList, seatKey, cleanYoutubeUrl } from '../utils/format';
 import type { Match, MatchParticipant, MatchResultRow, WalletAlloc } from '../types';
 
 const STALE_LOCK_MS = 45_000;
@@ -312,15 +312,18 @@ async function listParticipants(matchId: string): Promise<MatchParticipant[]> {
  * Saves Room ID + Password in a protected node (only joined players and the admin can read it)
  * and sends a PRIVATE notification to joined players only. Nothing is broadcast to everyone.
  */
-export async function adminSetRoom(match: Match, roomId: string, roomPassword: string): Promise<OpResult<{ notified: number }>> {
+export async function adminSetRoom(match: Match, roomId: string, roomPassword: string, liveLink = ''): Promise<OpResult<{ notified: number }>> {
   const rid = roomId.trim();
   const pass = roomPassword.trim();
   if (!rid || !pass) return { ok: false, error: 'Enter both Room ID and Password.' };
+  // optional YouTube live link (shown beside the Room ID / Password)
+  const liveUrl = cleanYoutubeUrl(liveLink);
+  if (liveUrl === null) return { ok: false, error: 'Live link must be a YouTube link (youtube.com or youtu.be).' };
   if (match.status === 'results' || match.status === 'cancelled') return { ok: false, error: 'This match is already closed.' };
   const now = Date.now();
   try {
     const wasReleased = !!match.roomReleased;
-    await set(ref(db, `matchRooms/${match.id}`), { roomId: rid, roomPassword: pass, releasedAt: now });
+    await set(ref(db, `matchRooms/${match.id}`), { roomId: rid, roomPassword: pass, releasedAt: now, ...(liveUrl ? { liveUrl } : {}) });
     void logAudit('match.room', `${match.title}: room released`);
     await update(ref(db, `matches/${match.id}`), { roomReleased: true, roomReleasedAt: now });
     const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined');
@@ -329,7 +332,7 @@ export async function adminSetRoom(match: Match, roomId: string, roomPassword: s
         notifyUser(
           p.uid,
           wasReleased ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑',
-          `${match.title}\nRoom ID: ${rid}\nPassword: ${pass}\nJoin the custom room now!`,
+          `${match.title}\nRoom ID: ${rid}\nPassword: ${pass}${liveUrl ? `\n▶ Live: ${liveUrl}` : ''}\nJoin the custom room now!`,
           'match',
           `ROOM-${match.id}-${now}`
         )

@@ -6,7 +6,7 @@
  * Safe to call any number of times: it looks at the challenge in the database and only does what the
  * current state demands (every wallet movement carries a ledger key, so nothing can be paid twice):
  *   • 5-minute reminder notification before the scheduled time
- *   • auto-cancel + 100% refund  – nobody accepted in time / Room ID not entered within 10 minutes of start
+ *   • auto-cancel + 100% refund  – Room ID not entered within 10 minutes of start (an OPEN challenge waits until its creator cancels it)
  *   • refund when a challenge is cancelled or the final decision is "refund both"
  *   • payout when the final result is declared, or both players agree (one WON, one LOST)
  *       Admin_Revenue = (fee * 2) * commission / 100      -> treasury/ledger/<id>
@@ -25,7 +25,6 @@ const DEFAULT_DB_URL = 'https://sahenshaesports05-b3e70-default-rtdb.asia-southe
 const ADMIN_EMAIL = 'sahenshaesports05@gmail.com';
 const ROOM_WINDOW_MS = 10 * 60 * 1000;
 const REMIND_BEFORE_MS = 5 * 60 * 1000;
-const OPEN_IMMEDIATE_TTL_MS = 60 * 60 * 1000;
 
 const r2 = (n: number): number => Math.round((Number(n) || 0) * 100) / 100;
 const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -196,7 +195,7 @@ async function settle(id: string, caller: { uid: string; email: string }) {
   if (fin?.refund) action = { type: 'refund', why: fin.note || 'Refunded by staff decision' };
   else if (fin?.winnerUid) action = { type: 'pay', winner: fin.winnerUid, by: fin.byRole || 'staff' };
   else if (c.status === 'cancelled') action = { type: 'refund', why: c.cancelReason || 'Cancelled' };
-  else if (c.status === 'open' && ((c.scheduledAt > 0 && now > c.scheduledAt) || (!c.scheduledAt && now > num(c.createdAt) + OPEN_IMMEDIATE_TTL_MS))) action = { type: 'refund', why: 'No opponent accepted in time' };
+  // NOTE: an OPEN challenge is never auto-cancelled any more – only its creator (or staff) can cancel it.
   else if (['accepted', 'waiting'].includes(c.status) && !c.roomSet && c.scheduledAt && now > c.scheduledAt + ROOM_WINDOW_MS) action = { type: 'refund', why: 'Room ID not shared within 10 minutes' };
   else if (c.opponentUid && ['result_submitted', 'under_review', 'live', 'ready'].includes(c.status)) {
     const rs = (await db.ref(`cm/results/${id}`).get()).val() || {};

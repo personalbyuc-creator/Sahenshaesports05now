@@ -94,6 +94,8 @@ export interface MatchRoom {
   roomId: string;
   roomPassword: string;
   releasedAt: number;
+  /** Optional YouTube live-stream link shown next to the Room ID / Password (tap = opens YouTube). */
+  liveUrl?: string;
 }
 
 export type ParticipantStatus = 'joining' | 'joined' | 'settled' | 'refunded';
@@ -188,6 +190,10 @@ export interface LeaderboardPlayer {
   avatarUrl?: string;
   /** true while the player's VIP pass is active */
   isVip?: boolean;
+  /** weekly-reward text for this rank, e.g. "₹100 + VIP" */
+  prizeText?: string;
+  /** small hint under the name (e.g. "Min ₹500 earning needed for the prize") – replaces the metric label */
+  note?: string;
 }
 
 export interface ChatMessage {

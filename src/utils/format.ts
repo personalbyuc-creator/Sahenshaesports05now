@@ -119,3 +119,22 @@ export const vipStatus = (p?: { isVip?: boolean; vipDaysLeft?: number; vipUntil?
 
 /** Database key for a seat's player name (prefixed so Firebase never turns the map into an array). */
 export const seatKey = (n: number) => `s${n}`;
+
+/**
+ * Accepts only real YouTube links (watch / live / shorts / youtu.be / embed) and returns a clean https URL,
+ * '' for an empty input, or null when the text is not a YouTube link. Blocks javascript: / other sites on purpose.
+ */
+export function cleanYoutubeUrl(input: string): string | null {
+  const raw = String(input || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const host = u.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+    if (host !== 'youtube.com' && host !== 'youtu.be' && host !== 'youtube-nocookie.com') return null;
+    u.protocol = 'https:';
+    return u.toString().slice(0, 300);
+  } catch {
+    return null;
+  }
+}

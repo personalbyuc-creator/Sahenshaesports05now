@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Key, Play, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords, ChevronDown, MoreVertical, Check, Copy } from 'lucide-react';
+import { Plus, Key, Play, Youtube, Trophy, Ban, Users, Pencil, Trash2, RotateCcw, Eye, EyeOff, Loader2, Swords, ChevronDown, MoreVertical, Check, Copy } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useDbValue } from '../../hooks/useDb';
 import { Match, MatchParticipant, MatchResultRow, MatchRoom } from '../../types';
@@ -240,6 +240,7 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
   const { data: room } = useDbValue<MatchRoom>(`matchRooms/${matchId}`);
   const [rid, setRid] = useState('');
   const [rpw, setRpw] = useState('');
+  const [live, setLive] = useState('');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -251,8 +252,8 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
   const joined = players.filter((p) => p.status === 'joined' || p.status === 'settled');
 
   React.useEffect(() => {
-    if (room) { setRid(room.roomId); setRpw(room.roomPassword); }
-  }, [room?.roomId, room?.roomPassword]);
+    if (room) { setRid(room.roomId); setRpw(room.roomPassword); setLive(room.liveUrl || ''); }
+  }, [room?.roomId, room?.roomPassword, room?.liveUrl]);
 
   if (!match) return <Modal title="Loading…" onClose={onClose}><p className="text-xs text-slate-400">Loading match…</p></Modal>;
 
@@ -260,7 +261,7 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
   const run = async (key: string, fn: () => Promise<void>) => { setBusy(key); try { await fn(); } finally { setBusy(null); } };
 
   const release = () => run('room', async () => {
-    const r = await adminSetRoom(match, rid, rpw);
+    const r = await adminSetRoom(match, rid, rpw, live);
     r.ok ? notify(`Room released. ${r.notified} joined player(s) notified privately.`) : notify(r.error || 'Error', true);
   });
   const start = () => run('start', async () => { const r = await adminStartMatch(match); r.ok ? notify('Match is now LIVE.') : notify(r.error || 'Error', true); });
@@ -308,11 +309,19 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
               </div>
             </Field>
           </div>
+          <div className="mt-2">
+            <Field label="YouTube live link (optional)">
+              <div className="flex items-center gap-2">
+                <input className={`${inputCls} font-mono`} value={live} onChange={(e) => setLive(e.target.value)} placeholder="https://youtube.com/live/..." inputMode="url" autoCapitalize="none" autoCorrect="off" />
+                {live.trim() && <a href={live.trim().startsWith('http') ? live.trim() : `https://${live.trim()}`} target="_blank" rel="noopener noreferrer" aria-label="Test link" className="shrink-0 p-2 rounded-lg bg-red-500/15 border border-red-500/40 text-red-400"><Youtube className="w-4 h-4" /></a>}
+              </div>
+            </Field>
+          </div>
           <div className="flex gap-2 mt-2.5">
             <Btn full onClick={release} disabled={busy === 'room' || !rid || !rpw}>{busy === 'room' && <Loader2 className="w-4 h-4 animate-spin" />}{match.roomReleased ? 'Update & re-notify' : 'Release to players'}</Btn>
             {match.roomReleased && <Btn tone="ghost" onClick={() => run('hide', async () => { await adminHideRoom(match); notify('Room hidden from players.'); })}>Hide</Btn>}
           </div>
-          <p className="text-[10px] text-slate-500 mt-1.5">Only players who joined can see it (stored in a protected database node + private notification). It is never broadcast to everyone.</p>
+          <p className="text-[10px] text-slate-500 mt-1.5">Only players who joined can see it (stored in a protected database node + private notification). It is never broadcast to everyone. If you add a YouTube live link, it appears next to the Room ID / Password and opens YouTube when tapped.</p>
         </Card>
       )}
 

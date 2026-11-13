@@ -110,7 +110,7 @@ export default async function handler(req: any, res: any) {
       const sent = await sendPush(
         uids,
         body.updated ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑',
-        `${title} room released!\nRoom ID: ${roomId}\nPassword: ${roomPass}\nJoin the custom room now!`,
+        `${title} room released!\nRoom ID: ${roomId}\nPassword: ${roomPass}${/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(String(room.liveUrl || '')) ? `\n▶ Live: ${room.liveUrl}` : ''}\nJoin the custom room now!`,
         { type: 'match', matchId }
       );
       console.log(`[push/room] sent to ${sent} players`);

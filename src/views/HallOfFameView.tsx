@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Trophy,
   Star,
@@ -11,15 +11,19 @@ import {
   Medal,
   Award,
   Crown,
+  ArrowDownToLine,
+  ArrowUpFromLine,
 } from 'lucide-react';
 import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { useDbValue } from '../hooks/useDb';
 import { vipStatus } from '../utils/format';
 import { LeaderboardPlayer, MatchResultRow } from '../types';
+import { fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
 
 export const HallOfFameView: React.FC = () => {
   const { user, matches, firebaseUser, vipActive } = useApp();
+  const lbRaw = useDbValue<any>('config/leaderboard').data;
   // public photo + VIP state of every player (written by the server, see api/vip/sync)
   const publicProfiles = useDbValue<Record<string, { avatarUrl?: string; isVip?: boolean; vipDaysLeft?: number; vipUntil?: number }>>('publicProfiles').data || {};
   const extra = (uid: string): { avatarUrl?: string; isVip: boolean } =>
@@ -28,6 +32,23 @@ export const HallOfFameView: React.FC = () => {
       : { avatarUrl: publicProfiles[uid]?.avatarUrl || undefined, isVip: vipStatus(publicProfiles[uid]).active };
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [showRewardsModal, setShowRewardsModal] = useState(false);
+
+  // reward rules (admin can change them in the database: config/leaderboard)
+  const lb = useMemo(() => normalizeLbConfig(lbRaw), [lbRaw]);
+  // Top Deposit / Top Withdrawal of the last 7 days – built by the server (other players' money is private)
+  const [money, setMoney] = useState<MoneyBoards | null>(null);
+  const [moneyLoading, setMoneyLoading] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    fetchMoneyBoards().then((b) => {
+      if (!alive) return;
+      setMoney(b);
+      setMoneyLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // ---- REAL leaderboard data ----
   // Everything below is built from declared match results (public) – no fake / sample players.
@@ -68,7 +89,8 @@ export const HallOfFameView: React.FC = () => {
     label: string,
     value: (r: (typeof stats)[number]) => number,
     format: (n: number) => string,
-    myFallback?: { value: number; text: string }
+    myFallback?: { value: number; text: string },
+    decorate?: (r: (typeof stats)[number]) => { prizeText?: string; note?: string }
   ): LeaderboardPlayer[] => {
     const ranked = stats.filter((r) => value(r) > 0).sort((a, b) => value(b) - value(a));
     const top: LeaderboardPlayer[] = ranked.slice(0, 20).map((r, i) => ({
@@ -79,11 +101,12 @@ export const HallOfFameView: React.FC = () => {
       avatarBg: gradFor(r.uid),
       isCurrentUser: r.uid === myUid,
       ...extra(r.uid),
+      ...(decorate ? decorate(r) : {}),
     }));
     if (myUid && !top.some((p) => p.isCurrentUser)) {
       const idx = ranked.findIndex((r) => r.uid === myUid);
       if (idx >= 0) {
-        top.push({ rank: idx + 1, name: user?.name || 'You', metric: label, metricValue: format(value(ranked[idx])), avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) });
+        top.push({ rank: idx + 1, name: user?.name || 'You', metric: label, metricValue: format(value(ranked[idx])), avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid), ...(decorate ? decorate(ranked[idx]) : {}) });
       } else if (myFallback) {
         top.push({ rank: 0, name: user?.name || 'You', metric: label, metricValue: myFallback.text, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) });
       }
@@ -94,6 +117,38 @@ export const HallOfFameView: React.FC = () => {
   const xpOf = (r: { matches: number; wins: number }) => r.matches * 10 + r.wins * 20;
   const inr = (n: number) => `₹${Math.round(n * 100) / 100}`;
 
+  // ---- weekly prize rule: only players who reached the minimum EARNING get a prize (VIP needs less) ----
+  const weeklyDecor = useMemo(() => {
+    const map = new Map<string, { prizeText?: string; note?: string }>();
+    const ranked = stats.filter((r) => r.weekly > 0).sort((a, b) => b.weekly - a.weekly);
+    let eligibleRank = 0;
+    for (const r of ranked) {
+      const vip = r.uid === myUid ? vipActive : vipStatus(publicProfiles[r.uid]).active;
+      const need = vip ? lb.vipMinEarning : lb.minEarning;
+      const counted = lb.eligibilityBy === 'weekly' ? r.weekly : r.earned;
+      if (counted + 1e-9 >= need && eligibleRank < lb.weeklyPrizes.length) {
+        eligibleRank += 1;
+        map.set(r.uid, { prizeText: prizeLabel(lb.weeklyPrizes[eligibleRank - 1], eligibleRank === 1 ? lb.rank1VipDays : 0) });
+      } else if (counted + 1e-9 < need) {
+        map.set(r.uid, { note: `No prize • needs ₹${need} ${lb.eligibilityBy === 'weekly' ? 'weekly' : 'total'} earning` });
+      }
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stats, publicProfiles, lb, myUid, vipActive]);
+
+  const moneyRows = (list: { uid: string; name: string; value: number }[] | undefined, label: string, prizes: number[]): LeaderboardPlayer[] =>
+    (list || []).map((r, i) => ({
+      rank: i + 1,
+      name: r.uid === myUid ? user?.name || r.name : r.name,
+      metric: label,
+      metricValue: inr(r.value),
+      avatarBg: gradFor(r.uid),
+      isCurrentUser: r.uid === myUid,
+      ...extra(r.uid),
+      ...(prizes[i] > 0 ? { prizeText: prizeLabel(prizes[i]) } : {}),
+    }));
+
   const leaderboardsData: Record<string, LeaderboardPlayer[]> = {
     'TOP LEVELS': build('Level', (r) => xpOf(r), (n) => `Level ${1 + Math.floor(n / 50)}`),
     'MOST MATCHES': build('Matches', (r) => r.matches, (n) => `${n} Played`),
@@ -101,7 +156,9 @@ export const HallOfFameView: React.FC = () => {
     // Login streak and referral counts are private per player – only your own real value can be shown.
     'LOGIN STREAK': user && user.loginStreak > 0 ? [{ rank: 0, name: user.name, metric: 'Streak', metricValue: `${user.loginStreak} Days`, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) }] : [],
     'TOP REFERRALS': user && user.friendsInvited > 0 ? [{ rank: 0, name: user.name, metric: 'Referrals', metricValue: `${user.friendsInvited} Friends`, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) }] : [],
-    'WEEKLY LEADERBOARD': build('Weekly', (r) => r.weekly, inr),
+    'TOP DEPOSIT': moneyRows(money?.deposit, 'Deposited (7 days)', lb.depositPrizes),
+    'TOP WITHDRAWAL': moneyRows(money?.withdrawal, 'Withdrawn (7 days)', lb.withdrawPrizes),
+    'WEEKLY LEADERBOARD': build('Weekly', (r) => r.weekly, inr, undefined, (r) => weeklyDecor.get(r.uid) || {}),
     'OVERALL LEADERBOARD': build('All-Time', (r) => r.earned, inr),
   };
 
@@ -167,16 +224,36 @@ export const HallOfFameView: React.FC = () => {
         </button>
       </div>
 
-      {/* TOP REFERRALS Full Width Card (Cyan border) */}
-      <button
-        onClick={() => setSelectedCategory('TOP REFERRALS')}
-        className="w-full bg-[#091512] hover:bg-[#0d1d19] border-2 border-cyan-400/90 rounded-2xl py-4 px-6 flex flex-col items-center justify-center text-center shadow-[0_0_12px_rgba(34,211,238,0.2)] active:scale-95 transition-all"
-      >
-        <Users className="w-8 h-8 text-cyan-400 fill-cyan-400 mb-2" />
-        <span className="font-heading font-bold text-xs tracking-wider text-slate-100 uppercase">
-          TOP REFERRALS
-        </span>
-      </button>
+      {/* TOP REFERRALS + TOP DEPOSIT + TOP WITHDRAWAL (one row) */}
+      <div className="grid grid-cols-3 gap-3">
+        <button
+          onClick={() => setSelectedCategory('TOP REFERRALS')}
+          className="bg-[#091512] hover:bg-[#0d1d19] border-2 border-cyan-400/90 rounded-2xl py-4 px-1.5 flex flex-col items-center justify-center text-center shadow-[0_0_12px_rgba(34,211,238,0.2)] active:scale-95 transition-all"
+        >
+          <Users className="w-7 h-7 text-cyan-400 fill-cyan-400 mb-2" />
+          <span className="font-heading font-bold text-[10px] leading-tight tracking-wider text-slate-100 uppercase">
+            TOP REFERRALS
+          </span>
+        </button>
+        <button
+          onClick={() => setSelectedCategory('TOP DEPOSIT')}
+          className="bg-[#091512] hover:bg-[#0d1d19] border-2 border-emerald-400/90 rounded-2xl py-4 px-1.5 flex flex-col items-center justify-center text-center shadow-[0_0_12px_rgba(52,211,153,0.2)] active:scale-95 transition-all"
+        >
+          <ArrowDownToLine className="w-7 h-7 text-emerald-400 mb-2" />
+          <span className="font-heading font-bold text-[10px] leading-tight tracking-wider text-slate-100 uppercase">
+            TOP DEPOSIT
+          </span>
+        </button>
+        <button
+          onClick={() => setSelectedCategory('TOP WITHDRAWAL')}
+          className="bg-[#091512] hover:bg-[#0d1d19] border-2 border-yellow-400/90 rounded-2xl py-4 px-1.5 flex flex-col items-center justify-center text-center shadow-[0_0_12px_rgba(250,204,21,0.2)] active:scale-95 transition-all"
+        >
+          <ArrowUpFromLine className="w-7 h-7 text-yellow-400 mb-2" />
+          <span className="font-heading font-bold text-[10px] leading-tight tracking-wider text-slate-100 uppercase">
+            TOP WITHDRAWAL
+          </span>
+        </button>
+      </div>
 
       {/* WEEKLY LEADERBOARD Banner (Green border) */}
       <button
@@ -237,6 +314,14 @@ export const HallOfFameView: React.FC = () => {
                 <h3 className="font-heading font-bold text-lg text-slate-100">
                   {selectedCategory}
                 </h3>
+                {selectedCategory === 'WEEKLY LEADERBOARD' && (
+                  <p className="text-[10px] text-yellow-300/90 mt-0.5">
+                    Weekly prize only for players with ₹{lb.minEarning}+ {lb.eligibilityBy === 'weekly' ? 'weekly' : 'total'} earning (VIP: ₹{lb.vipMinEarning}+)
+                  </p>
+                )}
+                {(selectedCategory === 'TOP DEPOSIT' || selectedCategory === 'TOP WITHDRAWAL') && (
+                  <p className="text-[10px] text-yellow-300/90 mt-0.5">Last 7 days • top {(selectedCategory === 'TOP DEPOSIT' ? lb.depositPrizes : lb.withdrawPrizes).filter((x) => x > 0).length} get a weekly prize</p>
+                )}
               </div>
               <button
                 onClick={() => setSelectedCategory(null)}
@@ -249,7 +334,13 @@ export const HallOfFameView: React.FC = () => {
             <div className="flex-1 overflow-y-auto space-y-2 pr-1">
               {(leaderboardsData[selectedCategory] || []).length === 0 && (
                 <p className="text-center text-xs text-slate-400 py-8">
-                  No real players on this board yet. It fills up as matches are completed.
+                  {(selectedCategory === 'TOP DEPOSIT' || selectedCategory === 'TOP WITHDRAWAL')
+                    ? moneyLoading
+                      ? 'Loading…'
+                      : money
+                      ? 'Nobody yet this week. This board fills up as deposits / withdrawals are completed.'
+                      : 'Could not load this board right now. Please try again in a moment.'
+                    : 'No real players on this board yet. It fills up as matches are completed.'}
                 </p>
               )}
               {(leaderboardsData[selectedCategory] || []).map((player) => (
@@ -294,13 +385,16 @@ export const HallOfFameView: React.FC = () => {
                         {player.name} {player.isCurrentUser && '(You)'}
                         {player.isVip && <span className="ml-1.5 align-middle text-[8px] font-black tracking-wider px-1.5 py-0.5 rounded bg-yellow-400/20 border border-yellow-400/60 text-yellow-300">VIP</span>}
                       </span>
-                      <span className="text-[10px] text-slate-400">{player.metric}</span>
+                      <span className={`text-[10px] ${player.note ? 'text-red-300/80' : 'text-slate-400'}`}>{player.note || player.metric}</span>
                     </div>
                   </div>
 
-                  <span className="text-xs font-bold font-mono text-emerald-400">
-                    {player.metricValue}
-                  </span>
+                  <div className="text-right shrink-0 pl-2">
+                    <span className="text-xs font-bold font-mono text-emerald-400 block">{player.metricValue}</span>
+                    {player.prizeText && (
+                      <span className="mt-0.5 inline-block text-[9px] font-black tracking-wide px-1.5 py-0.5 rounded bg-yellow-400/15 border border-yellow-400/50 text-yellow-300">🎁 {player.prizeText}</span>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -335,26 +429,66 @@ export const HallOfFameView: React.FC = () => {
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between items-center p-2 rounded-xl bg-yellow-500/10 border border-yellow-500/30">
-                <span className="font-bold text-yellow-300">🥇 Rank 1</span>
-                <span className="font-mono font-bold text-yellow-300">₹100 Cash + VIP Pass</span>
+              {(() => {
+                const p = lb.weeklyPrizes;
+                const cash = (n: number) => `₹${n} Cash`;
+                const rank1 = `${cash(p[0] || 0)}${lb.rank1VipDays > 0 ? ' + VIP Pass' : ''}`;
+                const rest = p.slice(3);
+                const same = rest.length > 0 && rest.every((x) => x === rest[0]);
+                return (
+                  <>
+                    <div className="flex justify-between items-center p-2 rounded-xl bg-yellow-500/10 border border-yellow-500/30">
+                      <span className="font-bold text-yellow-300">🥇 Rank 1</span>
+                      <span className="font-mono font-bold text-yellow-300">{rank1}</span>
+                    </div>
+                    {p.length > 1 && (
+                      <div className="flex justify-between items-center p-2 rounded-xl bg-slate-400/10 border border-slate-400/30">
+                        <span className="font-bold text-slate-300">🥈 Rank 2</span>
+                        <span className="font-mono font-bold text-slate-300">{cash(p[1])}</span>
+                      </div>
+                    )}
+                    {p.length > 2 && (
+                      <div className="flex justify-between items-center p-2 rounded-xl bg-amber-600/10 border border-amber-600/30">
+                        <span className="font-bold text-amber-400">🥉 Rank 3</span>
+                        <span className="font-mono font-bold text-amber-400">{cash(p[2])}</span>
+                      </div>
+                    )}
+                    {same ? (
+                      <div className="flex justify-between items-center p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
+                        <span className="text-slate-400">Ranks 4-{p.length}</span>
+                        <span className="font-mono font-semibold text-slate-300">{cash(rest[0])} Each</span>
+                      </div>
+                    ) : (
+                      rest.map((x, i) => (
+                        <div key={i} className="flex justify-between items-center p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
+                          <span className="text-slate-400">Rank {i + 4}</span>
+                          <span className="font-mono font-semibold text-slate-300">{cash(x)}</span>
+                        </div>
+                      ))
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+
+            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5 text-[11px] text-emerald-200 leading-snug">
+              <b>Minimum earning rule:</b> the weekly prize is paid only to players who have earned at least <b>₹{lb.minEarning}</b>
+              {' '}({lb.eligibilityBy === 'weekly' ? 'this week' : 'in total'}). <b>VIP players need only ₹{lb.vipMinEarning}.</b> Players below the minimum get no prize.
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded-xl bg-[#060e0c] border border-emerald-500/30 p-2">
+                <span className="font-bold text-emerald-300 block mb-0.5">⬇ Top Deposit</span>
+                <span className="text-slate-300 font-mono">{lb.depositPrizes.map((x) => `₹${x}`).join(' / ')}</span>
               </div>
-              <div className="flex justify-between items-center p-2 rounded-xl bg-slate-400/10 border border-slate-400/30">
-                <span className="font-bold text-slate-300">🥈 Rank 2</span>
-                <span className="font-mono font-bold text-slate-300">₹50 Cash</span>
-              </div>
-              <div className="flex justify-between items-center p-2 rounded-xl bg-amber-600/10 border border-amber-600/30">
-                <span className="font-bold text-amber-400">🥉 Rank 3</span>
-                <span className="font-mono font-bold text-amber-400">₹30 Cash</span>
-              </div>
-              <div className="flex justify-between items-center p-2 rounded-xl bg-slate-800/40 border border-slate-700/40">
-                <span className="text-slate-400">Ranks 4-10</span>
-                <span className="font-mono font-semibold text-slate-300">₹10 Cash Each</span>
+              <div className="rounded-xl bg-[#060e0c] border border-yellow-500/30 p-2">
+                <span className="font-bold text-yellow-300 block mb-0.5">⬆ Top Withdrawal</span>
+                <span className="text-slate-300 font-mono">{lb.withdrawPrizes.map((x) => `₹${x}`).join(' / ')}</span>
               </div>
             </div>
 
             <p className="text-[10px] text-slate-400 text-center">
-              Weekly rewards are auto-credited to winners' wallets every Sunday at midnight.
+              Weekly rewards are auto-credited to winners' Deposit wallets every Sunday at midnight.
             </p>
 
             <button

@@ -108,7 +108,8 @@ export async function settleOnServer(id: string): Promise<{ ok: boolean; state?:
 export function needsSettle(c: Challenge, t = now()): boolean {
   if (c.status === 'completed' || (c.status === 'cancelled' && c.refunded)) return false;
   if (c.status === 'cancelled') return true;
-  if (c.status === 'open') return (c.scheduledAt > 0 && t > c.scheduledAt) || (!c.scheduledAt && t > c.createdAt + 60 * 60 * 1000);
+  // An OPEN challenge is never closed automatically – it stays in the lobby until the creator cancels it (or someone accepts).
+  if (c.status === 'open') return false;
   if (['accepted', 'waiting'].includes(c.status) && c.scheduledAt) {
     if (!c.roomSet && t > c.scheduledAt + ROOM_WINDOW_MS) return true;
     if (t >= c.scheduledAt - 5 * 60 * 1000 && t < c.scheduledAt + ROOM_WINDOW_MS) return true; // reminder window (server de-duplicates)
@@ -236,8 +237,8 @@ export async function joinChallenge(actor: Actor, c: Challenge, ign: string, cfg
   if (c.creatorUid === actor.uid) throw new Error('You cannot accept your own challenge.');
   if (c.targetUid && c.targetUid !== actor.uid) throw new Error('This challenge was sent to another player.');
   if (ign.trim().length < 2) throw new Error('Enter your in-game name.');
-  if (c.scheduledAt && now() > c.scheduledAt) throw new Error('The scheduled time of this challenge has passed.');
-  checkLimits(actor.uid, mine, cfg, c.scheduledAt);
+  // (a scheduled challenge whose time already passed can still be accepted – it simply starts right now)
+  checkLimits(actor.uid, mine, cfg, c.scheduledAt && c.scheduledAt > now() ? c.scheduledAt : 0);
 
   const res = await runTransaction(ref(db, `cm/challenges/${c.id}`), (cur: Challenge | null) => {
     if (!cur) return cur;
@@ -255,7 +256,7 @@ export async function joinChallenge(actor: Actor, c: Challenge, ign: string, cfg
     throw new Error(paid.error || 'Could not take the entry fee from your wallet.');
   }
   const patch: Record<string, any> = { status: 'accepted', acceptedAt: now(), updatedAt: now() };
-  if (c.immediate || !c.scheduledAt) patch.scheduledAt = now();
+  if (c.immediate || !c.scheduledAt || c.scheduledAt < now()) patch.scheduledAt = now();
   await update(ref(db, `cm/challenges/${c.id}`), patch);
   await cmLog(c.id, actor, 'challenge.join', c.challengeId);
   await cmNotify(c.id, c.creatorUid, 'Challenge Joined', `${actor.name} accepted ${c.challengeId}. Private chat is open.`);

@@ -20,7 +20,7 @@ export const StatusPill: React.FC<{ s: Challenge['status'] }> = ({ s }) => (
 );
 const useTick = (ms = 1000) => { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; };
 const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
-const when = (c: Challenge) => (c.scheduledAt ? formatTs(c.scheduledAt) : 'As soon as accepted');
+const when = (c: Challenge) => (c.scheduledAt && !(c.status === 'open' && c.scheduledAt < Date.now()) ? formatTs(c.scheduledAt) : 'As soon as accepted');
 
 const useWallet = () => { const a: any = useApp(); return Math.max(0, Math.floor(((a.depositBalance || 0) + (a.winningsBalance || 0)) * 100) / 100); };
 
@@ -53,7 +53,7 @@ export const ChallengeModeView: React.FC = () => {
   const mine = useMemo(() => list.filter((c) => c.creatorUid === uid || c.opponentUid === uid), [list, uid]);
   const shown = useMemo(() => {
     let l: Challenge[] = [];
-    if (tab === 'lobby') l = list.filter((c) => c.status === 'open' && c.creatorUid !== uid && (!c.targetUid || c.targetUid === uid) && (!c.scheduledAt || c.scheduledAt > Date.now()));
+    if (tab === 'lobby') l = list.filter((c) => c.status === 'open' && c.creatorUid !== uid && (!c.targetUid || c.targetUid === uid));
     if (tab === 'active') l = mine.filter(isActive);
     if (tab === 'history') l = mine.filter((c) => !isActive(c));
     return cat === 'ALL' ? l : l.filter((c) => c.category === cat);

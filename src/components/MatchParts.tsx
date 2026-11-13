@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Key, Copy, Check, Swords, Trophy, ChevronDown, ChevronLeft, Lock, Loader2 } from 'lucide-react';
+import { Key, Copy, Check, Swords, Trophy, ChevronDown, ChevronLeft, Lock, Loader2, Youtube } from 'lucide-react';
 import { useDbValue } from '../hooks/useDb';
 import { Match, MatchRoom, MatchResultRow, MyMatchEntry } from '../types';
 import { useApp } from '../context/AppContext';
@@ -27,6 +27,18 @@ export const CopyChip: React.FC<{ label: string; value: string }> = ({ label, va
   );
 };
 
+/** Only an https YouTube link may be opened from the room card (extra safety on top of the admin-side check). */
+const safeLive = (u?: string): string => {
+  try {
+    if (!u) return '';
+    const p = new URL(u);
+    const h = p.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '');
+    return p.protocol === 'https:' && (h === 'youtube.com' || h === 'youtu.be' || h === 'youtube-nocookie.com') ? p.toString() : '';
+  } catch {
+    return '';
+  }
+};
+
 /** Room ID & password – only fetched (and only allowed by the database) for joined players. */
 export const RoomPanel: React.FC<{ match: Match }> = ({ match }) => {
   const { data, error } = useDbValue<MatchRoom>(match.roomReleased ? `matchRooms/${match.id}` : null);
@@ -49,6 +61,20 @@ export const RoomPanel: React.FC<{ match: Match }> = ({ match }) => {
         <div className="flex gap-2">
           <CopyChip label="Room ID" value={data.roomId} />
           <CopyChip label="Password" value={data.roomPassword} />
+          {safeLive(data.liveUrl) && (
+            <a
+              href={safeLive(data.liveUrl)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 bg-[#050c0a] border border-red-500/50 rounded-xl px-3 py-2 text-left active:scale-95 transition-all"
+            >
+              <span className="text-[9px] text-slate-400 uppercase font-bold block">Live</span>
+              <span className="flex items-center justify-between gap-2">
+                <span className="font-black text-sm text-red-400 truncate">Watch</span>
+                <Youtube className="w-4 h-4 text-red-500 shrink-0" />
+              </span>
+            </a>
+          )}
         </div>
       ) : (
         <p className="text-[11px] text-slate-400">{error ? 'Room details are visible only to joined players.' : 'Loading…'}</p>
