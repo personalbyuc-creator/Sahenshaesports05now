@@ -13,6 +13,7 @@ import {
   adminDeclareResults,
   adminRemovePlayer,
   adminDeleteMatch,
+  adminDeleteMatchesByStatus,
   adminEditResults,
   diffResults,
   suggestPrize,
@@ -321,7 +322,7 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
             <Btn full onClick={release} disabled={busy === 'room' || !rid || !rpw}>{busy === 'room' && <Loader2 className="w-4 h-4 animate-spin" />}{match.roomReleased ? 'Update & re-notify' : 'Release to players'}</Btn>
             {match.roomReleased && <Btn tone="ghost" onClick={() => run('hide', async () => { await adminHideRoom(match); notify('Room hidden from players.'); })}>Hide</Btn>}
           </div>
-          <p className="text-[10px] text-slate-500 mt-1.5">Only players who joined can see it (stored in a protected database node + private notification). It is never broadcast to everyone. If you add a YouTube live link, it appears next to the Room ID / Password and opens YouTube when tapped.</p>
+          <p className="text-[10px] text-slate-500 mt-1.5">Only players who joined can see it (stored in a protected database node + private notification). It is never broadcast to everyone. ⏱ Release it within 20 minutes of the match time – otherwise the match is cancelled automatically and all players are refunded. If you add a YouTube live link, it appears next to the Room ID / Password and opens YouTube when tapped.</p>
         </Card>
       )}
 
@@ -395,6 +396,19 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
   const countFor = (id: string) => matches.filter((m) => id === 'all' || m.gameId === id).length;
   const resetFilters = () => { setCat('all'); setFilter('all'); setQ(''); setMenuOpen(false); };
 
+  // matches in the selected category (staff: only their own categories) – what the bulk delete works on
+  const scoped = matches.filter((m) => cat === 'all' || m.gameId === cat);
+  const bulkDelete = async (status: 'cancelled' | 'results') => {
+    setMenuOpen(false);
+    const target = scoped.filter((m) => m.status === status);
+    const label = status === 'results' ? 'RESULTED' : 'CANCELLED';
+    if (target.length === 0) { toast.show(`No ${label.toLowerCase()} matches to delete.`, true); return; }
+    const extra = status === 'results' ? '\nPlayers\' match history / leaderboard earnings of these matches will be removed too.' : '';
+    if (!await askConfirm(`Delete ALL ${target.length} ${label} match(es)${cat === 'all' ? '' : ` of ${catName}`} permanently?${extra}\nUpcoming / ongoing matches are NOT touched.`)) return;
+    const r = await adminDeleteMatchesByStatus(target, status);
+    toast.show(r.ok ? `${r.deleted} ${label.toLowerCase()} match(es) deleted.` : (r.error || 'Could not delete.'), !r.ok);
+  };
+
   const list = matches.filter((m) => {
     if (cat !== 'all' && m.gameId !== cat) return false;
     if (filter === 'upcoming' && m.status !== 'upcoming') return false;
@@ -419,8 +433,10 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
           <button type="button" aria-label="More" onClick={() => { setMenuOpen((o) => !o); setCatOpen(false); }} className="w-9 h-9 shrink-0 rounded-full bg-[#080d1a] border border-[#1c2740] flex items-center justify-center text-slate-300"><MoreVertical className="w-4 h-4" /></button>
         </div>
         {menuOpen && (
-          <div className="absolute right-2 top-[calc(100%+4px)] z-20 w-44 rounded-xl border border-[#1c2740] bg-[#0d1424] shadow-2xl p-1">
+          <div className="absolute right-2 top-[calc(100%+4px)] z-20 w-56 rounded-xl border border-[#1c2740] bg-[#0d1424] shadow-2xl p-1">
             <button type="button" onClick={resetFilters} className="w-full text-left px-3 py-2 text-xs font-bold text-slate-200 rounded-lg hover:bg-[#162036]">Reset all filters</button>
+            <button type="button" onClick={() => bulkDelete('cancelled')} className="w-full text-left px-3 py-2 text-xs font-bold text-red-300 rounded-lg hover:bg-[#162036]">Delete all cancelled ({scoped.filter((m) => m.status === 'cancelled').length})</button>
+            <button type="button" onClick={() => bulkDelete('results')} className="w-full text-left px-3 py-2 text-xs font-bold text-red-300 rounded-lg hover:bg-[#162036]">Delete all resulted ({scoped.filter((m) => m.status === 'results').length})</button>
           </div>
         )}
         {catOpen && (

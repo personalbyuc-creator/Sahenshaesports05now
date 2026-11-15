@@ -654,6 +654,32 @@ export async function adminDeleteMatch(match: Match): Promise<OpResult> {
   }
 }
 
+/**
+ * Delete MANY finished matches at once – only 'cancelled' or only 'results' (never upcoming / ongoing).
+ * Same effect as pressing the delete button on each match (match + its room are removed).
+ */
+export async function adminDeleteMatchesByStatus(matches: Match[], status: 'cancelled' | 'results'): Promise<OpResult<{ deleted: number }>> {
+  const list = matches.filter((m) => m.status === status);
+  if (!list.length) return { ok: true, deleted: 0 };
+  try {
+    let deleted = 0;
+    for (let i = 0; i < list.length; i += 40) {
+      const chunk = list.slice(i, i + 40);
+      const patch: Record<string, null> = {};
+      for (const m of chunk) {
+        patch[`matches/${m.id}`] = null;
+        patch[`matchRooms/${m.id}`] = null;
+      }
+      await update(ref(db), patch);
+      deleted += chunk.length;
+    }
+    void logAudit('match.deleteAll', `${deleted} ${status === 'results' ? 'resulted' : 'cancelled'} matches deleted`);
+    return { ok: true, deleted };
+  } catch (e) {
+    return { ok: false, error: friendlyError(e) };
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* ADMIN: correct a result that was already declared                    */
 /* ------------------------------------------------------------------ */

@@ -21,8 +21,8 @@ export interface LeaderboardConfig {
 
 export const DEFAULT_LB_CONFIG: LeaderboardConfig = {
   enabled: true,
-  minEarning: 500,
-  vipMinEarning: 400,
+  minEarning: 400,
+  vipMinEarning: 300,
   eligibilityBy: 'total',
   weeklyPrizes: [100, 50, 30, 10, 10, 10, 10, 10, 10, 10],
   rank1VipDays: 7,

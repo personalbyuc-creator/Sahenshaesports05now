@@ -31,6 +31,7 @@ import type {
   ProductOrder,
   LuckyDrawItem,
   PromoCode,
+  WalletAlloc,
 } from '../types';
 
 interface Who {
@@ -567,19 +568,50 @@ export async function adminCancelDraw(draw: LuckyDrawItem): Promise<OpResult<{ r
   const snap = await get(ref(db, `luckyTickets/${draw.id}`));
   let refunded = 0;
   const errors: string[] = [];
+  /** per player: how many tickets were refunded (this run + any earlier partial run) and how much money went back */
+  const perUser = new Map<string, { count: number; amount: number; alloc: WalletAlloc }>();
+  const addUser = (uid: string, a: WalletAlloc) => {
+    const cur = perUser.get(uid) || { count: 0, amount: 0, alloc: { bonus: 0, deposit: 0, winnings: 0 } };
+    cur.count += 1;
+    cur.amount = r2(cur.amount + allocTotal(a));
+    cur.alloc = { bonus: r2(cur.alloc.bonus + a.bonus), deposit: r2(cur.alloc.deposit + a.deposit), winnings: r2(cur.alloc.winnings + a.winnings) };
+    perUser.set(uid, cur);
+  };
+
+  // EVERY ticket of EVERY player is refunded one by one (each has its own idempotent ledger key, so re-running is safe).
   for (const [uid, tickets] of Object.entries<any>(snap.val() || {})) {
-    for (const t of Object.values<any>(tickets || {})) {
-      if (t?.status !== 'ok') continue;
-      const alloc = await readLedgerAlloc(uid, `ld-${draw.id}-${t.id}`);
-      const r = await creditAlloc(uid, alloc || { bonus: 0, deposit: draw.ticketPrice, winnings: 0 }, `ldrefund-${draw.id}-${t.id}`);
+    for (const [tKey, t] of Object.entries<any>(tickets || {})) {
+      const tid = String(t?.id || tKey);
+      const alloc = await readLedgerAlloc(uid, `ld-${draw.id}-${tid}`);
+      if (t?.status === 'refunded') {
+        // refunded in an earlier (partial) run – only counted for the summary below
+        addUser(uid, alloc || { bonus: 0, deposit: num(draw.ticketPrice), winnings: 0 });
+        continue;
+      }
+      // 'ok' = normal ticket. 'creating' + money really taken (ledger entry exists) = ticket whose last step never finished → refund too.
+      if (t?.status !== 'ok' && !(t?.status === 'creating' && alloc)) continue;
+      const back = alloc || { bonus: 0, deposit: num(draw.ticketPrice), winnings: 0 };
+      const r = await creditAlloc(uid, back, `ldrefund-${draw.id}-${tid}`);
       if (r.ok) {
         refunded += 1;
-        await update(ref(db, `luckyTickets/${draw.id}/${uid}/${t.id}`), { status: 'refunded' });
-        await logTx(uid, { id: `LDR-${t.id}`, type: 'refund', title: `Lucky Draw cancelled – refund: ${draw.title}`, amount: draw.ticketPrice, isCredit: true, referenceId: draw.id });
+        addUser(uid, back);
+        await update(ref(db, `luckyTickets/${draw.id}/${uid}/${tKey}`), { status: 'refunded' }).catch(() => {});
       } else errors.push(r.error || 'Failed');
     }
   }
-  if (errors.length) return { ok: false, error: errors.join(' | ') };
+
+  // ONE clear history line + notification per player with the TOTAL (e.g. "3 tickets – ₹60"), not a line per ticket.
+  for (const [uid, u] of perUser) {
+    const parts = [
+      u.alloc.deposit > 0 ? `₹${u.alloc.deposit} Deposit` : '',
+      u.alloc.winnings > 0 ? `₹${u.alloc.winnings} Winnings` : '',
+      u.alloc.bonus > 0 ? `₹${u.alloc.bonus} Bonus` : '',
+    ].filter(Boolean).join(' + ');
+    await logTx(uid, { id: `LDR-${draw.id}`, type: 'refund', title: `Lucky Draw cancelled – refund of ${u.count} ticket${u.count > 1 ? 's' : ''}: ${draw.title}${parts ? ` (${parts})` : ''}`, amount: u.amount, isCredit: true, referenceId: draw.id });
+    await notifyUser(uid, 'Lucky Draw refund 💸', `${draw.title} was cancelled. ₹${u.amount} returned for ${u.count} ticket${u.count > 1 ? 's' : ''}.`, 'reward', `LDR-${draw.id}`);
+  }
+
+  if (errors.length) return { ok: false, error: `${refunded} ticket(s) refunded, but some failed – press Cancel again to finish. ${errors.join(' | ')}` };
   await update(ref(db, `luckyDraws/${draw.id}`), { status: 'resulted', endTime: 'Cancelled', winnersList: [], winnerName: 'Cancelled – tickets refunded' });
   return { ok: true, refunded };
 }

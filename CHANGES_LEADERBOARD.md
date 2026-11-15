@@ -7,7 +7,7 @@
 * New: `api/leaderboard/[action].ts`, `src/utils/leaderboard.ts`.
 
 ## 2) Weekly leaderboard prize – minimum earning rule
-* Prize is paid only to players with **₹500+ earning** (VIP players **₹400+**). Players below that get nothing; the prize ranks go to the next eligible players.
+* Prize is paid only to players with **₹400+ earning** (VIP players **₹300+**). Players below that get nothing; the prize ranks go to the next eligible players.
 * "Earning" = match prize money (lifetime by default). Change to this-week-only with `config/leaderboard/eligibilityBy = "weekly"`.
 * Prize goes **automatically to the Deposit wallet** (Rank 1 also gets a 7-day VIP pass). Runs by Vercel Cron every Sunday 00:00 IST (`vercel.json` → 18:30 UTC Sunday).
 * IMPORTANT: the old app only *showed* "auto-credited" – nothing really paid. Now the server pays (once per week, no double payment, banned players skipped).

@@ -192,7 +192,7 @@ export interface LeaderboardPlayer {
   isVip?: boolean;
   /** weekly-reward text for this rank, e.g. "₹100 + VIP" */
   prizeText?: string;
-  /** small hint under the name (e.g. "Min ₹500 earning needed for the prize") – replaces the metric label */
+  /** small hint under the name (e.g. "Min ₹400 earning needed for the prize") – replaces the metric label */
   note?: string;
 }
 

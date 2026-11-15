@@ -74,7 +74,7 @@ export const AdminLuckyDraw: React.FC = () => {
       return;
     }
     const r = await adminSaveDraw({ title: f.title, prizePool: +f.pool, ticketPrice: +f.price, totalTickets: +f.tickets, soldTickets: 0, endTime: endAt ? '' : 'Soon', endAt: endAt || undefined, status: 'upcoming', winnersCount: +f.winners });
-    r.ok ? (toast.show(endAt ? 'Lucky draw launched – set time pe auto draw hoga.' : 'Lucky draw launched.'), setF({ ...f, title: '' })) : toast.show(r.error || 'Error', true);
+    r.ok ? (toast.show(endAt ? 'Lucky draw launched – set time pe server khud draw karega.' : 'Lucky draw launched.'), setF({ ...f, title: '' })) : toast.show(r.error || 'Error', true);
   };
   const startEdit = (d: any) => {
     setEditing(d);
@@ -104,11 +104,13 @@ export const AdminLuckyDraw: React.FC = () => {
     r.ok ? toast.show('Lucky draw deleted.') : toast.show(r.error || 'Error', true);
   };
 
-  // AUTO DRAW: jab set kiya hua time aa jaye, draw khud ho jata hai (admin/staff panel khula ho tab).
+  // AUTO DRAW: asli auto draw SERVER karta hai (api/lucky/run, Vercel cron – set time pe, panel band ho tab bhi).
+  // Ye sirf BACKUP hai: agar server ne time ke 3 min baad bhi draw nahi kiya, tabhi panel khula hone par yahan se hoga.
   useEffect(() => {
     const tick = async () => {
       for (const d of luckyDraws as any[]) {
-        if (d.status !== 'upcoming' || !d.endAt || d.endAt > Date.now() || autoBusy.current.has(d.id)) continue;
+        if (d.status !== 'upcoming' || !d.endAt || d.endAt + 3 * 60 * 1000 > Date.now() || autoBusy.current.has(d.id)) continue;
+        if (d.drawClaimAt && Date.now() - d.drawClaimAt < 3 * 60 * 1000) continue; // server abhi draw kar raha hai
         autoBusy.current.add(d.id);
         const r = await adminDrawWinners(d);
         if (r.ok) toast.show(`Auto draw done: ${d.title} → ${(r.winners || []).join(', ')}`);
@@ -134,7 +136,7 @@ export const AdminLuckyDraw: React.FC = () => {
           <Field label="Winners"><NumInput  className={inputCls} value={f.winners} onChange={(e) => setF({ ...f, winners: e.target.value })} /></Field>
           <Field label="Total tickets"><NumInput  className={inputCls} value={f.tickets} onChange={(e) => setF({ ...f, tickets: e.target.value })} /></Field>
         </div>
-        <Field label="Auto draw date & time" hint="Is time pe draw khud ho jayega (admin panel khula hona chahiye). Khali = manual draw.">
+        <Field label="Auto draw date & time" hint="Is time pe server khud draw kar dega (panel khula hona zaruri nahi). Khali = manual draw.">
           <input type="datetime-local" className={inputCls} value={f.endText} onChange={(e) => setF({ ...f, endText: e.target.value })} />
         </Field>
         <p className="text-[10px] text-slate-500">Each winner gets ₹{Math.floor((+f.pool || 0) / Math.max(1, +f.winners || 1))}, paid to the Winnings wallet.</p>

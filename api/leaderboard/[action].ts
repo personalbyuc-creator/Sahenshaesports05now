@@ -9,7 +9,7 @@
  *
  * RULES (all editable in the database at config/leaderboard – the defaults below are used when it is empty):
  *   • WEEKLY LEADERBOARD (ranked by this week's match earnings)
- *       only players who reached the minimum EARNING get a prize:  normal player ≥ ₹500,  VIP player ≥ ₹400.
+ *       only players who reached the minimum EARNING get a prize:  normal player ≥ ₹400,  VIP player ≥ ₹300.
  *       Players below the minimum get nothing – the prize ranks go to the next eligible players.
  *       eligibilityBy: "total" (default) = lifetime match earnings count  |  "weekly" = this week's earnings only
  *   • TOP DEPOSIT      – most money deposited (approved) in the last 7 days  → prizes for the top 3
@@ -35,8 +35,8 @@ const BOARD_SIZE = 20;
 
 const DEFAULTS = {
   enabled: true,
-  minEarning: 500,
-  vipMinEarning: 400,
+  minEarning: 400,
+  vipMinEarning: 300,
   eligibilityBy: 'total' as 'total' | 'weekly',
   weeklyPrizes: [100, 50, 30, 10, 10, 10, 10, 10, 10, 10],
   rank1VipDays: 7,
