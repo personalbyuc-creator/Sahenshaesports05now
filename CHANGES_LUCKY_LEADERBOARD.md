@@ -16,3 +16,9 @@
 5) Room ID/Password auto cancel: api/match/[action].ts (cron every minute in vercel.json). If match time + 20 min has passed,
    room never released and players joined → match cancelled + everyone refunded to the same wallets. Room released at any time
    within the 20 minutes (even 12:19) → nothing happens. No players → nothing happens. Same cron note as lucky draw (needs Pro / external pinger).
+
+# Hobby plan note
+Vercel Hobby only allows daily crons, so the every-minute crons were REMOVED from vercel.json.
+Call these two URLs every minute from cron-job.org (free) with header  Authorization: Bearer <CRON_SECRET>
+  https://YOUR-SITE.vercel.app/api/lucky/run
+  https://YOUR-SITE.vercel.app/api/match/autocancel

@@ -14,14 +14,6 @@
       "schedule": "30 21 * * *"
     },
     {
-      "path": "/api/lucky/run",
-      "schedule": "* * * * *"
-    },
-    {
-      "path": "/api/match/autocancel",
-      "schedule": "* * * * *"
-    },
-    {
       "path": "/api/leaderboard/payout",
       "schedule": "30 18 * * 0"
     }
