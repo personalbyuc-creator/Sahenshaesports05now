@@ -19,7 +19,7 @@ import { useApp } from '../context/AppContext';
 import { useDbValue } from '../hooks/useDb';
 import { vipStatus } from '../utils/format';
 import { LeaderboardPlayer, MatchResultRow } from '../types';
-import { fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
+import { fetchArchiveStats, ArchivePlayer, fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
 
 export const HallOfFameView: React.FC = () => {
   const { user, matches, firebaseUser, vipActive } = useApp();
@@ -45,6 +45,16 @@ export const HallOfFameView: React.FC = () => {
       setMoney(b);
       setMoneyLoading(false);
     });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Results of matches the admin deleted – kept forever on the server, so wins / matches / earnings never disappear.
+  const [archive, setArchive] = useState<ArchivePlayer[]>([]);
+  useEffect(() => {
+    let alive = true;
+    fetchArchiveStats().then((a) => alive && setArchive(a));
     return () => {
       alive = false;
     };
@@ -82,8 +92,15 @@ export const HallOfFameView: React.FC = () => {
         if (r.inGameName) row.name = r.inGameName;
       }
     }
+    for (const a of archive) {
+      const row = (map[a.uid] ||= { uid: a.uid, name: a.name || 'Player', matches: 0, wins: 0, earned: 0, weekly: 0 });
+      row.matches += a.matches;
+      row.wins += a.wins;
+      row.earned += a.earned;
+      row.weekly += a.weekly;
+    }
     return Object.values(map);
-  }, [matches]);
+  }, [matches, archive]);
 
   const build = (
     label: string,

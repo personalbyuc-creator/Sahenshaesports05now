@@ -22,3 +22,11 @@ Vercel Hobby only allows daily crons, so the every-minute crons were REMOVED fro
 Call these two URLs every minute from cron-job.org (free) with header  Authorization: Bearer <CRON_SECRET>
   https://YOUR-SITE.vercel.app/api/lucky/run
   https://YOUR-SITE.vercel.app/api/match/autocancel
+
+# Challenge + Hall of Fame (update 3)
+6) Challenge mode: NO time-based auto cancel any more (accepted challenge stays until creator/staff/admin cancels it or room is shared).
+   api/cm/[action].ts, src/services/challenge.ts, ChallengeModeView.tsx.
+7) Hall of Fame is now PERMANENT: deleting a RESULT match (single or "Delete all resulted") first saves its player results in
+   matchArchive/<id> (server api/leaderboard/deletematches, atomic with the delete). Hall of Fame + weekly leaderboard payout add the archive.
+8) Restore of already deleted results: Matches tab -> ⋮ -> "Restore Hall of Fame (old deleted results)" (admin only, press once).
+   Rebuilds from matchParticipants (settled players). Old restored matches count in Most Matches / Top Earnings / total, not in "this week".

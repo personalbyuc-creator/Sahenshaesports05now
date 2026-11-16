@@ -6,7 +6,7 @@
  * Safe to call any number of times: it looks at the challenge in the database and only does what the
  * current state demands (every wallet movement carries a ledger key, so nothing can be paid twice):
  *   • 5-minute reminder notification before the scheduled time
- *   • auto-cancel + 100% refund  – Room ID not entered within 10 minutes of start (an OPEN challenge waits until its creator cancels it)
+ *   • NO auto-cancel: an accepted challenge is never cancelled by time – only the creator / staff / admin can cancel it
  *   • refund when a challenge is cancelled or the final decision is "refund both"
  *   • payout when the final result is declared, or both players agree (one WON, one LOST)
  *       Admin_Revenue = (fee * 2) * commission / 100      -> treasury/ledger/<id>
@@ -196,7 +196,7 @@ async function settle(id: string, caller: { uid: string; email: string }) {
   else if (fin?.winnerUid) action = { type: 'pay', winner: fin.winnerUid, by: fin.byRole || 'staff' };
   else if (c.status === 'cancelled') action = { type: 'refund', why: c.cancelReason || 'Cancelled' };
   // NOTE: an OPEN challenge is never auto-cancelled any more – only its creator (or staff) can cancel it.
-  else if (['accepted', 'waiting'].includes(c.status) && !c.roomSet && c.scheduledAt && now > c.scheduledAt + ROOM_WINDOW_MS) action = { type: 'refund', why: 'Room ID not shared within 10 minutes' };
+  // NOTE: an ACCEPTED challenge is never auto-cancelled by time either (no 10 minute rule) – it waits until the room is shared or someone cancels it.
   else if (c.opponentUid && ['result_submitted', 'under_review', 'live', 'ready'].includes(c.status)) {
     const rs = (await db.ref(`cm/results/${id}`).get()).val() || {};
     const a = rs[c.creatorUid], b = rs[c.opponentUid];

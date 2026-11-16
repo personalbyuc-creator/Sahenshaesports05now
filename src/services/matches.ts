@@ -13,7 +13,7 @@ import { pushRoomToJoined } from './push';
 import { ref, get, set, update, remove, runTransaction } from 'firebase/database';
 import { vipStatus } from '../utils/format';
 import { DEFAULT_VIP } from '../types';
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 import {
   debitWallet,
   creditAlloc,
@@ -638,12 +638,46 @@ export async function adminDeclareResults(match: Match, rowsInput: MatchResultRo
   }
 }
 
-/** Remove an empty / cancelled match completely. */
+/** calls the server (api/leaderboard/*) with the admin / staff login */
+async function lbApi<T = any>(action: string, body: object): Promise<{ ok: boolean; error?: string } & T> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { ok: false, error: 'Please login again.' } as any;
+    const res = await fetch(`/api/leaderboard/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+    const j = await res.json().catch(() => null);
+    return j || ({ ok: false, error: 'Server did not answer.' } as any);
+  } catch {
+    return { ok: false, error: 'Network error. Please try again.' } as any;
+  }
+}
+
+/**
+ * Deletes finished matches THROUGH THE SERVER: for a RESULT match the player results are first saved in the
+ * permanent archive (same atomic write), so the Hall of Fame / leaderboard never loses wins, matches or earnings.
+ */
+async function deleteFinished(ids: string[]): Promise<OpResult<{ deleted: number }>> {
+  let deleted = 0;
+  const skipped: string[] = [];
+  for (let i = 0; i < ids.length; i += 40) {
+    const r = await lbApi<{ deleted: number; skipped: string[] }>('deletematches', { ids: ids.slice(i, i + 40) });
+    if (!r.ok) return { ok: false, error: r.error || 'Could not delete.' };
+    deleted += num((r as any).deleted);
+    skipped.push(...(((r as any).skipped as string[]) || []));
+  }
+  if (deleted === 0 && skipped.length) return { ok: false, error: skipped[0] };
+  return { ok: true, deleted };
+}
+
+/** Remove a cancelled / finished match completely (results stay on the leaderboard). */
 export async function adminDeleteMatch(match: Match): Promise<OpResult> {
   const players = (await listParticipants(match.id)).filter((p) => p.status === 'joined' || p.status === 'joining' || p.status === 'settled');
   // Finished (results declared) and cancelled matches are already settled / refunded, so they can be deleted.
   if (players.length > 0 && match.status !== 'cancelled' && match.status !== 'results') {
     return { ok: false, error: 'This match has players. Cancel it first (everyone is refunded), then delete.' };
+  }
+  if (match.status === 'results' || match.status === 'cancelled') {
+    const r = await deleteFinished([match.id]);
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
   }
   try {
     await remove(ref(db, `matches/${match.id}`));
@@ -656,28 +690,21 @@ export async function adminDeleteMatch(match: Match): Promise<OpResult> {
 
 /**
  * Delete MANY finished matches at once – only 'cancelled' or only 'results' (never upcoming / ongoing).
- * Same effect as pressing the delete button on each match (match + its room are removed).
+ * Result matches are archived first, so leaderboard wins / earnings stay forever.
  */
 export async function adminDeleteMatchesByStatus(matches: Match[], status: 'cancelled' | 'results'): Promise<OpResult<{ deleted: number }>> {
   const list = matches.filter((m) => m.status === status);
   if (!list.length) return { ok: true, deleted: 0 };
-  try {
-    let deleted = 0;
-    for (let i = 0; i < list.length; i += 40) {
-      const chunk = list.slice(i, i + 40);
-      const patch: Record<string, null> = {};
-      for (const m of chunk) {
-        patch[`matches/${m.id}`] = null;
-        patch[`matchRooms/${m.id}`] = null;
-      }
-      await update(ref(db), patch);
-      deleted += chunk.length;
-    }
-    void logAudit('match.deleteAll', `${deleted} ${status === 'results' ? 'resulted' : 'cancelled'} matches deleted`);
-    return { ok: true, deleted };
-  } catch (e) {
-    return { ok: false, error: friendlyError(e) };
-  }
+  const r = await deleteFinished(list.map((m) => m.id));
+  if (r.ok) void logAudit('match.deleteAll', `${r.deleted} ${status === 'results' ? 'resulted' : 'cancelled'} matches deleted`);
+  return r;
+}
+
+/** ADMIN: rebuild the Hall of Fame numbers of result matches that were deleted BEFORE the archive existed. */
+export async function adminRestoreHallOfFame(): Promise<OpResult<{ restored: number; rows: number }>> {
+  const r = await lbApi<{ restored: number; rows: number }>('restore', {});
+  if (!r.ok) return { ok: false, error: r.error || 'Could not restore.' };
+  return { ok: true, restored: num((r as any).restored), rows: num((r as any).rows) };
 }
 
 /* ------------------------------------------------------------------ */

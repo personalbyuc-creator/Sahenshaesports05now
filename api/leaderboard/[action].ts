@@ -125,6 +125,18 @@ async function matchEarnings(since: number) {
       if (r.inGameName) names.set(r.uid, String(r.inGameName));
     }
   }
+  // matches that were deleted from the admin panel keep counting (permanent archive)
+  for (const a of Object.values<any>((await getDatabase().ref('matchArchive').get()).val() || {})) {
+    const when = num(a?.when);
+    for (const r of (Array.isArray(a?.rows) ? a.rows : Object.values(a?.rows || {})) as any[]) {
+      if (!r || !r.uid) continue;
+      const prize = num(r.prize);
+      if (prize <= 0) continue;
+      total.set(r.uid, r2((total.get(r.uid) || 0) + prize));
+      if (when >= since) weekly.set(r.uid, r2((weekly.get(r.uid) || 0) + prize));
+      if (r.name && !names.has(r.uid)) names.set(r.uid, String(r.name));
+    }
+  }
   return { weekly, total, names };
 }
 
@@ -301,6 +313,114 @@ async function payout(now: number) {
   }
 }
 
+/* ------------------------------ permanent match archive ------------------------------ */
+/**
+ * Hall of Fame / leaderboard numbers are built from declared match results. When an admin deletes a RESULT match,
+ * its result rows are first copied to  matchArchive/<matchId>  (same write as the delete = nothing is ever lost),
+ * so wins, matches played and earnings stay on the leaderboard forever.
+ */
+async function canManage(who: { uid: string; email: string }, gameId: string): Promise<boolean> {
+  if (who.email === ADMIN_EMAIL) return true;
+  const db = getDatabase();
+  const active = (await db.ref(`staff/${who.uid}/active`).get()).val() === true;
+  if (!active) return false;
+  return (await db.ref(`staff/${who.uid}/cats/${gameId}`).get()).val() === true;
+}
+
+async function deleteMatches(who: { uid: string; email: string }, ids: string[]) {
+  const db = getDatabase();
+  let deleted = 0;
+  let archived = 0;
+  const skipped: string[] = [];
+  for (const id of ids.slice(0, 200)) {
+    if (!id || /[.#$\[\]/]/.test(id)) continue;
+    const m = (await db.ref(`matches/${id}`).get()).val();
+    if (!m) continue;
+    if (!(await canManage(who, String(m.gameId || '')))) {
+      skipped.push(`${m.title || id}: not allowed`);
+      continue;
+    }
+    if (m.status !== 'results' && m.status !== 'cancelled') {
+      skipped.push(`${m.title || id}: not finished`);
+      continue;
+    }
+    const patch: Record<string, any> = { [`matches/${id}`]: null, [`matchRooms/${id}`]: null };
+    if (m.status === 'results' && m.results) {
+      const rows: any[] = Array.isArray(m.results) ? m.results : Object.values(m.results);
+      patch[`matchArchive/${id}`] = {
+        id,
+        gameId: String(m.gameId || ''),
+        title: String(m.title || ''),
+        when: num(m.resultsAt) || num(m.startAt) || 0,
+        archivedAt: Date.now(),
+        source: 'delete',
+        rows: rows.filter((r) => r && r.uid).map((r) => ({ uid: String(r.uid), name: String(r.inGameName || 'Player'), prize: r2(num(r.prize)), kills: num(r.kills), rank: num(r.rank) })),
+      };
+      archived += 1;
+    }
+    await db.ref().update(patch); // ONE atomic write: archive + delete
+    deleted += 1;
+  }
+  return { deleted, archived, skipped };
+}
+
+/** everything archived, summed per player (weekly = last 7 days) */
+async function archiveStats(now: number) {
+  const map = new Map<string, { uid: string; name: string; matches: number; wins: number; earned: number; weekly: number }>();
+  const since = now - WEEK;
+  for (const a of Object.values<any>((await getDatabase().ref('matchArchive').get()).val() || {})) {
+    const when = num(a?.when);
+    for (const r of (Array.isArray(a?.rows) ? a.rows : Object.values(a?.rows || {})) as any[]) {
+      if (!r || !r.uid) continue;
+      const row = map.get(r.uid) || { uid: String(r.uid), name: String(r.name || 'Player'), matches: 0, wins: 0, earned: 0, weekly: 0 };
+      const prize = num(r.prize);
+      row.matches += 1;
+      if (prize > 0) row.wins += 1;
+      row.earned = r2(row.earned + prize);
+      if (when >= since) row.weekly = r2(row.weekly + prize);
+      if (r.name) row.name = String(r.name);
+      map.set(row.uid, row);
+    }
+  }
+  return [...map.values()];
+}
+
+/**
+ * RESTORE: matches that were already deleted (before the archive existed) still have their player records in
+ * matchParticipants/<matchId>/<uid> (status "settled", prize, kills, rank). Rebuild the archive from them.
+ */
+async function restoreArchive() {
+  const db = getDatabase();
+  const existing = (await db.ref('matches').get()).val() || {};
+  const archived = (await db.ref('matchArchive').get()).val() || {};
+  const parts = (await db.ref('matchParticipants').get()).val() || {};
+  let restored = 0;
+  let rows = 0;
+  const patch: Record<string, any> = {};
+  for (const [mid, plist] of Object.entries<any>(parts)) {
+    if (existing[mid] || archived[mid]) continue;
+    const settled = Object.entries<any>(plist || {}).filter(([, p]) => p && p.status === 'settled');
+    if (!settled.length) continue;
+    patch[`matchArchive/${mid}`] = {
+      id: mid,
+      gameId: '',
+      title: '',
+      when: 0, // unknown – counted in totals / Most Matches / Top Earnings, not in "this week"
+      archivedAt: Date.now(),
+      source: 'restored',
+      rows: settled.map(([uid, p]) => ({ uid, name: String(p.inGameName || p.name || 'Player'), prize: r2(num(p.prize)), kills: num(p.kills), rank: num(p.rank) })),
+    };
+    restored += 1;
+    rows += settled.length;
+    if (Object.keys(patch).length >= 200) {
+      await db.ref().update(patch);
+      for (const k of Object.keys(patch)) delete patch[k];
+    }
+  }
+  if (Object.keys(patch).length) await db.ref().update(patch);
+  return { restored, rows };
+}
+
 /* ------------------------------ http ------------------------------ */
 async function verifyUser(req: any): Promise<{ uid: string; email: string } | null> {
   const m = /^Bearer (.+)$/.exec(String(req.headers.authorization || ''));
@@ -326,6 +446,26 @@ export default async function handler(req: any, res: any) {
       if (!allowed) return json(res, 401, { ok: false, error: 'Not allowed.' });
       const r = await payout(Date.now());
       return json(res, r.status, r.body);
+    }
+    if (action === 'deletematches') {
+      if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'Use POST.' });
+      const who = await verifyUser(req);
+      if (!who) return json(res, 401, { ok: false, error: 'Session expired. Please login again.' });
+      const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((x: any) => String(x)) : [];
+      if (!ids.length) return json(res, 400, { ok: false, error: 'No matches selected.' });
+      return json(res, 200, { ok: true, ...(await deleteMatches(who, ids)) });
+    }
+    if (action === 'archive') {
+      if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'Use POST.' });
+      const who = await verifyUser(req);
+      if (!who) return json(res, 401, { ok: false, error: 'Session expired. Please login again.' });
+      return json(res, 200, { ok: true, players: await archiveStats(Date.now()) });
+    }
+    if (action === 'restore') {
+      if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'Use POST.' });
+      const who = await verifyUser(req);
+      if (who?.email !== ADMIN_EMAIL) return json(res, 401, { ok: false, error: 'Only the admin can restore.' });
+      return json(res, 200, { ok: true, ...(await restoreArchive()) });
     }
     if (action === 'board') {
       if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'Use POST.' });

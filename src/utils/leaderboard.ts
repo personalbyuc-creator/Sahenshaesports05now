@@ -76,6 +76,21 @@ export async function fetchMoneyBoards(): Promise<MoneyBoards | null> {
   }
 }
 
+export interface ArchivePlayer { uid: string; name: string; matches: number; wins: number; earned: number; weekly: number }
+
+/** Stats of RESULT matches the admin deleted – kept forever so the Hall of Fame never loses them (built by the server). */
+export async function fetchArchiveStats(): Promise<ArchivePlayer[]> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return [];
+    const res = await fetch('/api/leaderboard/archive', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
+    const j = await res.json().catch(() => null);
+    return j?.ok && Array.isArray(j.players) ? j.players : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Prize text for a rank, e.g. "₹100 + VIP" (empty = no prize at that rank). */
 export const prizeLabel = (amount: number | undefined, vipDays = 0): string => {
   const a = Number(amount) || 0;

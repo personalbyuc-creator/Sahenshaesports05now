@@ -111,7 +111,6 @@ export function needsSettle(c: Challenge, t = now()): boolean {
   // An OPEN challenge is never closed automatically – it stays in the lobby until the creator cancels it (or someone accepts).
   if (c.status === 'open') return false;
   if (['accepted', 'waiting'].includes(c.status) && c.scheduledAt) {
-    if (!c.roomSet && t > c.scheduledAt + ROOM_WINDOW_MS) return true;
     if (t >= c.scheduledAt - 5 * 60 * 1000 && t < c.scheduledAt + ROOM_WINDOW_MS) return true; // reminder window (server de-duplicates)
   }
   return ['result_submitted', 'under_review', 'live', 'ready', 'disputed'].includes(c.status);
@@ -290,7 +289,6 @@ export async function saveRoom(actor: Actor, c: Challenge, roomId: string, passw
   if (actor.uid !== c.creatorUid) throw new Error('Only the challenger creates the room.');
   if (!['accepted', 'waiting', 'ready'].includes(c.status)) throw new Error('Room details can no longer be changed.');
   if (c.scheduledAt && now() < c.scheduledAt) throw new Error('The room window opens at the scheduled time.');
-  if (c.scheduledAt && now() > c.scheduledAt + ROOM_WINDOW_MS && !c.roomSet) throw new Error('The 10 minute window is over. The match will be cancelled and refunded.');
   if (!roomId.trim()) throw new Error('Enter the Room ID.');
   await set(ref(db, `cm/private/${c.id}/room`), { roomId: roomId.trim().slice(0, 30), password: password.trim().slice(0, 30), by: actor.uid, updatedAt: now() });
   await update(ref(db, `cm/challenges/${c.id}`), { roomSet: true, status: 'ready', updatedAt: now() });

@@ -5,7 +5,7 @@ import { ImageInput } from '../../components/ImageInput';
 import { formatTs } from '../../utils/format';
 import {
   Actor, Challenge, CmCategory, CmConfig, CmFinal, CmMessage, CmResult, CM_CATEGORIES, CM_MAPS, DEFAULT_CM_CONFIG, IMGBB_HELP,
-  Presence, ROOM_WINDOW_MS, STATUS_COLOR, STATUS_LABEL, buildLeaderboard, cancelChallenge, catLabel, clearPresence, createChallenge,
+  Presence, STATUS_COLOR, STATUS_LABEL, buildLeaderboard, cancelChallenge, catLabel, clearPresence, createChallenge,
   effStatus, isActive, joinChallenge, prizeFor, raiseDispute, saveRoom, sendMessage, setPresence, startMatch, submitResult,
   watchChallenge, watchChallenges, watchChat, watchConfig, watchFinal, watchPresence, watchResults, watchRoom,
 } from '../../services/challenge';
@@ -19,7 +19,6 @@ export const StatusPill: React.FC<{ s: Challenge['status'] }> = ({ s }) => (
   <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border bg-black/30 ${STATUS_COLOR[s]}`}>{STATUS_LABEL[s]}</span>
 );
 const useTick = (ms = 1000) => { const [t, setT] = useState(Date.now()); useEffect(() => { const i = setInterval(() => setT(Date.now()), ms); return () => clearInterval(i); }, [ms]); return t; };
-const mmss = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
 const when = (c: Challenge) => (c.scheduledAt && !(c.status === 'open' && c.scheduledAt < Date.now()) ? formatTs(c.scheduledAt) : 'As soon as accepted');
 
 const useWallet = () => { const a: any = useApp(); return Math.max(0, Math.floor(((a.depositBalance || 0) + (a.winningsBalance || 0)) * 100) / 100); };
@@ -235,7 +234,6 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
   const prize = prizeFor(c.entryFee, c.commissionPct);
   const canSubmit = isPlayer && ['ready', 'live', 'result_submitted', 'under_review'].includes(c.status) && (!myResult || !!myResult.rejected);
   const windowOpen = !!c.scheduledAt && t >= c.scheduledAt && ['accepted', 'waiting', 'ready'].includes(c.status);
-  const deadline = (c.scheduledAt || 0) + ROOM_WINDOW_MS;
   const low = spendable < c.entryFee;
 
   return (
@@ -281,7 +279,7 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
                   ))}
                 </div>
               ) : !c.scheduledAt || t < c.scheduledAt ? <p className="text-[11px] text-slate-400">Room window opens at {when(c)}. {iAmCreator ? 'You (challenger) create the room and enter the details here.' : 'The challenger will share the room here.'}</p>
-                : <p className="text-[11px] text-yellow-200">{iAmCreator ? 'Create the custom room in Free Fire and enter the details below.' : 'Waiting for the challenger to share Room ID & Password.'} <b className="font-mono">{mmss(deadline - t)}</b> left, then the match is cancelled and refunded.</p>}
+                : <p className="text-[11px] text-yellow-200">{iAmCreator ? 'Create the custom room in Free Fire and enter the details below.' : 'Waiting for the challenger to share Room ID & Password.'} The match stays open until the room is shared or someone cancels it.</p>}
               {iAmCreator && windowOpen && (
                 <div className="flex gap-2">
                   <input className={inputCls} placeholder="Room ID" value={roomForm.roomId} onChange={(e) => setRoomForm({ ...roomForm, roomId: e.target.value })} />

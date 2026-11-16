@@ -14,6 +14,7 @@ import {
   adminRemovePlayer,
   adminDeleteMatch,
   adminDeleteMatchesByStatus,
+  adminRestoreHallOfFame,
   adminEditResults,
   diffResults,
   suggestPrize,
@@ -398,12 +399,18 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
 
   // matches in the selected category (staff: only their own categories) – what the bulk delete works on
   const scoped = matches.filter((m) => cat === 'all' || m.gameId === cat);
+  const restoreHof = async () => {
+    setMenuOpen(false);
+    if (!await askConfirm('Rebuild Hall of Fame / leaderboard numbers of result matches that were already deleted? (Safe – can be pressed again, nothing is counted twice.)')) return;
+    const r = await adminRestoreHallOfFame();
+    toast.show(r.ok ? `Restored ${r.restored} deleted match(es) (${r.rows} player records).` : (r.error || 'Could not restore.'), !r.ok);
+  };
   const bulkDelete = async (status: 'cancelled' | 'results') => {
     setMenuOpen(false);
     const target = scoped.filter((m) => m.status === status);
     const label = status === 'results' ? 'RESULTED' : 'CANCELLED';
     if (target.length === 0) { toast.show(`No ${label.toLowerCase()} matches to delete.`, true); return; }
-    const extra = status === 'results' ? '\nPlayers\' match history / leaderboard earnings of these matches will be removed too.' : '';
+    const extra = status === 'results' ? '\nTheir wins / earnings stay saved on the Hall of Fame leaderboard.' : '';
     if (!await askConfirm(`Delete ALL ${target.length} ${label} match(es)${cat === 'all' ? '' : ` of ${catName}`} permanently?${extra}\nUpcoming / ongoing matches are NOT touched.`)) return;
     const r = await adminDeleteMatchesByStatus(target, status);
     toast.show(r.ok ? `${r.deleted} ${label.toLowerCase()} match(es) deleted.` : (r.error || 'Could not delete.'), !r.ok);
@@ -435,6 +442,7 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
         {menuOpen && (
           <div className="absolute right-2 top-[calc(100%+4px)] z-20 w-56 rounded-xl border border-[#1c2740] bg-[#0d1424] shadow-2xl p-1">
             <button type="button" onClick={resetFilters} className="w-full text-left px-3 py-2 text-xs font-bold text-slate-200 rounded-lg hover:bg-[#162036]">Reset all filters</button>
+            {!allowedGameIds && <button type="button" onClick={restoreHof} className="w-full text-left px-3 py-2 text-xs font-bold text-emerald-300 rounded-lg hover:bg-[#162036]">Restore Hall of Fame (old deleted results)</button>}
             <button type="button" onClick={() => bulkDelete('cancelled')} className="w-full text-left px-3 py-2 text-xs font-bold text-red-300 rounded-lg hover:bg-[#162036]">Delete all cancelled ({scoped.filter((m) => m.status === 'cancelled').length})</button>
             <button type="button" onClick={() => bulkDelete('results')} className="w-full text-left px-3 py-2 text-xs font-bold text-red-300 rounded-lg hover:bg-[#162036]">Delete all resulted ({scoped.filter((m) => m.status === 'results').length})</button>
           </div>
