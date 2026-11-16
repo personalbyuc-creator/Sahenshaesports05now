@@ -96,6 +96,22 @@ export function pushLogout() {
   } catch { /* ignore */ }
 }
 
+/** Admin / staff: push a broadcast to every phone that has the app. Returns how many phones got it (0 if the push failed). */
+export async function pushBroadcast(title: string, message: string): Promise<number> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return 0;
+    const r = await fetch('/api/push/broadcast', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ title, message }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j?.ok) { console.warn('[push] broadcast failed', r.status, j?.error); return 0; }
+    return Number(j.sent) || 0;
+  } catch (e) { console.warn('[push] broadcast error', e); return 0; }
+}
+
 /** Admin / staff: push to the joined players of a match. Fails silently - in-app notification still exists. */
 export async function pushRoomToJoined(matchId: string, updated: boolean, roomId: string, roomPassword: string): Promise<void> {
   try {

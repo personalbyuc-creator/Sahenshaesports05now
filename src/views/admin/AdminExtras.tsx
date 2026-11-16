@@ -358,13 +358,13 @@ export const AdminBroadcast: React.FC = () => {
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    try { await broadcastNotification(title, msg, type); toast.show('Broadcast sent to all players.'); setTitle(''); setMsg(''); } catch (err: any) { toast.show(err?.message || 'Failed', true); }
+    try { const phones = await broadcastNotification(title, msg, type); toast.show(phones > 0 ? `Broadcast sent in-app + push to ${phones} phone(s).` : 'Broadcast sent in-app. (No phone push – nobody has the new app yet, or push failed.)'); setTitle(''); setMsg(''); } catch (err: any) { toast.show(err?.message || 'Failed', true); }
     setBusy(false);
   };
   return (
     <form onSubmit={send} className="bg-[#091512] border border-emerald-500/40 p-4 rounded-2xl space-y-3">
       <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><BellRing className="w-4 h-4 text-emerald-400" /> Broadcast to all players</h3>
-      <p className="text-[10px] text-amber-300/80">Never put Room ID / Password here – everyone would see it. Use the match's “Release room” button instead.</p>
+      <p className="text-[10px] text-amber-300/80">Also sent as a phone push notification to everyone who has the app. Never put Room ID / Password here – everyone would see it. Use the match's “Release room” button instead.</p>
       <Field label="Title"><input required className={inputCls} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Mega tournament tonight 9 PM!" /></Field>
       <Field label="Message"><textarea required rows={3} className={inputCls} value={msg} onChange={(e) => setMsg(e.target.value)} /></Field>
       <div className="grid grid-cols-3 gap-2">{(['system', 'match', 'reward'] as const).map((t) => (

@@ -36,3 +36,7 @@ Call these two URLs every minute from cron-job.org (free) with header  Authoriza
    and the new "fcmTokens" block in database.rules.json published in Firebase console (Realtime Database -> Rules).
    OneSignal stays only as fallback for players on the OLD apk (its failure is ignored).
    Files: src/services/push.ts, src/context/AppContext.tsx, api/push/[action].ts, database.rules.json
+
+# Broadcast push (update 5)
+10) Admin "Broadcast to all players" now also sends a phone push (FCM) to every phone that has the app (api/push/broadcast).
+    Files: api/push/[action].ts, src/services/push.ts, src/services/notify.ts, src/views/admin/AdminExtras.tsx

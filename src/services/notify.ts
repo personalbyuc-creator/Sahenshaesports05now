@@ -1,6 +1,7 @@
 import { ref, set } from 'firebase/database';
 import { db } from '../config/firebase';
 import { formatTs, makeId } from '../utils/format';
+import { pushBroadcast } from './push';
 
 export type NotifType = 'system' | 'match' | 'reward';
 
@@ -32,7 +33,7 @@ export async function broadcastNotification(
   title: string,
   message: string,
   type: NotifType = 'system'
-): Promise<void> {
+): Promise<number> {
   const id = makeId('B');
   const now = Date.now();
   await set(ref(db, `notifications/${id}`), {
@@ -43,4 +44,6 @@ export async function broadcastNotification(
     createdAt: now,
     time: formatTs(now),
   });
+  // + a real phone notification (Firebase Cloud Messaging) for everyone who has the app; the in-app one above is always saved
+  return pushBroadcast(title, message);
 }

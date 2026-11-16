@@ -1,7 +1,8 @@
 /**
  * Push notifications – Firebase Cloud Messaging (free, unlimited) first, OneSignal only as a fallback for old APKs.
  *
- *   POST /api/push/room   { matchId, updated? }   (Authorization: Bearer <Firebase ID token>, admin or staff of that game)
+ *   POST /api/push/room       { matchId, updated? }   (Authorization: Bearer <Firebase ID token>, admin or staff of that game)
+ *   POST /api/push/broadcast  { title, message }      push to EVERY phone that has the app (admin, or staff with the Broadcast permission)
  *
  * Sends a push ONLY to the players whose status is "joined" in matchParticipants/<matchId>.
  * FCM: every phone saves its token in fcmTokens/<hash> = { uid, token } after login (src/services/push.ts).
@@ -97,6 +98,34 @@ async function sendFcm(tokens: { key: string; token: string; uid: string }[], ti
   return ok;
 }
 
+/** Staff may broadcast only with the "Broadcast" permission (same rule as the database rules for notifications/). */
+async function staffCanBroadcast(uid: string): Promise<boolean> {
+  const st = (await getDatabase().ref(`staff/${uid}`).get()).val() || {};
+  return st.active === true && st.perms?.broadcast === true;
+}
+
+/** push to every saved phone (deduplicated), several FCM calls in parallel */
+async function broadcastFcm(title: string, message: string): Promise<{ sent: number; total: number }> {
+  const snap = await getDatabase().ref('fcmTokens').get();
+  const rows = Object.entries<any>(snap.val() || {}).filter(([, v]) => v && typeof v.token === 'string');
+  const seen = new Set<string>();
+  const list: { key: string; token: string; uid: string }[] = [];
+  for (const [key, v] of rows) {
+    if (seen.has(v.token)) continue;
+    seen.add(v.token);
+    list.push({ key, token: v.token, uid: String(v.uid || '') });
+    if (list.length >= 20000) break;
+  }
+  const batches: typeof list[] = [];
+  for (let i = 0; i < list.length; i += 500) batches.push(list.slice(i, i + 500));
+  let sent = 0;
+  for (let i = 0; i < batches.length; i += 6) {
+    const counts = await Promise.all(batches.slice(i, i + 6).map((b) => sendFcm(b, title, message, { type: 'broadcast' })));
+    sent += counts.reduce((a, c) => a + c, 0);
+  }
+  return { sent, total: list.length };
+}
+
 async function sendPush(uids: string[], title: string, message: string, data: Record<string, unknown>) {
   const appId = (process.env.ONESIGNAL_APP_ID || '').trim();
   const key = (process.env.ONESIGNAL_REST_API_KEY || '').trim();
@@ -130,6 +159,18 @@ export default async function handler(req: any, res: any) {
 
   const action = String(req.query?.action || '');
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+
+  if (action === 'broadcast') {
+    if (!who.isAdmin && !(await staffCanBroadcast(who.uid))) return json(res, 403, { ok: false, error: 'Not allowed to broadcast.' });
+    const bTitle = String(body.title || '').trim().slice(0, 100);
+    const bMsg = String(body.message || '').trim().slice(0, 500);
+    if (!bTitle || !bMsg) return json(res, 400, { ok: false, error: 'Title and message are required.' });
+    try {
+      const r = await broadcastFcm(bTitle, bMsg);
+      console.log(`[push/broadcast] sent=${r.sent} phones=${r.total}`);
+      return json(res, 200, { ok: true, ...r });
+    } catch (e: any) { console.error('[push/broadcast] failed', e?.message); return json(res, 502, { ok: false, error: e?.message || 'Push failed' }); }
+  }
 
   if (action === 'room') {
     const matchId = String(body.matchId || '').trim();
