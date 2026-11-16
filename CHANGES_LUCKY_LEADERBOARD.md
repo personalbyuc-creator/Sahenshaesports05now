@@ -30,3 +30,9 @@ Call these two URLs every minute from cron-job.org (free) with header  Authoriza
    matchArchive/<id> (server api/leaderboard/deletematches, atomic with the delete). Hall of Fame + weekly leaderboard payout add the archive.
 8) Restore of already deleted results: Matches tab -> ⋮ -> "Restore Hall of Fame (old deleted results)" (admin only, press once).
    Rebuilds from matchParticipants (settled players). Old restored matches count in Most Matches / Top Earnings / total, not in "this week".
+
+# Push via Firebase Cloud Messaging (update 4)
+9) Room ID/Password push now uses FCM (free, unlimited). Needs: google-services.json + Median "Firebase Cloud Messaging" plugin + new APK,
+   and the new "fcmTokens" block in database.rules.json published in Firebase console (Realtime Database -> Rules).
+   OneSignal stays only as fallback for players on the OLD apk (its failure is ignored).
+   Files: src/services/push.ts, src/context/AppContext.tsx, api/push/[action].ts, database.rules.json

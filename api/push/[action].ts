@@ -1,20 +1,21 @@
 /**
- * Push notifications through OneSignal (Vercel serverless function).
+ * Push notifications – Firebase Cloud Messaging (free, unlimited) first, OneSignal only as a fallback for old APKs.
  *
  *   POST /api/push/room   { matchId, updated? }   (Authorization: Bearer <Firebase ID token>, admin or staff of that game)
  *
  * Sends a push ONLY to the players whose status is "joined" in matchParticipants/<matchId>.
- * Players are targeted by OneSignal external_id = Firebase uid (set by the app after login).
+ * FCM: every phone saves its token in fcmTokens/<hash> = { uid, token } after login (src/services/push.ts).
+ * OneSignal (optional, only for players WITHOUT an FCM token): targeted by external_id = Firebase uid.
  * The push text contains the Room ID and Password (read from matchRooms/<matchId>).
  *
  * Vercel environment variables needed:
  *   FIREBASE_SERVICE_ACCOUNT   (already used by the other api routes)
- *   ONESIGNAL_APP_ID           3a1d91b6-c39a-4985-ae0f-02622373167e
- *   ONESIGNAL_REST_API_KEY     OneSignal dashboard > Settings > Keys & IDs > REST API Key
+ *   (optional) ONESIGNAL_APP_ID / ONESIGNAL_REST_API_KEY – only used for players who have no FCM token yet
  */
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getDatabase } from 'firebase-admin/database';
+import { getMessaging } from 'firebase-admin/messaging';
 
 const DEFAULT_DB_URL = 'https://sahenshaesports05-b3e70-default-rtdb.asia-southeast1.firebasedatabase.app';
 const ADMIN_EMAIL = 'sahenshaesports05@gmail.com';
@@ -50,6 +51,50 @@ async function staffCanManageGame(uid: string, gameId: string): Promise<boolean>
   const snap = await getDatabase().ref(`staff/${uid}`).get();
   const st = snap.val() || {};
   return st.active === true && st.cats?.[gameId] === true;
+}
+
+/** FCM tokens of these players. Returns the uids that have at least one token + the tokens. */
+async function fcmTokensOf(uids: string[]): Promise<{ withToken: Set<string>; tokens: { key: string; token: string; uid: string }[] }> {
+  const db = getDatabase();
+  const tokens: { key: string; token: string; uid: string }[] = [];
+  const withToken = new Set<string>();
+  for (let i = 0; i < uids.length; i += 25) {
+    await Promise.all(uids.slice(i, i + 25).map(async (uid) => {
+      const snap = await db.ref('fcmTokens').orderByChild('uid').equalTo(uid).get();
+      for (const [key, v] of Object.entries<any>(snap.val() || {})) {
+        if (v && typeof v.token === 'string' && v.uid === uid) {
+          tokens.push({ key, token: v.token, uid });
+          withToken.add(uid);
+        }
+      }
+    }));
+  }
+  return { tokens, withToken };
+}
+
+async function sendFcm(tokens: { key: string; token: string; uid: string }[], title: string, message: string, data: Record<string, unknown>): Promise<number> {
+  const strData: Record<string, string> = {};
+  for (const [k, v] of Object.entries(data)) strData[k] = String(v);
+  let ok = 0;
+  const dead: string[] = [];
+  for (let i = 0; i < tokens.length; i += 500) {
+    const chunk = tokens.slice(i, i + 500);
+    const res = await getMessaging().sendEachForMulticast({
+      tokens: chunk.map((t) => t.token),
+      notification: { title, body: message },
+      data: strData,
+      android: { priority: 'high', notification: { sound: 'default' } },
+    });
+    ok += res.successCount;
+    res.responses.forEach((r, idx) => {
+      const code = r.error?.code || '';
+      if (!r.success && (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token')) dead.push(chunk[idx].key);
+      else if (!r.success) console.error('[push/fcm]', code, r.error?.message);
+    });
+  }
+  // phones that uninstalled the app / changed token – clean them up
+  await Promise.all(dead.map((k) => getDatabase().ref(`fcmTokens/${k}`).remove().catch(() => {})));
+  return ok;
 }
 
 async function sendPush(uids: string[], title: string, message: string, data: Record<string, unknown>) {
@@ -106,16 +151,26 @@ export default async function handler(req: any, res: any) {
       .map(([uid]) => uid);
     console.log(`[push/room] match=${matchId} joined=${uids.length}`);
     if (!uids.length) return json(res, 200, { ok: true, sent: 0 });
+    const pushTitle = body.updated ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑';
+    const pushText = `${title} room released!\nRoom ID: ${roomId}\nPassword: ${roomPass}${/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(String(room.liveUrl || '')) ? `\n▶ Live: ${room.liveUrl}` : ''}\nJoin the custom room now!`;
+    const pushData = { type: 'match', matchId };
+    let fcmSent = 0;
+    let oneSignalSent = 0;
+    let fcmError = '';
+    let withToken = new Set<string>();
     try {
-      const sent = await sendPush(
-        uids,
-        body.updated ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑',
-        `${title} room released!\nRoom ID: ${roomId}\nPassword: ${roomPass}${/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//i.test(String(room.liveUrl || '')) ? `\n▶ Live: ${room.liveUrl}` : ''}\nJoin the custom room now!`,
-        { type: 'match', matchId }
-      );
-      console.log(`[push/room] sent to ${sent} players`);
-      return json(res, 200, { ok: true, sent });
-    } catch (e: any) { console.error('[push/room] failed', e?.message); return json(res, 502, { ok: false, error: e?.message || 'Push failed' }); }
+      const found = await fcmTokensOf(uids);
+      withToken = found.withToken;
+      if (found.tokens.length) fcmSent = await sendFcm(found.tokens, pushTitle, pushText, pushData);
+    } catch (e: any) { fcmError = e?.message || 'FCM failed'; console.error('[push/room] FCM failed', fcmError); }
+    // players with NO FCM token yet (old APK) → OneSignal, if it is still configured / has quota. Failure here is not an error.
+    const rest = uids.filter((u) => !withToken.has(u));
+    if (rest.length && process.env.ONESIGNAL_APP_ID && process.env.ONESIGNAL_REST_API_KEY) {
+      try { oneSignalSent = await sendPush(rest, pushTitle, pushText, pushData); } catch (e: any) { console.warn('[push/room] OneSignal fallback failed:', e?.message); }
+    }
+    console.log(`[push/room] fcm=${fcmSent} onesignal=${oneSignalSent} joined=${uids.length}`);
+    if (!fcmSent && !oneSignalSent && fcmError) return json(res, 502, { ok: false, error: fcmError });
+    return json(res, 200, { ok: true, sent: fcmSent + oneSignalSent, fcm: fcmSent, onesignal: oneSignalSent });
   }
   return json(res, 404, { ok: false, error: 'Unknown action' });
 }

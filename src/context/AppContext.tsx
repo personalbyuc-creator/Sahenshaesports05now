@@ -1,4 +1,4 @@
-import { pushLogin, pushLogout } from '../services/push';
+import { pushLogin, pushLogout, pushUnregister } from '../services/push';
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
   ScreenType,
@@ -511,6 +511,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const logout = async () => {
     sound.playTap();
     try {
+      await pushUnregister();
       await signOut(auth);
     } catch {
       /* ignore */

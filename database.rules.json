@@ -34,6 +34,14 @@
         ]
       }
     },
+    "fcmTokens": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".indexOn": ["uid"],
+      "$h": {
+        ".write": "auth != null && ((newData.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && data.child('uid').val() === auth.uid))",
+        ".validate": "!newData.exists() || (newData.hasChildren(['uid','token']) && newData.child('token').isString() && newData.child('token').val().length < 4096)"
+      }
+    },
     "userNotifs": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
       "$uid": {
