@@ -118,7 +118,7 @@ async function refundOne(match: any, uid: string, p: any): Promise<{ ok: boolean
     const r = await credit(uid, alloc, `refund-${payKey}`);
     if (r === 'missing') return { ok: false, amount: 0, error: 'wallet not found' };
     amount = allocTotal(alloc);
-    const parts = [alloc.deposit > 0 ? `₹${alloc.deposit} Deposit` : '', alloc.winnings > 0 ? `₹${alloc.winnings} Winnings` : '', alloc.bonus > 0 ? `₹${alloc.bonus} Bonus` : ''].filter(Boolean);
+    const parts = [alloc.deposit > 0 ? `${alloc.deposit} Coins Deposit` : '', alloc.winnings > 0 ? `${alloc.winnings} Coins Winnings` : '', alloc.bonus > 0 ? `${alloc.bonus} Coins Bonus` : ''].filter(Boolean);
     const t = Date.now();
     await db.ref(`userTx/${uid}/REFUND-${payKey}`).set({ id: `REFUND-${payKey}`, type: 'match_refund', title: `Refund: ${match.title} (${parts.join(' + ')})`, amount, isCredit: true, referenceId: `REFUND-${match.id}`, status: 'SUCCESS', createdAt: t, timestamp: stamp(t) }).catch(() => {});
     if (alloc.bonus > 0) {
@@ -137,8 +137,8 @@ async function refundOne(match: any, uid: string, p: any): Promise<{ ok: boolean
   const t = Date.now();
   await db.ref(`userNotifs/${uid}/REFUND-${payKey}`).set({
     id: `REFUND-${payKey}`,
-    title: amount > 0 ? `Refund Credited ₹${amount} 💸` : 'Registration Removed',
-    message: `${match.title}: ${REASON}${amount > 0 ? `\n₹${amount} has been returned to the same wallet(s) you paid from.` : ''}`,
+    title: amount > 0 ? `Refund Credited ${amount} Coins 💸` : 'Registration Removed',
+    message: `${match.title}: ${REASON}${amount > 0 ? `\n${amount} Coins has been returned to the same wallet(s) you paid from.` : ''}`,
     type: 'match',
     createdAt: t,
     time: stamp(t),
@@ -214,7 +214,7 @@ async function cancelOne(m: any): Promise<{ id: string; title: string; status: s
   });
   await db.ref(`matchRooms/${m.id}`).remove().catch(() => {});
   const id = `LOG-AUTO-${m.id}`;
-  await db.ref(`auditLogs/${id}`).set({ id, action: 'match.autocancel', detail: `${match.title}: no Room ID/Password within 20 min – ${refunded} players refunded ₹${amount}`, actorUid: 'system', actorName: 'Auto (server)', role: 'admin', createdAt: Date.now(), time: stamp(Date.now()) }).catch(() => {});
+  await db.ref(`auditLogs/${id}`).set({ id, action: 'match.autocancel', detail: `${match.title}: no Room ID/Password within 20 min – ${refunded} players refunded ${amount} Coins`, actorUid: 'system', actorName: 'Auto (server)', role: 'admin', createdAt: Date.now(), time: stamp(Date.now()) }).catch(() => {});
   return { ...base, status: 'cancelled', refunded, amount };
 }
 

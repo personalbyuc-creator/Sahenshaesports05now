@@ -14,15 +14,15 @@ import { ChallengeItem } from '../types/challenges';
 
 test('calculateChallengePrizePool applies 20% default and 25% editable platform commission', () => {
   // Default 20% commission:
-  // ₹50 entry -> total stake ₹100 -> 20% fee = ₹20 -> winner prize = ₹80
+  // 50 Coins entry -> total stake 100 Coins -> 20% fee = 20 Coins -> winner prize = 80 Coins
   assert.equal(calculateChallengePrizePool(50), 80);
-  // ₹100 entry -> total stake ₹200 -> 20% fee = ₹40 -> winner prize = ₹160
+  // 100 Coins entry -> total stake 200 Coins -> 20% fee = 40 Coins -> winner prize = 160 Coins
   assert.equal(calculateChallengePrizePool(100), 160);
-  // ₹0 entry -> 0
+  // 0 Coins entry -> 0
   assert.equal(calculateChallengePrizePool(0), 0);
 
   // Custom 25% commission:
-  // ₹100 entry -> total stake ₹200 -> 25% fee = ₹50 -> winner prize = ₹150
+  // 100 Coins entry -> total stake 200 Coins -> 25% fee = 50 Coins -> winner prize = 150 Coins
   assert.equal(calculateChallengePrizePool(100, 25), 150);
 
   // Financials breakdown
@@ -80,7 +80,7 @@ test('validateChallengeCreation checks balance, UIDs, and minimum entry fee', ()
   });
   assert.equal(res3.valid, false);
 
-  // Fee below ₹10 minimum
+  // Fee below 10 Coins minimum
   const res4 = validateChallengeCreation({
     category: 'LONE_WOLF',
     challengeType: 'LONE_WOLF_1V1',

@@ -117,7 +117,7 @@ export async function debitWallet(
       if (!a) {
         const usableBonus = Math.min(wallet.bonus, bonusCap(fee, pct));
         const spendable = r2(usableBonus + wallet.deposit + wallet.winnings);
-        failure = `Insufficient balance. Spendable ₹${spendable}${pct > 0 ? ` (Bonus can pay max ${Math.round(pct * 100)}% of the fee)` : ''}, required ₹${fee}. Please deposit funds.`;
+        failure = `Insufficient balance. Spendable ${spendable} Coins${pct > 0 ? ` (Bonus can pay max ${Math.round(pct * 100)}% of the fee)` : ''}, required ${fee} Coins. Please deposit funds.`;
         return; // abort
       }
 
@@ -232,7 +232,7 @@ export async function adjustWallet(
       }
       const cur = num(node[field]);
       if (cur + d < 0) {
-        failure = `Cannot deduct ₹${Math.abs(d)} – ${kind} wallet only has ₹${cur}.`;
+        failure = `Cannot deduct ${Math.abs(d)} Coins – ${kind} wallet only has ${cur} Coins.`;
         return;
       }
       node[field] = r2(cur + d);
@@ -303,7 +303,7 @@ export async function debitWinnings(uid: string, amount: number, key: string): P
       }
       const win = num(node.winningsBalance);
       if (win + 1e-9 < amt) {
-        failure = `Insufficient winnings. Available ₹${win}.`;
+        failure = `Insufficient winnings. Available ${win} Coins.`;
         return;
       }
       node.winningsBalance = r2(win - amt);

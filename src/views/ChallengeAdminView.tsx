@@ -18,6 +18,7 @@ import { useApp } from '../context/AppContext';
 import { useChallenge } from '../context/ChallengeContext';
 import { TopBar } from '../components/TopBar';
 import { GameCategory, ChallengeType } from '../types/challenges';
+import { Coin } from '../components/Coin';
 
 export const ChallengeAdminView: React.FC = () => {
   const { navigateTo } = useApp();
@@ -172,8 +173,8 @@ export const ChallengeAdminView: React.FC = () => {
                 </div>
 
                 <div className="flex justify-between items-center text-slate-400 text-[11px] bg-[#050c0a] p-2 rounded-xl border border-slate-900">
-                  <span>Stake: ₹{item.entryFee}</span>
-                  <span>Prize: ₹{item.prizePool}</span>
+                  <span>Stake: <Coin />{item.entryFee}</span>
+                  <span>Prize: <Coin />{item.prizePool}</span>
                   <span>Room: {item.roomId ? `${item.roomId} / ${item.roomPassword}` : 'Not set'}</span>
                 </div>
 

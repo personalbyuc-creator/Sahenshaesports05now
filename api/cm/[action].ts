@@ -115,7 +115,7 @@ async function refundBoth(id: string, c: any, why: string): Promise<boolean> {
     if (r === 'missing') { complete = false; continue; }
     if (r === 'ok') {
       await logTx(uid, `CMR-${id}-${tag}`, `Challenge refund: ${c.title || id}`, total(paid), 'refund', true, id);
-      await notify(uid, `CMR-${id}-${tag}`, 'Challenge Refund 💸', `${c.challengeId}: ₹${total(paid)} returned to your wallet. (${why})`, 'reward');
+      await notify(uid, `CMR-${id}-${tag}`, 'Challenge Refund 💸', `${c.challengeId}: ${total(paid)} Coins returned to your wallet. (${why})`, 'reward');
     }
   }
   if (complete) {
@@ -142,7 +142,7 @@ async function payout(id: string, c: any, winnerUid: string, byRole: string): Pr
   if (r === 'missing') return false;
   if (r === 'ok') {
     await logTx(winnerUid, `CMW-${id}`, `Challenge won: ${c.title || c.challengeId}`, winnerPayout, 'match_win', true, id);
-    await notify(winnerUid, `CMW-${id}`, 'Challenge Won! 🏆', `${c.challengeId}: ₹${winnerPayout} added to your Winnings wallet.`, 'reward');
+    await notify(winnerUid, `CMW-${id}`, 'Challenge Won! 🏆', `${c.challengeId}: ${winnerPayout} Coins added to your Winnings wallet.`, 'reward');
     const loser = winnerUid === c.creatorUid ? c.opponentUid : c.creatorUid;
     await notify(loser, `CML-${id}`, 'Final Result Declared', `${c.challengeId}: opponent was declared the winner.`);
   }

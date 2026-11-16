@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { formatTs } from '../utils/format';
 import type { BonusSource } from '../types';
+import { Coin } from '../components/Coin';
 
 const SOURCE_LABEL: Record<BonusSource, string> = {
   signup: 'Signup bonus',
@@ -26,10 +27,10 @@ export const BonusView: React.FC = () => {
   const fmt = (n: number) => (Math.round(n * 100) / 100).toString();
 
   const ways: { icon: React.ReactNode; title: string; sub: string; go?: () => void }[] = [
-    ...(bonusConfig.signupAmount > 0 ? [{ icon: <Gift className="w-4 h-4" />, title: `Signup bonus ₹${fmt(bonusConfig.signupAmount)}`, sub: 'Given once to every new account.' }] : []),
+    ...(bonusConfig.signupAmount > 0 ? [{ icon: <Gift className="w-4 h-4" />, title: `Signup bonus ${fmt(bonusConfig.signupAmount)} Coins`, sub: 'Given once to every new account.' }] : []),
     ...(referralConfig.enabled
       ? [
-          { icon: <Users className="w-4 h-4" />, title: `Referral ₹${fmt(referralConfig.welcomeAmount)} + ₹${fmt(referralConfig.referrerReward)}`, sub: `Friend gets ₹${fmt(referralConfig.welcomeAmount)} when joining with your code. You get ₹${fmt(referralConfig.referrerReward)} after your friend deposits ₹${fmt(referralConfig.minDeposit)} and plays.`, go: () => navigateTo('refer_earn') },
+          { icon: <Users className="w-4 h-4" />, title: `Referral ${fmt(referralConfig.welcomeAmount)} Coins + ${fmt(referralConfig.referrerReward)} Coins`, sub: `Friend gets ${fmt(referralConfig.welcomeAmount)} Coins when joining with your code. You get ${fmt(referralConfig.referrerReward)} Coins after your friend deposits ${fmt(referralConfig.minDeposit)} Coins and plays.`, go: () => navigateTo('refer_earn') },
         ]
       : []),
     { icon: <Ticket className="w-4 h-4" />, title: 'Gift codes', sub: 'Redeem a gift code in Wallet → Redeem Gift Code.', go: () => navigateTo('wallet') },
@@ -44,12 +45,12 @@ export const BonusView: React.FC = () => {
         <div className="rounded-3xl bg-gradient-to-br from-[#2a1a05] to-[#1a1206] border border-amber-500/50 p-5 shadow-[0_0_20px_rgba(245,158,11,0.15)]">
           <span className="text-[11px] font-bold text-amber-300 uppercase tracking-wider">Bonus balance</span>
           <div className="flex items-baseline gap-1 mt-1">
-            <span className="text-sm font-bold text-amber-200">₹</span>
+            <Coin />
             <span className="font-cyber font-black text-4xl text-amber-100">{bonusBalance.toFixed(2)}</span>
           </div>
           <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-amber-500/20 text-xs">
-            <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Total earned</span><span className="font-bold text-emerald-400">₹{fmt(earned)}</span></div>
-            <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Used in matches</span><span className="font-bold text-slate-200">₹{fmt(Math.max(0, used))}</span></div>
+            <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Total earned</span><span className="font-bold text-emerald-400"><Coin />{fmt(earned)}</span></div>
+            <div><span className="text-[10px] uppercase font-bold text-slate-400 block">Used in matches</span><span className="font-bold text-slate-200"><Coin />{fmt(Math.max(0, used))}</span></div>
           </div>
         </div>
 
@@ -57,7 +58,7 @@ export const BonusView: React.FC = () => {
         <div className="rounded-2xl bg-[#091512] border border-slate-800 p-4 space-y-2">
           <h3 className="flex items-center gap-2 text-[11px] font-bold text-cyan-400 uppercase tracking-wider"><Info className="w-4 h-4" /> How bonus works</h3>
           <ul className="text-xs text-slate-300 space-y-1.5 list-disc pl-4 leading-relaxed">
-            <li>When you join a tournament, up to <b className="text-amber-300">{pct}%</b> of the entry fee is paid from your Bonus wallet (e.g. ₹50 entry → up to ₹{fmt((50 * pct) / 100)} bonus).</li>
+            <li>When you join a tournament, up to <b className="text-amber-300">{pct}%</b> of the entry fee is paid from your Bonus wallet (e.g. 50 Coins entry → up to <Coin />{fmt((50 * pct) / 100)} bonus).</li>
             <li>The rest is paid from your <b>Deposit</b> wallet. If Deposit is empty, it is paid from <b>Winnings</b>.</li>
             <li>No bonus? The full fee is simply taken from Deposit, then Winnings.</li>
             <li>If a match is cancelled, the bonus you used comes back to the Bonus wallet.</li>
@@ -97,7 +98,7 @@ export const BonusView: React.FC = () => {
                   </div>
                 </div>
                 <span className={`text-xs font-bold font-mono shrink-0 ${e.kind === 'used' ? 'text-slate-300' : 'text-emerald-400'}`}>
-                  {e.kind === 'used' ? '-' : '+'}₹{fmt(e.amount)}
+                  {e.kind === 'used' ? '-' : '+'}<Coin />{fmt(e.amount)}
                 </span>
               </div>
             ))

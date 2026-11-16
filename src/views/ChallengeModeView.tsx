@@ -28,6 +28,7 @@ import {
   ChallengeItem,
   MatchRules,
 } from '../types/challenges';
+import { Coin } from '../components/Coin';
 
 export const ChallengeModeView: React.FC = () => {
   const { navigateTo, totalBalance, isAdmin, user } = useApp();
@@ -195,7 +196,7 @@ export const ChallengeModeView: React.FC = () => {
             <span>Free Fire Arena</span>
           </span>
           <span className="text-[10px] text-emerald-400 bg-emerald-950 px-2 py-0.5 rounded">
-            Balance: <span className="rupee font-sans">₹</span>{totalBalance}
+            Balance: <Coin />{totalBalance}
           </span>
         </div>
 
@@ -350,7 +351,7 @@ export const ChallengeModeView: React.FC = () => {
                 No Challenges in {activeTab}
               </h3>
               <p className="text-xs text-slate-400 max-w-xs mx-auto mt-1">
-                Be the first to create a Free Fire 1v1, 2v2 or Squad match and challenge players for real cash!
+                Be the first to create a Free Fire 1v1, 2v2 or Squad match and challenge players for coins!
               </p>
             </div>
             <button
@@ -441,11 +442,11 @@ export const ChallengeModeView: React.FC = () => {
                 <div className="grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="bg-[#050e0b] border border-slate-800 rounded-xl p-2">
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Stake</span>
-                    <span className="font-bold text-slate-100 font-mono"><span className="rupee font-sans">₹</span>{item.entryFee}</span>
+                    <span className="font-bold text-slate-100 font-mono"><Coin />{item.entryFee}</span>
                   </div>
                   <div className="bg-[#050e0b] border border-slate-800 rounded-xl p-2">
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Prize Pool</span>
-                    <span className="font-bold text-amber-400 font-mono"><span className="rupee font-sans">₹</span>{item.prizePool}</span>
+                    <span className="font-bold text-amber-400 font-mono"><Coin />{item.prizePool}</span>
                   </div>
                   <div className="bg-[#050e0b] border border-slate-800 rounded-xl p-2">
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Rules</span>
@@ -497,7 +498,7 @@ export const ChallengeModeView: React.FC = () => {
                       onClick={() => handleAccept(item.id)}
                       className="py-2 px-5 rounded-xl bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold text-xs uppercase tracking-wider shadow-[0_0_12px_rgba(16,229,165,0.4)] active:scale-95"
                     >
-                      Accept (₹{item.entryFee})
+                      Accept (<Coin />{item.entryFee})
                     </button>
                   )}
 
@@ -690,10 +691,10 @@ export const ChallengeModeView: React.FC = () => {
               <div>
                 <div className="flex justify-between items-center mb-1">
                   <label className="text-[10px] font-bold text-slate-400 uppercase">
-                    ENTRY STAKE PER PLAYER (₹)
+                    ENTRY STAKE PER PLAYER (Coins)
                   </label>
                   <span className="text-[10px] text-amber-400 font-bold">
-                    Winner Prize: ₹{Math.floor(entryFee * 1.8)}
+                    Winner Prize: <Coin />{Math.floor(entryFee * 1.8)}
                   </span>
                 </div>
                 <div className="grid grid-cols-4 gap-2 mb-2">
@@ -708,7 +709,7 @@ export const ChallengeModeView: React.FC = () => {
                           : 'bg-[#050c0a] border-slate-800 text-slate-400'
                       }`}
                     >
-                      ₹{amt}
+                      <Coin />{amt}
                     </button>
                   ))}
                 </div>
@@ -837,7 +838,7 @@ export const ChallengeModeView: React.FC = () => {
                   type="submit"
                   className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-cyber font-black py-3 rounded-xl text-xs uppercase tracking-wider shadow-[0_0_20px_rgba(16,229,165,0.4)] active:scale-95 transition-all"
                 >
-                  Pay ₹{entryFee} Stake & Create
+                  Pay <Coin />{entryFee} Stake & Create
                 </button>
               </div>
             </form>

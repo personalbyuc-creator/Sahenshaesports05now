@@ -33,6 +33,7 @@ import { useApp } from '../context/AppContext';
 import { SocialLinksSection } from '../components/SocialLinksSection';
 import { uploadImage } from '../services/upload';
 import { syncPublicProfile } from '../services/vip';
+import { Coin } from '../components/Coin';
 
 export const ProfileView: React.FC = () => {
   const { user, logout, navigateTo, can, isAdmin, adminNeedsVerification, isStaff, vipActive, vipDaysLeft, firebaseUser, myMatches, matches, totalBalance, unreadCount, showToast, theme, setTheme } = useApp();
@@ -124,7 +125,7 @@ export const ProfileView: React.FC = () => {
           </button>
           <button onClick={() => navigateTo('wallet')} className="flex items-center gap-1.5 bg-[#0a1411] border border-slate-700 rounded-2xl px-3 py-1.5 active:scale-95 transition-all">
             <Coins className="w-4 h-4 text-yellow-400" />
-            <span className="font-heading font-bold text-sm text-slate-100">₹{totalBalance}</span>
+            <span className="font-heading font-bold text-sm text-slate-100"><Coin />{totalBalance}</span>
           </button>
         </div>
       </div>
@@ -201,7 +202,7 @@ export const ProfileView: React.FC = () => {
           <span className="text-[11px] font-bold tracking-wider text-slate-400">WINS</span>
         </div>
         <div className="bg-[#0a1411] border border-slate-800/80 rounded-2xl py-4 text-center">
-          <span className="font-heading font-black text-3xl text-yellow-400 block">₹{Math.round(earned * 100) / 100}</span>
+          <span className="font-heading font-black text-3xl text-yellow-400 block"><Coin />{Math.round(earned * 100) / 100}</span>
           <span className="text-[11px] font-bold tracking-wider text-slate-400">EARNED</span>
         </div>
       </div>
@@ -479,10 +480,10 @@ export const ProfileView: React.FC = () => {
                     <div key={h.matchId} className="p-3 rounded-xl bg-[#060e0c] border border-slate-800/80 flex justify-between items-center gap-2">
                       <div className="min-w-0">
                         <span className="text-xs font-bold text-slate-100 block truncate">{m?.title || 'Match'}</span>
-                        <span className="text-[10px] text-slate-400">{formatTs(num(h.joinedAt))} • Entry ₹{num(h.fee)}{h.kills != null ? ` • ${h.kills} kills` : ''}</span>
+                        <span className="text-[10px] text-slate-400">{formatTs(num(h.joinedAt))} • Entry <Coin />{num(h.fee)}{h.kills != null ? ` • ${h.kills} kills` : ''}</span>
                       </div>
                       <span className={`text-xs font-bold font-mono shrink-0 ${won ? 'text-emerald-400' : h.status === 'settled' ? 'text-slate-400' : 'text-yellow-400'}`}>
-                        {won ? `+₹${num(h.prize)}` : h.status === 'settled' ? 'Played' : 'Joined'}
+                        {won ? `+${num(h.prize)} Coins` : h.status === 'settled' ? 'Played' : 'Joined'}
                       </span>
                     </div>
                   );

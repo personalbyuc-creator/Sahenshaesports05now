@@ -149,7 +149,7 @@ async function buy(uid: string, body: any) {
     const dep = num(node.depositBalance);
     const win = num(node.winningsBalance);
     if (dep + win + 1e-9 < price) {
-      failure = `Not enough balance. You need ₹${price} in your Deposit / Winnings wallet (you have ₹${r2(dep + win)}). Bonus money cannot buy VIP.`;
+      failure = `Not enough balance. You need ${price} Coins in your Deposit / Winnings wallet (you have ${r2(dep + win)} Coins). Bonus money cannot buy VIP.`;
       return;
     }
     paidDeposit = Math.min(dep, price);
@@ -174,7 +174,7 @@ async function buy(uid: string, body: any) {
   const label = plan === 'weekly' ? 'Weekly' : 'Monthly';
   const id = `VIP-${requestId}`;
   await logTx(uid, id, `VIP Pass (${label} • ${days} days)`, price, 'match_fee', false).catch(() => {});
-  await notify(uid, id, 'VIP activated 👑', `Your ${label} VIP pass is active until ${stamp(until)}. ₹${price} was taken from your wallet.`).catch(() => {});
+  await notify(uid, id, 'VIP activated 👑', `Your ${label} VIP pass is active until ${stamp(until)}. ${price} Coins was taken from your wallet.`).catch(() => {});
   await db.ref(`vipPurchases/${uid}/${id}`).set({ id, uid, plan, days, price, until, createdAt: now }).catch(() => {});
   await syncPublic(uid).catch(() => {});
   return { status: 200, body: { ok: true, vipUntil: until, days, price, message: `VIP activated for ${days} days!` } };

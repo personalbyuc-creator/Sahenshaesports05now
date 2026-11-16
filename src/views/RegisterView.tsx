@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { CrestLogo } from '../components/CrestLogo';
+import { Coin } from '../components/Coin';
 
 export const RegisterView: React.FC = () => {
   const { register, navigateTo } = useApp();
@@ -100,7 +101,7 @@ export const RegisterView: React.FC = () => {
             <label className="text-[11px] font-bold text-slate-400 tracking-wider uppercase block">
               INVITE CODE (OPTIONAL)
             </label>
-            {referralConfig.enabled && referralConfig.welcomeAmount > 0 && <span className="text-[10px] text-emerald-400 font-semibold">Get ₹{referralConfig.welcomeAmount} free</span>}
+            {referralConfig.enabled && referralConfig.welcomeAmount > 0 && <span className="text-[10px] text-emerald-400 font-semibold">Get <Coin />{referralConfig.welcomeAmount} free</span>}
           </div>
           <input
             type="text"

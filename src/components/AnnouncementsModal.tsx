@@ -39,10 +39,10 @@ export const AnnouncementsModal: React.FC<AnnouncementsModalProps> = ({
               <span className="text-[10px] text-slate-400">Today</span>
             </div>
             <h4 className="font-bold text-slate-100 text-sm">
-              Weekend ₹50,000 Grand Championship!
+              Weekend 50,000 Coins Grand Championship!
             </h4>
             <p className="text-slate-300 text-xs">
-              Registrations now live in the HH Matches tab. Minimum entry ₹20 with ₹15 per-kill bounty and ₹15,000 pool for 1st place!
+              Registrations now live in the HH Matches tab. Minimum entry 20 Coins with 15 Coins per-kill bounty and 15,000 Coins pool for 1st place!
             </p>
           </div>
 

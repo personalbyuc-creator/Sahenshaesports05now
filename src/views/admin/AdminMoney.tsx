@@ -6,6 +6,7 @@ import { adminApproveDeposit, adminRejectDeposit, adminMarkWithdrawalPaid, admin
 import { formatTs, relativeTime } from '../../utils/format';
 import { Card, Badge, Btn, Empty, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
+import { Coin } from '../../components/Coin';
 
 const flatten2 = <T,>(val: Record<string, Record<string, T>> | null): T[] =>
   Object.values(val || {}).flatMap((inner) => Object.values(inner || {})) as T[];
@@ -67,7 +68,7 @@ export const AdminMoney: React.FC = () => {
                   <span className="text-[11px] text-slate-400 block truncate">{d.email}</span>
                   <span className="text-[10px] text-slate-500">{formatTs(d.createdAt)} • {relativeTime(d.createdAt)}</span>
                 </div>
-                <span className="text-xl font-black font-mono text-emerald-400">₹{d.amount}</span>
+                <span className="text-xl font-black font-mono text-emerald-400"><Coin />{d.amount}</span>
               </div>
               <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
                 <span className="text-slate-400">UTR</span>
@@ -76,7 +77,7 @@ export const AdminMoney: React.FC = () => {
               <p className="text-[10px] text-slate-500">Check this UTR in your bank/UPI app first. Credit exactly what you received.</p>
               <div className="flex gap-2 items-center">
                 <NumInput  className="w-24 bg-[#050c0a] border border-slate-700 rounded-xl px-2 py-2 text-xs font-mono text-slate-100" value={amounts[d.id] ?? d.amount} onChange={(e) => setAmounts({ ...amounts, [d.id]: e.target.value })} />
-                <Btn small full disabled={busy === d.id} onClick={() => run(d.id, () => adminApproveDeposit(d, Number(amounts[d.id] ?? d.amount)), `₹${amounts[d.id] ?? d.amount} credited to ${d.name}.`)}>{busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Approve</Btn>
+                <Btn small full disabled={busy === d.id} onClick={() => run(d.id, () => adminApproveDeposit(d, Number(amounts[d.id] ?? d.amount)), `${amounts[d.id] ?? d.amount} Coins credited to ${d.name}.`)}>{busy === d.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Approve</Btn>
                 <Btn small tone="danger" disabled={busy === d.id} onClick={async () => { const n = await askPrompt('Reason for rejecting (shown to player):', 'Payment not received'); if (n !== null) run(d.id, () => adminRejectDeposit(d, n), 'Deposit rejected.'); }}><X className="w-3.5 h-3.5" /></Btn>
               </div>
             </Card>
@@ -84,7 +85,7 @@ export const AdminMoney: React.FC = () => {
           <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Recent history</h4>
           {histD.map((d) => (
             <div key={d.id} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{d.name} • ₹{d.amount}</span><span className="text-[10px] text-slate-500 font-mono block">{d.utr}</span><span className="text-[10px] text-slate-500 block">🕒 {formatTs(d.createdAt)}{d.resolvedAt ? ` • done ${formatTs(d.resolvedAt)}` : ''}</span></div>
+              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{d.name} • <Coin />{d.amount}</span><span className="text-[10px] text-slate-500 font-mono block">{d.utr}</span><span className="text-[10px] text-slate-500 block">🕒 {formatTs(d.createdAt)}{d.resolvedAt ? ` • done ${formatTs(d.resolvedAt)}` : ''}</span></div>
               <Badge color={d.status === 'approved' ? 'green' : 'red'}>{d.status}</Badge>
             </div>
           ))}
@@ -103,9 +104,9 @@ export const AdminMoney: React.FC = () => {
                 </div>
                 <div className="text-right">
                   <span className="text-[9px] text-slate-500 uppercase block">Pay</span>
-                  <span className="text-xl font-black font-mono text-cyan-300">₹{w.netAmount}</span>
-                  {w.fee > 0 && <span className="text-[10px] text-slate-500 block">(₹{w.amount} − ₹{w.fee} tax)</span>}
-                  {w.promoCode && <span className="text-[10px] text-amber-300 block">🏷️ Promo {w.promoCode}: {w.promoMode === 'extra' ? `+₹${w.promoBenefit} extra` : `₹${w.promoBenefit} off tax`}</span>}
+                  <span className="text-xl font-black font-mono text-cyan-300"><Coin />{w.netAmount}</span>
+                  {w.fee > 0 && <span className="text-[10px] text-slate-500 block">(<Coin />{w.amount} − <Coin />{w.fee} tax)</span>}
+                  {w.promoCode && <span className="text-[10px] text-amber-300 block">🏷️ Promo {w.promoCode}: {w.promoMode === 'extra' ? `+${w.promoBenefit} Coins extra` : `${w.promoBenefit} Coins off tax`}</span>}
                 </div>
               </div>
               <div className="bg-[#050c0a] border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
@@ -131,15 +132,15 @@ export const AdminMoney: React.FC = () => {
                 </div>
               )}
               <div className="flex gap-2">
-                <Btn small full tone="cyan" disabled={busy === w.id} onClick={async () => { const ref = await askPrompt(`Mark ₹${w.netAmount} as PAID to ${w.address}${(w as any).ifsc ? ' (IFSC ' + (w as any).ifsc + ')' : ''}.\nOptional payout reference / UTR:`, ''); if (ref !== null) run(w.id, () => adminMarkWithdrawalPaid(w, ref), 'Marked as paid. Player notified.'); }}>{busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark paid</Btn>
-                <Btn small tone="danger" disabled={busy === w.id} onClick={async () => { const n = await askPrompt('Reject and refund ₹' + w.amount + ' to the player\'s Winnings wallet. Reason:', 'Invalid payout details'); if (n !== null) run(w.id, () => adminRejectWithdrawal(w, n), 'Rejected – money returned to player.'); }}>Reject & refund</Btn>
+                <Btn small full tone="cyan" disabled={busy === w.id} onClick={async () => { const ref = await askPrompt(`Mark ${w.netAmount} Coins as PAID to ${w.address}${(w as any).ifsc ? ' (IFSC ' + (w as any).ifsc + ')' : ''}.\nOptional payout reference / UTR:`, ''); if (ref !== null) run(w.id, () => adminMarkWithdrawalPaid(w, ref), 'Marked as paid. Player notified.'); }}>{busy === w.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />} Mark paid</Btn>
+                <Btn small tone="danger" disabled={busy === w.id} onClick={async () => { const n = await askPrompt('Reject and refund ' + w.amount + ' Coins to the player\'s Winnings wallet. Reason:', 'Invalid payout details'); if (n !== null) run(w.id, () => adminRejectWithdrawal(w, n), 'Rejected – money returned to player.'); }}>Reject & refund</Btn>
               </div>
             </Card>
           ))}
           <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider pt-1">Recent history</h4>
           {histW.map((w) => (
             <div key={w.id} className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-xl px-3 py-2 text-xs">
-              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{w.name} • ₹{w.amount}</span><span className="text-[10px] text-slate-500 font-mono truncate block">{w.address}</span><span className="text-[10px] text-slate-500 block">🕒 {formatTs(w.createdAt)}{w.resolvedAt ? ` • done ${formatTs(w.resolvedAt)}` : ''}</span></div>
+              <div className="min-w-0"><span className="font-semibold text-slate-200 block truncate">{w.name} • <Coin />{w.amount}</span><span className="text-[10px] text-slate-500 font-mono truncate block">{w.address}</span><span className="text-[10px] text-slate-500 block">🕒 {formatTs(w.createdAt)}{w.resolvedAt ? ` • done ${formatTs(w.resolvedAt)}` : ''}</span></div>
               <Badge color={w.status === 'paid' ? 'green' : 'red'}>{w.status}</Badge>
             </div>
           ))}

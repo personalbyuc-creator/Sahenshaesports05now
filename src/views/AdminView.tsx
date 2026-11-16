@@ -18,6 +18,7 @@ import { AdminUsers } from './admin/AdminUsers';
 import { AdminChallenges } from './admin/AdminChallenges';
 import { AdminStore } from './admin/AdminStore';
 import { AdminLuckyDraw, AdminPromos, AdminBroadcast } from './admin/AdminExtras';
+import { Coin } from '../components/Coin';
 
 type Tab = 'home' | 'banners' | 'links' | 'settings' | 'cats' | 'staff' | 'matches' | 'money' | 'users' | 'duels' | 'store' | 'draw' | 'promo' | 'push';
 
@@ -51,16 +52,16 @@ const MoneyPart: React.FC<{ part: 'revenue' | 'queues'; go: (t: Tab) => void }> 
     return (
       <div className="rounded-2xl border border-emerald-500/40 bg-[#091512] p-4">
         <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Total revenue</p>
-        <p className={`text-3xl font-black mt-1 ${revenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>₹{revenue.toLocaleString('en-IN')}</p>
-        <p className="text-[11px] text-slate-500 mt-1">Deposits ₹{totalDeposit.toLocaleString('en-IN')} − Withdrawals ₹{totalWithdraw.toLocaleString('en-IN')}</p>
+        <p className={`text-3xl font-black mt-1 ${revenue >= 0 ? 'text-emerald-400' : 'text-red-400'}`}><Coin />{revenue.toLocaleString('en-IN')}</p>
+        <p className="text-[11px] text-slate-500 mt-1">Deposits <Coin />{totalDeposit.toLocaleString('en-IN')} − Withdrawals <Coin />{totalWithdraw.toLocaleString('en-IN')}</p>
       </div>
     );
   }
   return (
     <>
       <div className="grid grid-cols-2 gap-2.5">
-        <Stat label="Deposits to verify" value={pd.length} color={pd.length ? 'text-amber-400' : 'text-slate-300'} sub={pd.length ? `₹${pd.reduce((s, d) => s + d.amount, 0)} waiting` : 'all clear'} />
-        <Stat label="Withdrawals to pay" value={pw.length} color={pw.length ? 'text-amber-400' : 'text-slate-300'} sub={pw.length ? `₹${pw.reduce((s, w) => s + w.netAmount, 0)} to send` : 'all clear'} />
+        <Stat label="Deposits to verify" value={pd.length} color={pd.length ? 'text-amber-400' : 'text-slate-300'} sub={pd.length ? `${pd.reduce((s, d) => s + d.amount, 0)} Coins waiting` : 'all clear'} />
+        <Stat label="Withdrawals to pay" value={pw.length} color={pw.length ? 'text-amber-400' : 'text-slate-300'} sub={pw.length ? `${pw.reduce((s, w) => s + w.netAmount, 0)} Coins to send` : 'all clear'} />
       </div>
       {(pd.length > 0 || pw.length > 0) && <Btn full tone="amber" onClick={() => go('money')}>Open money queue</Btn>}
     </>
@@ -88,7 +89,7 @@ const StatsPanel: React.FC = () => {
     }
   };
   useEffect(() => { void load(); }, []);
-  const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  const inr = (n: number) => `${n.toLocaleString('en-IN')} Coins`;
   if (st) {
     return (
       <div className="space-y-2.5">

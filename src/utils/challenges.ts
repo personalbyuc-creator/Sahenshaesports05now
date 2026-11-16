@@ -132,11 +132,11 @@ export function validateChallengeCreation(params: {
   }
 
   if (isNaN(params.entryFee) || params.entryFee < 10) {
-    return { valid: false, error: 'Minimum challenge entry fee is ₹10.' };
+    return { valid: false, error: 'Minimum challenge entry fee is 10. Coins' };
   }
 
   if (params.userBalance < params.entryFee) {
-    return { valid: false, error: `Insufficient wallet balance (₹${params.userBalance}). Please deposit funds first.` };
+    return { valid: false, error: `Insufficient wallet balance (${params.userBalance} Coins). Please deposit funds first.` };
   }
 
   return { valid: true };

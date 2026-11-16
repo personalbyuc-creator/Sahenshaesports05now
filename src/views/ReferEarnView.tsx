@@ -4,6 +4,7 @@ import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { sound } from '../utils/sound';
+import { Coin } from '../components/Coin';
 
 export const ReferEarnView: React.FC = () => {
   const { user, referralConfig: cfg, referralStats, referralInfo } = useApp();
@@ -21,7 +22,7 @@ export const ReferEarnView: React.FC = () => {
 
   const handleShare = (platform: 'whatsapp' | 'telegram' | 'native') => {
     sound.playTap();
-    const text = `Join me on Sahensha e-Sport! Play daily tournaments and win real cash.${cfg.enabled && cfg.welcomeAmount > 0 ? ` Join with my link and get ₹${cfg.welcomeAmount} free!` : ''} My code: ${inviteCode}\n${inviteLink}`;
+    const text = `Join me on Sahensha e-Sport! Play daily tournaments and win exciting coin rewards.${cfg.enabled && cfg.welcomeAmount > 0 ? ` Join with my link and get ${cfg.welcomeAmount} Coins free!` : ''} My code: ${inviteCode}\n${inviteLink}`;
     if (platform === 'whatsapp') {
       window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
     } else if (platform === 'telegram') {
@@ -77,11 +78,11 @@ export const ReferEarnView: React.FC = () => {
             <>
               <div className="flex items-start gap-2.5">
                 <span className="text-sm">🎁</span>
-                <p className="text-xs text-slate-200 leading-snug">Your friend joins with your link or code and gets <b className="text-[#84cc16]">₹{cfg.welcomeAmount}</b> in the Bonus wallet instantly.</p>
+                <p className="text-xs text-slate-200 leading-snug">Your friend joins with your link or code and gets <b className="text-[#84cc16]"><Coin />{cfg.welcomeAmount}</b> in the Bonus wallet instantly.</p>
               </div>
               <div className="flex items-start gap-2.5">
                 <span className="text-sm">🏆</span>
-                <p className="text-xs text-slate-200 leading-snug">You get <b className="text-[#84cc16]">₹{cfg.referrerReward}</b> after your friend deposits <b>₹{cfg.minDeposit}+</b> and joins {cfg.minMatches} match{cfg.minMatches === 1 ? '' : 'es'} – added to your Bonus wallet.</p>
+                <p className="text-xs text-slate-200 leading-snug">You get <b className="text-[#84cc16]"><Coin />{cfg.referrerReward}</b> after your friend deposits <b><Coin />{cfg.minDeposit}+</b> and joins {cfg.minMatches} match{cfg.minMatches === 1 ? '' : 'es'} – added to your Bonus wallet.</p>
               </div>
             </>
           ) : (
@@ -93,7 +94,7 @@ export const ReferEarnView: React.FC = () => {
           {referralInfo?.referredBy && (
             <div className="flex items-start gap-2.5 pt-1 border-t border-slate-800/80">
               <span className="text-sm">✅</span>
-              <p className="text-[11px] text-slate-300 leading-snug">You joined with code <b className="font-mono text-emerald-400">{referralInfo.referredBy}</b>{referralInfo.welcomeAmount ? ` and received ₹${referralInfo.welcomeAmount}.` : '.'}</p>
+              <p className="text-[11px] text-slate-300 leading-snug">You joined with code <b className="font-mono text-emerald-400">{referralInfo.referredBy}</b>{referralInfo.welcomeAmount ? ` and received ${referralInfo.welcomeAmount} Coins.` : '.'}</p>
             </div>
           )}
         </div>
@@ -103,7 +104,7 @@ export const ReferEarnView: React.FC = () => {
           {[
             [referralStats.invited, 'Joined', 'text-slate-100'],
             [referralStats.rewarded, 'Rewarded', 'text-emerald-400'],
-            [`₹${referralStats.earned}`, 'Earned', 'text-yellow-400'],
+            [`${referralStats.earned} Coins`, 'Earned', 'text-yellow-400'],
           ].map(([v, l]) => (
             <div key={l as string} className="bg-[#091512] border border-slate-800 rounded-2xl py-3.5 flex flex-col items-center justify-center text-center">
               <span className={`font-cyber font-bold text-xl ${((v as any) && '') || ''} ${l === 'Rewarded' ? 'text-emerald-400' : l === 'Earned' ? 'text-yellow-400' : 'text-slate-100'}`}>{v}</span>

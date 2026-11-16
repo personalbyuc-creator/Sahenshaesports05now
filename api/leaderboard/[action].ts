@@ -9,7 +9,7 @@
  *
  * RULES (all editable in the database at config/leaderboard – the defaults below are used when it is empty):
  *   • WEEKLY LEADERBOARD (ranked by this week's match earnings)
- *       only players who reached the minimum EARNING get a prize:  normal player ≥ ₹400,  VIP player ≥ ₹300.
+ *       only players who reached the minimum EARNING get a prize:  normal player ≥ 400, Coins  VIP player ≥ 300. Coins
  *       Players below the minimum get nothing – the prize ranks go to the next eligible players.
  *       eligibilityBy: "total" (default) = lifetime match earnings count  |  "weekly" = this week's earnings only
  *   • TOP DEPOSIT      – most money deposited (approved) in the last 7 days  → prizes for the top 3
@@ -269,7 +269,7 @@ async function payout(now: number) {
     if (r === 'ok') {
       const id = `LB-${week}-${boardName}-${rank}`;
       await logTx(uid, id, `${label} reward (Rank ${rank})`, r2(amount)).catch(() => {});
-      await notify(uid, id, `${label} Reward 🏆`, `You finished Rank ${rank} on the ${label}! ₹${r2(amount)} was added to your Deposit wallet${vipDays > 0 ? ` and your VIP pass was extended by ${vipDays} days 👑` : ''}. ${why}`).catch(() => {});
+      await notify(uid, id, `${label} Reward 🏆`, `You finished Rank ${rank} on the ${label}! ${r2(amount)} Coins was added to your Deposit wallet${vipDays > 0 ? ` and your VIP pass was extended by ${vipDays} days 👑` : ''}. ${why}`).catch(() => {});
       if (vipDays > 0) await syncPublic(uid).catch(() => {});
     }
     paid.push({ board: boardName, rank, uid, name, amount: r2(amount), ...(vipDays > 0 ? { vipDays } : {}) });
@@ -289,7 +289,7 @@ async function payout(now: number) {
       const counted = cfg.eligibilityBy === 'weekly' ? earnedWeek : total.get(uid) || 0;
       if (counted + 1e-9 < need) continue; // below the minimum → no prize, the next player moves up
       rank += 1;
-      await give('weekly', rank, uid, String(profile.name || names.get(uid) || 'Player'), cfg.weeklyPrizes[rank - 1], rank === 1 ? cfg.rank1VipDays : 0, 'Weekly Leaderboard', `(You reached the minimum earning of ₹${need}.)`);
+      await give('weekly', rank, uid, String(profile.name || names.get(uid) || 'Player'), cfg.weeklyPrizes[rank - 1], rank === 1 ? cfg.rank1VipDays : 0, 'Weekly Leaderboard', `(You reached the minimum earning of ${need} Coins.)`);
     }
 
     // 2) top deposit / top withdrawal of the same 7 days
@@ -300,7 +300,7 @@ async function payout(now: number) {
     ] as [Map<string, number>, number[], 'deposit' | 'withdrawal', string][]) {
       const rows = (await topRows(map, 30)).filter((r) => !banned.has(r.uid));
       for (let i = 0; i < Math.min(prizes.length, rows.length); i++) {
-        await give(boardName, i + 1, rows[i].uid, rows[i].name, prizes[i], 0, label, `(₹${rows[i].value} this week.)`);
+        await give(boardName, i + 1, rows[i].uid, rows[i].name, prizes[i], 0, label, `(${rows[i].value} Coins this week.)`);
       }
     }
 

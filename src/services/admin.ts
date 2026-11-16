@@ -319,7 +319,7 @@ export async function adminSaveReferralConfig(c: ReferralConfig): Promise<OpResu
   };
   try {
     await set(ref(db, 'config/referral'), clean);
-    void logAudit('referral.config', `welcome ₹${clean.welcomeAmount}, referrer ₹${clean.referrerReward}, min deposit ₹${clean.minDeposit}, ${clean.minMatches} match`);
+    void logAudit('referral.config', `welcome ${clean.welcomeAmount} Coins, referrer ${clean.referrerReward} Coins, min deposit ${clean.minDeposit} Coins, ${clean.minMatches} match`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -337,7 +337,7 @@ export async function adminSaveBonusConfig(c: BonusConfig): Promise<OpResult> {
   };
   try {
     await set(ref(db, 'config/bonus'), clean);
-    void logAudit('bonus.config', `signup ₹${clean.signupAmount}, entry-fee bonus ${clean.matchPct}%`);
+    void logAudit('bonus.config', `signup ${clean.signupAmount} Coins, entry-fee bonus ${clean.matchPct}%`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -359,7 +359,7 @@ export async function adminSaveVipConfig(c: VipConfig): Promise<OpResult> {
   };
   try {
     await set(ref(db, 'config/vip'), clean);
-    void logAudit('vip.config', `weekly ₹${clean.weeklyPrice}/${clean.weeklyDays}d, monthly ₹${clean.monthlyPrice}/${clean.monthlyDays}d, entry -${clean.entryDiscountPct}%, deposit +${clean.depositBonusPct}%, tax -${clean.taxDiscountPct}%${clean.enabled ? '' : ' (OFF)'}`);
+    void logAudit('vip.config', `weekly ${clean.weeklyPrice} Coins/${clean.weeklyDays}d, monthly ${clean.monthlyPrice} Coins/${clean.monthlyDays}d, entry -${clean.entryDiscountPct}%, deposit +${clean.depositBonusPct}%, tax -${clean.taxDiscountPct}%${clean.enabled ? '' : ' (OFF)'}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };

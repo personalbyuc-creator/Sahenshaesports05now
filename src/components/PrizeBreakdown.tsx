@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Match } from '../types';
+import { Coin } from './Coin';
 
 const ordinal = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
 
@@ -13,11 +14,11 @@ export const prizeParts = (m: Pick<Match, 'rankPrizes' | 'perKill' | 'totalPrize
 
 /** Text shown inside the Prize Pool box. Falls back to rank total / per-kill when no pool amount was typed. */
 export const prizePoolText = (m: Pick<Match, 'rankPrizes' | 'perKill' | 'totalPrize'>): string => {
-  if ((Number(m.totalPrize) || 0) > 0) return `₹${m.totalPrize}`;
+  if ((Number(m.totalPrize) || 0) > 0) return `${m.totalPrize} Coins`;
   const { ranks, perKill } = prizeParts(m);
-  if (ranks.length > 0) return `₹${ranks.reduce((a, b) => a + b, 0)}`;
-  if (perKill > 0) return `₹${perKill}/kill`;
-  return '₹0';
+  if (ranks.length > 0) return `${ranks.reduce((a, b) => a + b, 0)} Coins`;
+  if (perKill > 0) return `${perKill} Coins/kill`;
+  return '0 Coins';
 };
 
 /** Small arrow button placed next to the Prize Pool value. Renders nothing if there is nothing to explain. */
@@ -46,13 +47,13 @@ export const PrizePanel: React.FC<{ match: Match }> = ({ match }) => {
           <p className="text-[9px] uppercase font-bold text-slate-400 tracking-wider mb-1">Rank prizes</p>
           <div className="flex flex-wrap gap-1.5">
             {ranks.map((v, i) => (
-              <span key={i} className="px-2 py-0.5 rounded-lg bg-[#050c0a] border border-slate-800 font-bold text-amber-300">{ordinal(i + 1)} • ₹{v}</span>
+              <span key={i} className="px-2 py-0.5 rounded-lg bg-[#050c0a] border border-slate-800 font-bold text-amber-300">{ordinal(i + 1)} • <Coin />{v}</span>
             ))}
           </div>
         </div>
       )}
       {perKill > 0 && (
-        <p className="font-bold text-emerald-400">Per kill • ₹{perKill} <span className="text-slate-500 font-medium">for every kill</span></p>
+        <p className="font-bold text-emerald-400">Per kill • <Coin />{perKill} <span className="text-slate-500 font-medium">for every kill</span></p>
       )}
     </div>
   );

@@ -10,6 +10,7 @@ import { db } from '../../config/firebase';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { toLocalInput, fromLocalInput, scheduleLabel, num } from '../../utils/format';
 import { NumInput } from '../../components/NumInput';
+import { Coin } from '../../components/Coin';
 
 /* ---------------- participants: kisne join kiya / kisne nahi ---------------- */
 const DrawPlayers: React.FC<{ draw: any; onClose: () => void }> = ({ draw, onClose }) => {
@@ -82,7 +83,7 @@ export const AdminLuckyDraw: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const draw = async (d: any) => {
-    if (!await askConfirm(`Draw ${d.winnersCount} winner(s) for "${d.title}" and pay ₹${Math.floor(d.prizePool / Math.max(1, d.winnersCount))} each?`)) return;
+    if (!await askConfirm(`Draw ${d.winnersCount} winner(s) for "${d.title}" and pay ${Math.floor(d.prizePool / Math.max(1, d.winnersCount))} Coins each?`)) return;
     setBusy(d.id);
     const r = await adminDrawWinners(d);
     setBusy(null);
@@ -131,15 +132,15 @@ export const AdminLuckyDraw: React.FC = () => {
         <h3 className="text-[11px] font-bold text-slate-200 uppercase tracking-wider flex items-center gap-1.5"><Gift className="w-4 h-4 text-emerald-400" /> {editing ? `Edit lucky draw • ${editing.title}` : 'New lucky draw'}</h3>
         <Field label="Title"><input required className={inputCls} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Royal Pass + 5000 Diamonds" /></Field>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Prize pool ₹"><NumInput  className={inputCls} value={f.pool} onChange={(e) => setF({ ...f, pool: e.target.value })} /></Field>
-          <Field label="Ticket ₹" hint={soldLocked ? 'Locked: tickets sold' : undefined}><NumInput  disabled={!!soldLocked} className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          <Field label="Prize pool (Coins)"><NumInput  className={inputCls} value={f.pool} onChange={(e) => setF({ ...f, pool: e.target.value })} /></Field>
+          <Field label="Ticket (Coins)" hint={soldLocked ? 'Locked: tickets sold' : undefined}><NumInput  disabled={!!soldLocked} className={inputCls} value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
           <Field label="Winners"><NumInput  className={inputCls} value={f.winners} onChange={(e) => setF({ ...f, winners: e.target.value })} /></Field>
           <Field label="Total tickets"><NumInput  className={inputCls} value={f.tickets} onChange={(e) => setF({ ...f, tickets: e.target.value })} /></Field>
         </div>
         <Field label="Auto draw date & time" hint="Is time pe server khud draw kar dega (panel khula hona zaruri nahi). Khali = manual draw.">
           <input type="datetime-local" className={inputCls} value={f.endText} onChange={(e) => setF({ ...f, endText: e.target.value })} />
         </Field>
-        <p className="text-[10px] text-slate-500">Each winner gets ₹{Math.floor((+f.pool || 0) / Math.max(1, +f.winners || 1))}, paid to the Winnings wallet.</p>
+        <p className="text-[10px] text-slate-500">Each winner gets <Coin />{Math.floor((+f.pool || 0) / Math.max(1, +f.winners || 1))}, paid to the Winnings wallet.</p>
         <div className={editing ? 'grid grid-cols-2 gap-2' : ''}>
           {editing && <Btn type="button" tone="ghost" onClick={() => { setEditing(null); setF(emptyDraw); }}>Cancel edit</Btn>}
           <Btn type="submit" full>{editing ? 'Save changes' : 'Launch draw'}</Btn>
@@ -147,7 +148,7 @@ export const AdminLuckyDraw: React.FC = () => {
       </form>
       {luckyDraws.length === 0 ? <Empty text="No lucky draws yet." /> : luckyDraws.map((d: any) => (
         <Card key={d.id} className="space-y-2">
-          <div className="flex justify-between items-start"><div><h4 className="font-bold text-sm text-slate-100">{d.title}</h4><p className="text-[11px] font-mono text-emerald-400">Pool ₹{d.prizePool} • ₹{d.ticketPrice}/ticket • {d.soldTickets}/{d.totalTickets} sold</p>{d.status === 'upcoming' && d.endAt && <p className="text-[10px] text-amber-300">⏰ Auto draw: {scheduleLabel(d.endAt)}</p>}</div><Badge color={d.status === 'upcoming' ? 'cyan' : 'purple'}>{d.status === 'upcoming' ? `${d.winnersCount} winners` : d.endTime}</Badge></div>
+          <div className="flex justify-between items-start"><div><h4 className="font-bold text-sm text-slate-100">{d.title}</h4><p className="text-[11px] font-mono text-emerald-400">Pool <Coin />{d.prizePool} • <Coin />{d.ticketPrice}/ticket • {d.soldTickets}/{d.totalTickets} sold</p>{d.status === 'upcoming' && d.endAt && <p className="text-[10px] text-amber-300">⏰ Auto draw: {scheduleLabel(d.endAt)}</p>}</div><Badge color={d.status === 'upcoming' ? 'cyan' : 'purple'}>{d.status === 'upcoming' ? `${d.winnersCount} winners` : d.endTime}</Badge></div>
           <Btn small tone="ghost" full onClick={() => setPlayersOf(d)}><Users className="w-3.5 h-3.5" /> Players – joined / not joined</Btn>
           {d.status === 'upcoming' && (
             <div className="grid grid-cols-3 gap-2">
@@ -264,10 +265,10 @@ export const AdminPromos: React.FC = () => {
   };
 
   const describe = (p: PromoCode) => {
-    if (!isPromoRec(p)) return `₹${p.amount} ${p.type === 'cash' ? '→ Deposit' : '→ Bonus'}`;
+    if (!isPromoRec(p)) return `${p.amount} Coins ${p.type === 'cash' ? '→ Deposit' : '→ Bonus'}`;
     const where = p.applyOn === 'both' ? 'Deposit + Withdraw' : p.applyOn === 'withdrawal' ? 'Withdraw' : 'Deposit';
     const what = p.mode === 'extra' ? 'extra' : p.applyOn === 'withdrawal' ? 'off tax' : 'discount';
-    return `${p.percent}% ${what} • ${where}${p.maxBenefit ? ` • max ₹${p.maxBenefit}` : ''}`;
+    return `${p.percent}% ${what} • ${where}${p.maxBenefit ? ` • max ${p.maxBenefit} Coins` : ''}`;
   };
 
   return (
@@ -287,8 +288,8 @@ export const AdminPromos: React.FC = () => {
             <Field label="Percent %"><NumInput className={inputCls} value={f.percent} onChange={(e) => setF({ ...f, percent: e.target.value })} /></Field>
             <Field label="Works on"><select className={inputCls} value={f.applyOn} onChange={(e) => setF({ ...f, applyOn: e.target.value as PromoForm['applyOn'] })}><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="both">Deposit + Withdrawal</option></select></Field>
             <Field label="Benefit type"><select className={inputCls} value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as PromoForm['mode'] })}><option value="discount">Discount (pay less)</option><option value="extra">Extra (get more)</option></select></Field>
-            <Field label="Max benefit ₹ (0 = no limit)"><NumInput className={inputCls} value={f.maxBenefit} onChange={(e) => setF({ ...f, maxBenefit: e.target.value })} /></Field>
-            <Field label="Min amount ₹ (0 = any)"><NumInput className={inputCls} value={f.minAmount} onChange={(e) => setF({ ...f, minAmount: e.target.value })} /></Field>
+            <Field label="Max benefit (Coins) (0 = no limit)"><NumInput className={inputCls} value={f.maxBenefit} onChange={(e) => setF({ ...f, maxBenefit: e.target.value })} /></Field>
+            <Field label="Min amount (Coins) (0 = any)"><NumInput className={inputCls} value={f.minAmount} onChange={(e) => setF({ ...f, minAmount: e.target.value })} /></Field>
             <Field label="Uses per player"><NumInput className={inputCls} value={f.perUserLimit} onChange={(e) => setF({ ...f, perUserLimit: e.target.value })} /></Field>
             <Field label="Total uses (0 = ∞)"><NumInput className={inputCls} value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} /></Field>
             <Field label="Valid until (empty = always)"><input type="date" className={inputCls} value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /></Field>
@@ -296,7 +297,7 @@ export const AdminPromos: React.FC = () => {
         ) : (
           <div className="grid grid-cols-2 gap-2">
             <Field label="Reward goes to"><select className={inputCls} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value as PromoCode['type'] })}><option value="bonus">Bonus wallet</option><option value="cash">Deposit wallet (cash)</option></select></Field>
-            <Field label="Reward ₹"><NumInput className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field label="Reward (Coins)"><NumInput className={inputCls} value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
             <Field label="Total uses (0 = ∞)"><NumInput className={inputCls} value={f.maxUses} onChange={(e) => setF({ ...f, maxUses: e.target.value })} /></Field>
             <Field label="Valid until (empty = always)"><input type="date" className={inputCls} value={f.expires} onChange={(e) => setF({ ...f, expires: e.target.value })} /></Field>
             {!f.editing && <Field label="How many codes (1-50)"><NumInput className={inputCls} value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></Field>}

@@ -150,7 +150,7 @@ async function drawOne(draw: any): Promise<{ id: string; title: string; status: 
     if (r === 'ok') {
       const t = Date.now();
       await db.ref(`userTx/${w.uid}/LDW-${draw.id}`).set({ id: `LDW-${draw.id}`, type: 'match_win', title: `Lucky Draw Winner: ${fresh.title}`, amount: prize, isCredit: true, status: 'SUCCESS', referenceId: draw.id, createdAt: t, timestamp: stamp(t) }).catch(() => {});
-      await db.ref(`userNotifs/${w.uid}/LDW-${draw.id}`).set({ id: `LDW-${draw.id}`, title: 'You won the Lucky Draw! 🎉', message: `${fresh.title}: ₹${prize} added to your Winnings wallet.`, type: 'reward', createdAt: t, time: stamp(t) }).catch(() => {});
+      await db.ref(`userNotifs/${w.uid}/LDW-${draw.id}`).set({ id: `LDW-${draw.id}`, title: 'You won the Lucky Draw! 🎉', message: `${fresh.title}: ${prize} Coins added to your Winnings wallet.`, type: 'reward', createdAt: t, time: stamp(t) }).catch(() => {});
     }
   }
   if (errors.length) {

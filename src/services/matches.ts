@@ -165,7 +165,7 @@ export async function joinMatchTx(
     const reservedCount = seats.length;
 
     /* 3. take the entry fee atomically */
-    // FREE match (entry fee ₹0): nothing to charge – each player can take only 1 slot (seat lock above)
+    // FREE match (entry fee 0 Coins): nothing to charge – each player can take only 1 slot (seat lock above)
     const isFree = !(fee > 0);
     const paid: any = isFree
       ? { ok: true, alloc: { bonus: 0, deposit: 0, winnings: 0 }, already: false }
@@ -203,7 +203,7 @@ export async function joinMatchTx(
     if (!isFree) await logTx(uid, {
       id: `JOIN-${payKey}`,
       type: 'match_fee',
-      title: `Joined: ${m.title} • Slot${seats.length > 1 ? 's' : ''} ${seats.join(', ')} (${seats.length > 1 ? Object.values(lockData.slotNames || slotNames).join(', ') : igName})${vipOff > 0 ? ` • 👑 VIP saved ₹${vipOff}` : ''}`,
+      title: `Joined: ${m.title} • Slot${seats.length > 1 ? 's' : ''} ${seats.join(', ')} (${seats.length > 1 ? Object.values(lockData.slotNames || slotNames).join(', ') : igName})${vipOff > 0 ? ` • 👑 VIP saved ${vipOff} Coins` : ''}`,
       amount: fee,
       isCredit: false,
       referenceId: `MATCH-${matchId}`,
@@ -211,7 +211,7 @@ export async function joinMatchTx(
     if (!paid.already && paid.alloc && paid.alloc.bonus > 0) {
       await logBonus(uid, { id: `BN-${payKey}`, kind: 'used', source: 'match_entry', amount: paid.alloc.bonus, title: `Used for entry: ${m.title}` });
     }
-    return { ok: true, message: `Slot${seats.length > 1 ? 's' : ''} ${seats.join(', ')} booked – you are registered for ${m.title}!${vipOff > 0 ? ` 👑 VIP discount: you saved ₹${vipOff}.` : ''}` };
+    return { ok: true, message: `Slot${seats.length > 1 ? 's' : ''} ${seats.join(', ')} booked – you are registered for ${m.title}!${vipOff > 0 ? ` 👑 VIP discount: you saved ${vipOff} Coins.` : ''}` };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }
@@ -264,7 +264,7 @@ export async function adminCreateMatch(input: MatchInput): Promise<OpResult<{ id
   };
   try {
     await set(ref(db, `matches/${id}`), match);
-    void logAudit('match.create', `${match.title} (₹${match.entryFee}, ${match.totalSlots} slots)`);
+    void logAudit('match.create', `${match.title} (${match.entryFee} Coins, ${match.totalSlots} slots)`);
     return { ok: true, id };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -408,9 +408,9 @@ export async function refundParticipant(
       if (!credit.ok) return { ok: false, error: credit.error };
       amount = allocTotal(alloc);
       const parts = [
-        alloc.deposit > 0 ? `₹${alloc.deposit} Deposit` : '',
-        alloc.winnings > 0 ? `₹${alloc.winnings} Winnings` : '',
-        alloc.bonus > 0 ? `₹${alloc.bonus} Bonus` : '',
+        alloc.deposit > 0 ? `${alloc.deposit} Coins Deposit` : '',
+        alloc.winnings > 0 ? `${alloc.winnings} Coins Winnings` : '',
+        alloc.bonus > 0 ? `${alloc.bonus} Coins Bonus` : '',
       ].filter(Boolean);
       await logTx(p.uid, {
         id: `REFUND-${payKey}`,
@@ -439,11 +439,11 @@ export async function refundParticipant(
       await runTransaction(ref(db, `matches/${match.id}/filledSlots`), (c: any) => Math.max(0, num(c) - cnt));
     }
 
-    void logAudit('match.refund', `${match.title}: ${p.inGameName} ₹${amount}${reason ? ` (${reason})` : ''}`);
+    void logAudit('match.refund', `${match.title}: ${p.inGameName} ${amount} Coins${reason ? ` (${reason})` : ''}`);
     await notifyUser(
       p.uid,
-      amount > 0 ? `Refund Credited ₹${amount} 💸` : 'Registration Removed',
-      `${match.title}: ${reason || 'Refunded by admin'}${amount > 0 ? `\n₹${amount} has been returned to the same wallet(s) you paid from.` : ''}`,
+      amount > 0 ? `Refund Credited ${amount} Coins 💸` : 'Registration Removed',
+      `${match.title}: ${reason || 'Refunded by admin'}${amount > 0 ? `\n${amount} Coins has been returned to the same wallet(s) you paid from.` : ''}`,
       'reward',
       `REFUND-${payKey}`
     );
@@ -516,7 +516,7 @@ export async function adminCancelMatch(match: Match, reason: string): Promise<Bu
       });
       await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
       out.ok = true;
-      void logAudit('match.cancel', `${m.title}: ${out.refunded} players refunded ₹${out.amount} – ${why}`);
+      void logAudit('match.cancel', `${m.title}: ${out.refunded} players refunded ${out.amount} Coins – ${why}`);
     }
     return out;
   } catch (e) {
@@ -610,8 +610,8 @@ export async function adminDeclareResults(match: Match, rowsInput: MatchResultRo
       }
       await notifyUser(
         p.uid,
-        row.prize > 0 ? `You won ₹${row.prize}! 🏆` : 'Match Result Declared',
-        `${m.title}: Rank #${row.rank || '-'} • ${row.kills} kills${row.prize > 0 ? ` • ₹${row.prize} added to your Winnings wallet.` : '.'}`,
+        row.prize > 0 ? `You won ${row.prize} Coins! 🏆` : 'Match Result Declared',
+        `${m.title}: Rank #${row.rank || '-'} • ${row.kills} kills${row.prize > 0 ? ` • ${row.prize} Coins added to your Winnings wallet.` : '.'}`,
         'reward',
         `RES-${match.id}`
       );
@@ -627,7 +627,7 @@ export async function adminDeclareResults(match: Match, rowsInput: MatchResultRo
         roomReleased: false,
         winner: top ? { playerName: top.inGameName, kills: top.kills, prizeWon: top.prize } : null,
       });
-      void logAudit('match.results', `${m.title}: ₹${out.amount} paid to winners`);
+      void logAudit('match.results', `${m.title}: ${out.amount} Coins paid to winners`);
       await remove(ref(db, `matchRooms/${match.id}`)).catch(() => {});
       out.ok = true;
     }
@@ -785,12 +785,12 @@ export async function adminEditResults(match: Match, newRowsInput: MatchResultRo
             continue;
           }
           out.amount = r2(out.amount + ch.delta);
-          if ((r.shortfall || 0) > 0) out.shortfalls.push(`${p.inGameName}: ₹${r.shortfall} could not be taken back (already withdrawn/spent)`);
+          if ((r.shortfall || 0) > 0) out.shortfalls.push(`${p.inGameName}: ${r.shortfall} Coins could not be taken back (already withdrawn/spent)`);
         }
         await logTx(p.uid, {
           id: `WINFIX-${match.id}-v${version}`,
           type: ch.delta > 0 ? 'match_win' : 'adjustment',
-          title: `Result corrected: ${match.title} (₹${ch.oldPrize} → ₹${ch.newPrize})`,
+          title: `Result corrected: ${match.title} (${ch.oldPrize} Coins → ${ch.newPrize} Coins)`,
           amount: Math.abs(ch.delta),
           isCredit: ch.delta > 0,
           referenceId: `WINFIX-${match.id}`,
@@ -798,7 +798,7 @@ export async function adminEditResults(match: Match, newRowsInput: MatchResultRo
         await notifyUser(
           p.uid,
           'Match Result Corrected',
-          `${match.title}: your prize was corrected from ₹${ch.oldPrize} to ₹${ch.newPrize}. ${ch.delta > 0 ? `₹${ch.delta} added to Winnings.` : `₹${Math.abs(ch.delta)} adjusted from your wallet.`}`,
+          `${match.title}: your prize was corrected from ${ch.oldPrize} Coins to ${ch.newPrize} Coins. ${ch.delta > 0 ? `${ch.delta} Coins added to Winnings.` : `${Math.abs(ch.delta)} Coins adjusted from your wallet.`}`,
           'reward',
           `WINFIX-${match.id}-v${version}`
         );

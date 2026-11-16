@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Ticket, Frown, Sparkles, Award } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
+import { Coin } from '../components/Coin';
 
 export const LuckyDrawView: React.FC = () => {
   const { luckyDraws, buyLuckyDraw } = useApp();
@@ -100,7 +101,7 @@ export const LuckyDrawView: React.FC = () => {
                     {draw.endTime}
                   </span>
                   <span className="text-xs font-mono font-bold text-slate-400">
-                    Ticket: <span className="rupee font-sans">₹</span>{draw.ticketPrice}
+                    Ticket: <Coin />{draw.ticketPrice}
                   </span>
                 </div>
 
@@ -112,10 +113,10 @@ export const LuckyDrawView: React.FC = () => {
                   <div>
                     <span className="text-[10px] text-slate-400 uppercase block">Grand Prize Pool</span>
                     <span className="text-base font-bold text-amber-400">
-                      <span className="rupee font-sans">₹</span>{draw.prizePool.toLocaleString()}
+                      <Coin />{draw.prizePool.toLocaleString()}
                     </span>
                     <span className="text-[10px] text-emerald-400 font-medium block mt-0.5">
-                      🏆 {draw.winnersCount || 1} Winners (₹{(draw.prizePerWinner || draw.prizePool).toLocaleString()} each)
+                      🏆 {draw.winnersCount || 1} Winners (<Coin />{(draw.prizePerWinner || draw.prizePool).toLocaleString()} each)
                     </span>
                   </div>
                   <div className="text-right">
@@ -131,7 +132,7 @@ export const LuckyDrawView: React.FC = () => {
                     onClick={() => handleBuy(draw.id)}
                     className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold py-2.5 rounded-xl text-xs uppercase tracking-wider shadow-[0_0_15px_rgba(16,229,165,0.4)] active:scale-95 transition-all"
                   >
-                    Buy Ticket (<span className="font-sans">₹</span>{draw.ticketPrice})
+                    Buy Ticket (<Coin />{draw.ticketPrice})
                   </button>
                 ) : (
                   <div className="bg-amber-950/40 border border-amber-500/40 p-2.5 rounded-xl flex items-center justify-between text-xs">

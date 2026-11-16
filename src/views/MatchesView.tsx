@@ -6,6 +6,7 @@ import { TopBar } from '../components/TopBar';
 import { RoomPanel, ResultsPanel, JoinModal } from '../components/MatchParts';
 import { scheduleLabel, relativeTime } from '../utils/format';
 import { PrizeArrow, PrizePanel, prizePoolText } from '../components/PrizeBreakdown';
+import { Coin } from '../components/Coin';
 
 const useNow = (ms = 30000) => {
   const [now, setNow] = useState(Date.now());
@@ -114,11 +115,11 @@ export const MatchesView: React.FC = () => {
                   <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-center">
                     <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800">
                       <span className="text-[9px] text-slate-400 uppercase font-semibold block">Entry</span>
-                      <span className="font-black text-slate-100 text-sm">{match.entryFee > 0 ? `₹${match.entryFee}` : 'FREE'}</span>
+                      <span className="font-black text-slate-100 text-sm">{match.entryFee > 0 ? `${match.entryFee} Coins` : 'FREE'}</span>
                     </div>
                     <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800">
                       <span className="text-[9px] text-slate-400 uppercase font-semibold block">Per Kill</span>
-                      <span className="font-black text-emerald-400 text-sm">₹{match.perKill}</span>
+                      <span className="font-black text-emerald-400 text-sm"><Coin />{match.perKill}</span>
                     </div>
                     <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800">
                       <span className="text-[9px] text-slate-400 uppercase font-semibold block">Prize Pool</span>
@@ -132,14 +133,14 @@ export const MatchesView: React.FC = () => {
                       <div className="flex items-center gap-1.5 text-red-300 font-bold"><XCircle className="w-4 h-4" /> Match cancelled</div>
                       {match.cancelReason && <p className="text-slate-400">{match.cancelReason}</p>}
                       {wasRefunded && (
-                        <p className="text-emerald-400 font-semibold flex items-center gap-1.5"><RotateCcw className="w-3.5 h-3.5" /> Your entry fee ₹{mine!.fee} was refunded to the wallet(s) you paid from.</p>
+                        <p className="text-emerald-400 font-semibold flex items-center gap-1.5"><RotateCcw className="w-3.5 h-3.5" /> Your entry fee <Coin />{mine!.fee} was refunded to the wallet(s) you paid from.</p>
                       )}
                     </div>
                   ) : (
                     <>
                       {wasRefunded && match.status !== 'results' && (
                         <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-300 font-semibold flex items-center gap-1.5">
-                          <RotateCcw className="w-3.5 h-3.5" /> Refunded ₹{mine!.fee} – you were removed from this match.
+                          <RotateCcw className="w-3.5 h-3.5" /> Refunded <Coin />{mine!.fee} – you were removed from this match.
                         </div>
                       )}
                       {match.status !== 'results' && (
@@ -184,7 +185,7 @@ export const MatchesView: React.FC = () => {
                               <Award className="w-5 h-5 text-amber-400" />
                               <div>
                                 <span className="text-[9px] text-slate-400 uppercase block">Top Winner</span>
-                                <span className="text-xs font-bold text-amber-300">{match.winner.playerName} • {match.winner.kills} kills (+₹{match.winner.prizeWon})</span>
+                                <span className="text-xs font-bold text-amber-300">{match.winner.playerName} • {match.winner.kills} kills (+<Coin />{match.winner.prizeWon})</span>
                               </div>
                             </div>
                           )}

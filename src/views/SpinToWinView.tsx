@@ -5,6 +5,7 @@ import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { WHEEL_SEGMENTS, WheelSegment } from '../utils/rewards';
 import { sound } from '../utils/sound';
+import { Coin } from '../components/Coin';
 
 export const SpinToWinView: React.FC = () => {
   const {
@@ -90,7 +91,7 @@ export const SpinToWinView: React.FC = () => {
             Spin to Win
           </h1>
           <p className="text-[11px] leading-relaxed text-slate-300 max-w-xs mx-auto">
-            Earn 1 free spin for every 5 matches (₹10 or more entry fee) you play whose results are declared. Cancelled matches don't count. Coins you win are credited to your Bonus Balance!
+            Earn 1 free spin for every 5 matches (10 Coins or more entry fee) you play whose results are declared. Cancelled matches don't count. Coins you win are credited to your Bonus Balance!
           </p>
         </div>
 
@@ -216,10 +217,10 @@ export const SpinToWinView: React.FC = () => {
                   {winResult.type === 'mega_jackpot' ? '🎉 MEGA JACKPOT! 🎉' : 'Congratulations!'}
                 </span>
                 <h3 className="font-heading font-black text-2xl text-slate-100 mt-1">
-                  You Won ₹{winResult.value}!
+                  You Won <Coin />{winResult.value}!
                 </h3>
                 <p className="text-xs text-slate-300 mt-1">
-                  ₹{winResult.value} has been added to your Bonus wallet.
+                  <Coin />{winResult.value} has been added to your Bonus wallet.
                 </p>
               </div>
             ) : (

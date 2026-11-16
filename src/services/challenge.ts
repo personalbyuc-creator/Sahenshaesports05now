@@ -201,7 +201,7 @@ export interface CreateInput {
 }
 export async function createChallenge(actor: Actor, input: CreateInput, cfg: CmConfig, mine: Challenge[]) {
   const fee = Math.floor(Number(input.entryFee));
-  if (!Number.isFinite(fee) || fee < cfg.minFee || fee > cfg.maxFee) throw new Error(`Entry fee must be between ₹${cfg.minFee} and ₹${cfg.maxFee}.`);
+  if (!Number.isFinite(fee) || fee < cfg.minFee || fee > cfg.maxFee) throw new Error(`Entry fee must be between ${cfg.minFee} Coins and ${cfg.maxFee} Coins.`);
   if (input.ign.trim().length < 2) throw new Error('Enter your in-game name.');
   if (input.scheduledAt && input.scheduledAt < now() + 2 * 60 * 1000) throw new Error('Pick a time at least 2 minutes from now (or choose Now).');
   if (input.scheduledAt && input.scheduledAt > now() + 7 * 24 * 3600 * 1000) throw new Error('Schedule within the next 7 days.');
@@ -212,7 +212,7 @@ export async function createChallenge(actor: Actor, input: CreateInput, cfg: CmC
     id, challengeId: code(), category: input.category, gameMode: input.gameMode, map: input.map,
     limitedAmmo: input.limitedAmmo, gunAttributes: input.gunAttributes, characterSkills: input.characterSkills,
     customRules: input.customRules.trim().slice(0, 300),
-    title: `${catLabel(input.category)} ${input.gameMode} • ₹${fee}`,
+    title: `${catLabel(input.category)} ${input.gameMode} • ${fee} Coins`,
     entryFee: fee, commissionPct: cfg.commission, scheduledAt: input.scheduledAt || 0, immediate: !input.scheduledAt,
     ...(input.target ? { targetUid: input.target.uid, targetName: input.target.name } : {}),
     creatorUid: actor.uid, creatorName: actor.name, creatorIgn: input.ign.trim().slice(0, 30),
@@ -226,8 +226,8 @@ export async function createChallenge(actor: Actor, input: CreateInput, cfg: CmC
     throw new Error(paid.error || 'Could not take the entry fee from your wallet.');
   }
   await update(ref(db, `cm/challenges/${id}`), { status: 'open', updatedAt: now() });
-  await cmLog(id, actor, 'challenge.create', `${c.challengeId} ₹${fee}`);
-  await cmNotify(id, actor.uid, 'Challenge Created', `${c.challengeId}: ₹${fee} locked. Waiting for an opponent.`);
+  await cmLog(id, actor, 'challenge.create', `${c.challengeId} ${fee} Coins`);
+  await cmNotify(id, actor.uid, 'Challenge Created', `${c.challengeId}: ${fee} Coins locked. Waiting for an opponent.`);
   return id;
 }
 
@@ -259,7 +259,7 @@ export async function joinChallenge(actor: Actor, c: Challenge, ign: string, cfg
   await update(ref(db, `cm/challenges/${c.id}`), patch);
   await cmLog(c.id, actor, 'challenge.join', c.challengeId);
   await cmNotify(c.id, c.creatorUid, 'Challenge Joined', `${actor.name} accepted ${c.challengeId}. Private chat is open.`);
-  await cmNotify(c.id, actor.uid, 'Challenge Joined', `You joined ${c.challengeId}. ₹${c.entryFee} locked. Chat with your opponent now.`);
+  await cmNotify(c.id, actor.uid, 'Challenge Joined', `You joined ${c.challengeId}. ${c.entryFee} Coins locked. Chat with your opponent now.`);
 }
 
 /** Creator cancels before anyone joins → stake is refunded 100% by the server. */

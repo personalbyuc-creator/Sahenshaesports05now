@@ -158,7 +158,7 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       id,
       category: p.category,
       challengeType: p.challengeType,
-      title: `${typeConfig?.label || p.challengeType} • ₹${p.entryFee} Stake`,
+      title: `${typeConfig?.label || p.challengeType} • ${p.entryFee} Coins Stake`,
       challenger: { userId: myId, displayName: user?.name || 'Player', freeFireUid: p.challengerUid, avatarBg: 'from-emerald-500 to-teal-600', isHost: true },
       isPublicOpen: p.isPublicOpen,
       ...(p.targetUid ? { targetUid: p.targetUid } : {}),
@@ -183,8 +183,8 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         success: true,
         challengeId: id,
         message: p.isPublicOpen
-          ? `Open Challenge ${id} created! ₹${p.entryFee} stake locked. Waiting for a player to accept.`
-          : `Challenge ${id} sent to ${p.targetUid}! ₹${p.entryFee} stake locked.`,
+          ? `Open Challenge ${id} created! ${p.entryFee} Coins stake locked. Waiting for a player to accept.`
+          : `Challenge ${id} sent to ${p.targetUid}! ${p.entryFee} Coins stake locked.`,
       };
     } catch (e) {
       return fail(e);
@@ -215,9 +215,9 @@ export const ChallengeProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         return { success: false, message: paid.error || 'Failed to debit wallet' };
       }
       await update(ref(db, `challenges/${id}`), { status: 'ACCEPTED', scheduledTime: 'Room releasing shortly' });
-      await showToast('Challenge accepted', `Stake ₹${c.entryFee} locked. Room credentials will appear shortly.`, 'match');
+      await showToast('Challenge accepted', `Stake ${c.entryFee} Coins locked. Room credentials will appear shortly.`, 'match');
       sound.playJackpot();
-      return { success: true, message: `Challenge ${id} accepted! ₹${c.entryFee} stake locked. Room credentials will appear shortly.` };
+      return { success: true, message: `Challenge ${id} accepted! ${c.entryFee} Coins stake locked. Room credentials will appear shortly.` };
     } catch (e) {
       return fail(e);
     }

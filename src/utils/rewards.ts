@@ -14,8 +14,8 @@ export interface WheelSegment {
 
 /**
  * Spin wheel (8 slices). The SERVER picks the result (api/bonus/spin) with the same weights, so keep both lists identical.
- *   No Luck 50%  |  ₹1 22%  |  ₹2 15%  |  ₹3 8%  |  ₹4 4%  |  Mega Jackpot ₹7 only 1%
- * Average payout = ₹0.99 per spin. Everything is credited to the Bonus wallet.
+ *   No Luck 50%  |  1 Coins 22%  |  2 Coins 15%  |  3 Coins 8%  |  4 Coins 4%  |  Mega Jackpot 7 Coins only 1%
+ * Average payout = 0.99 Coins per spin. Everything is credited to the Bonus wallet.
  */
 export const WHEEL_SEGMENTS: WheelSegment[] = [
   { id: 'nl1', label: 'NO LUCK', value: 0, type: 'no_luck', color: '#334155', weight: 17 },
@@ -108,7 +108,7 @@ export function validateWithdrawal(
   }
   const min = minWithdrawalFor(isVip);
   if (amount < min) {
-    return { valid: false, error: `Minimum withdrawal limit is ₹${min}.` };
+    return { valid: false, error: `Minimum withdrawal limit is ${min} Coins.` };
   }
   if (amount > winningsBalance) {
     return { valid: false, error: 'Cannot withdraw more than your Winnings Balance.' };
@@ -154,8 +154,8 @@ export const safeTaxPercent = (v: unknown): number => {
 
 /**
  * Calculates withdrawal charges:
- * Standard withdrawal: ₹0 tax, paid in 4-6 hours (never later than 24 hours)
- * Instant withdrawal: tax of INSTANT_TAX_PERCENT for normal users (₹0 for VIP), paid in 1-2 hours
+ * Standard withdrawal: 0 Coins tax, paid in 4-6 hours (never later than 24 hours)
+ * Instant withdrawal: tax of INSTANT_TAX_PERCENT for normal users (0 Coins for VIP), paid in 1-2 hours
  */
 export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip = false, taxPercent: number = INSTANT_TAX_PERCENT, vipTaxDiscountPct = 100): WithdrawalFeeCalculation {
   const pct = safeTaxPercent(taxPercent);
@@ -168,7 +168,7 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip
       netAmount: amount,
       ratePercent: 0,
       isInstant: false,
-      etaText: '4 to 6 Hours (Max 24 Hours • ₹0 Tax)',
+      etaText: '4 to 6 Hours (Max 24 Hours • 0 Coins Tax)',
     };
   }
   const cut = isVip ? Math.max(0, Math.min(100, Number(vipTaxDiscountPct))) : 0; // % of the tax a VIP does not pay
@@ -191,7 +191,7 @@ export function calculateWithdrawalFee(amount: number, isInstant: boolean, isVip
   };
 }
 
-/** Most that the Bonus wallet may pay of one entry fee (e.g. 10% of ₹50 = ₹5). Rounded DOWN to paise. */
+/** Most that the Bonus wallet may pay of one entry fee (e.g. 10% of 50 Coins = 5 Coins). Rounded DOWN to paise. */
 export const bonusCap = (fee: number, bonusPct: number): number => Math.floor(Math.max(0, fee) * Math.max(0, bonusPct) * 100 + 1e-6) / 100;
 
 /**
@@ -249,6 +249,6 @@ export function validatePromoRecord(
     return { valid: false, message: 'Invalid or expired code. Please verify.' };
   }
   return record.type === 'cash'
-    ? { valid: true, type: 'cash', amount, message: `₹${amount} added to your Deposit wallet!` }
-    : { valid: true, type: 'bonus', amount, message: `₹${amount} bonus added to your Bonus wallet!` };
+    ? { valid: true, type: 'cash', amount, message: `${amount} Coins added to your Deposit wallet!` }
+    : { valid: true, type: 'bonus', amount, message: `${amount} Coins bonus added to your Bonus wallet!` };
 }

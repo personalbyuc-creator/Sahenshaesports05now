@@ -3,6 +3,7 @@ import { Gem, Sparkles, Check, ShieldCheck, Crown, Loader2 } from 'lucide-react'
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import type { VipPlan } from '../services/vip';
+import { Coin } from '../components/Coin';
 
 /** VIP Membership: benefits + weekly / monthly pass. Prices and days are set by the admin; the amount is cut from the wallet. */
 export const VipView: React.FC = () => {
@@ -27,10 +28,10 @@ export const VipView: React.FC = () => {
   const buy = async () => {
     if (!chosen || busy) return;
     if (spendable < chosen.price) {
-      setMsg({ text: `Not enough balance. You need ₹${chosen.price} in your Deposit / Winnings wallet (you have ₹${spendable}). Bonus money cannot buy VIP.`, error: true });
+      setMsg({ text: `Not enough balance. You need ${chosen.price} Coins in your Deposit / Winnings wallet (you have ${spendable} Coins). Bonus money cannot buy VIP.`, error: true });
       return;
     }
-    if (!window.confirm(`Buy ${chosen.label.toLowerCase()} VIP pass for ₹${chosen.price}? The amount will be cut from your wallet.`)) return;
+    if (!window.confirm(`Buy ${chosen.label.toLowerCase()} VIP pass for ${chosen.price} Coins? The amount will be cut from your wallet.`)) return;
     setBusy(true);
     setMsg(null);
     const r = await buyVip(chosen.id);
@@ -93,7 +94,7 @@ export const VipView: React.FC = () => {
             </div>
             <div className="text-right shrink-0">
               <span className="text-xs font-bold text-yellow-400">Wallet: </span>
-              <span className="text-sm font-black text-slate-100">₹{spendable}</span>
+              <span className="text-sm font-black text-slate-100"><Coin />{spendable}</span>
             </div>
           </div>
 
@@ -111,7 +112,7 @@ export const VipView: React.FC = () => {
                   className={`text-left rounded-2xl border p-3.5 transition-all active:scale-95 ${plan === p.id ? 'border-yellow-400 bg-yellow-500/10 shadow-[0_0_14px_rgba(250,204,21,0.25)]' : 'border-white/10 bg-[#17171f]'}`}
                 >
                   <span className="text-[11px] font-bold tracking-wider text-slate-400 block">{p.label}</span>
-                  <span className="font-heading font-black text-2xl text-slate-100 block mt-1">₹{p.price}</span>
+                  <span className="font-heading font-black text-2xl text-slate-100 block mt-1"><Coin />{p.price}</span>
                   <span className="text-xs text-slate-500 block mt-0.5">{p.days} days</span>
                 </button>
               ))}
@@ -131,7 +132,7 @@ export const VipView: React.FC = () => {
             {busy ? 'Please wait…' : vipActive ? 'Extend VIP Pass' : 'Buy VIP Pass'}
           </button>
           <p className="text-center text-xs text-slate-500">
-            {chosen ? `₹${chosen.price} will be cut from your wallet (Deposit first, then Winnings).${vipActive ? ' Days are added to your current pass.' : ''}` : 'Select a plan to continue.'}
+            {chosen ? `${chosen.price} Coins will be cut from your wallet (Deposit first, then Winnings).${vipActive ? ' Days are added to your current pass.' : ''}` : 'Select a plan to continue.'}
           </p>
           {user?.name && vipActive && <p className="text-center text-[11px] text-yellow-400/80">👑 {user.name}</p>}
         </div>

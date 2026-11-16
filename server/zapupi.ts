@@ -93,7 +93,7 @@ export function createZapService(deps: ZapDeps) {
   async function createOrder(p: { uid: string; amount: unknown; appUrl: string }): Promise<CreateResult> {
     const amt = r2(Number(p.amount));
     if (!Number.isFinite(amt) || amt < MIN_DEPOSIT || amt > MAX_DEPOSIT) {
-      return { ok: false, status: 400, error: `Deposit amount must be between ₹${MIN_DEPOSIT} and ₹${MAX_DEPOSIT.toLocaleString('en-IN')}.` };
+      return { ok: false, status: 400, error: `Deposit amount must be between ${MIN_DEPOSIT} Coins and ${MAX_DEPOSIT.toLocaleString('en-IN')} Coins.` };
     }
     try {
       const banned = await Promise.race([
@@ -220,7 +220,7 @@ export function createZapService(deps: ZapDeps) {
     const ourAmount = r2(num(order.amount));
 
     if (order.status === 'success') {
-      return { state: 'success', message: `₹${ourAmount} was added to your Deposit wallet.`, amount: ourAmount, utr: order.utr };
+      return { state: 'success', message: `${ourAmount} Coins was added to your Deposit wallet.`, amount: ourAmount, utr: order.utr };
     }
 
     // ask ZapUPI directly – the webhook / redirect are only a "go check" signal
@@ -257,8 +257,8 @@ export function createZapService(deps: ZapDeps) {
       (gAmount !== undefined && Math.abs(gAmount - ourAmount) <= 0.01) ||
       (gPay !== undefined && Math.abs(gPay - ourAmount) <= 0.01);
     if (!okAmount) {
-      memoryOrders.set(orderId, { ...order, status: 'mismatch', note: `Amount mismatch: asked ₹${ourAmount}, gateway ₹${gAmount ?? '-'} / ₹${gPay ?? '-'}` });
-      if (hasServiceAccount) await orderRef.update({ status: 'mismatch', note: `Amount mismatch: asked ₹${ourAmount}, gateway ₹${gAmount ?? '-'} / ₹${gPay ?? '-'}` }).catch(() => {});
+      memoryOrders.set(orderId, { ...order, status: 'mismatch', note: `Amount mismatch: asked ${ourAmount} Coins, gateway ${gAmount ?? '-'} Coins / ${gPay ?? '-'} Coins` });
+      if (hasServiceAccount) await orderRef.update({ status: 'mismatch', note: `Amount mismatch: asked ${ourAmount} Coins, gateway ${gAmount ?? '-'} Coins / ${gPay ?? '-'} Coins` }).catch(() => {});
       return { state: 'mismatch', message: 'Payment amount did not match the order. Contact support with your order ID: ' + orderId };
     }
 
@@ -312,7 +312,7 @@ export function createZapService(deps: ZapDeps) {
         updates[`userNotifs/${uid}/ZAP-${orderId}`] = {
           id: `ZAP-${orderId}`,
           title: 'Deposit Added ✅',
-          message: `₹${ourAmount} has been added to your Deposit wallet.`,
+          message: `${ourAmount} Coins has been added to your Deposit wallet.`,
           type: 'reward',
           createdAt: t,
           time: formatIST(t),
@@ -320,7 +320,7 @@ export function createZapService(deps: ZapDeps) {
       }
       await db.ref().update(updates).catch((e: any) => console.warn('[zapupi] DB update warning:', e));
     }
-    return { state: 'success', message: `₹${ourAmount} added to your Deposit wallet.`, amount: ourAmount, utr };
+    return { state: 'success', message: `${ourAmount} Coins added to your Deposit wallet.`, amount: ourAmount, utr };
   }
 
   return { createOrder, confirmOrder };

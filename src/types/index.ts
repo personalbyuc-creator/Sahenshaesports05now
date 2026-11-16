@@ -190,9 +190,9 @@ export interface LeaderboardPlayer {
   avatarUrl?: string;
   /** true while the player's VIP pass is active */
   isVip?: boolean;
-  /** weekly-reward text for this rank, e.g. "₹100 + VIP" */
+  /** weekly-reward text for this rank, e.g. "100 Coins + VIP" */
   prizeText?: string;
-  /** small hint under the name (e.g. "Min ₹400 earning needed for the prize") – replaces the metric label */
+  /** small hint under the name (e.g. "Min 400 Coins earning needed for the prize") – replaces the metric label */
   note?: string;
 }
 
@@ -315,7 +315,7 @@ export interface WithdrawalRequest {
   resolvedAt?: number;
   adminNote?: string;
   payoutRef?: string;
-  /** promo code used on this withdrawal (tax discount or extra payout) and what it gave in ₹ */
+  /** promo code used on this withdrawal (tax discount or extra payout) and what it gave in Coins */
   promoCode?: string;
   promoMode?: 'discount' | 'extra';
   promoBenefit?: number;
@@ -325,13 +325,13 @@ export interface PromoCode {
   code: string;
   /**
    * 'promo' = % code used in Deposit / Withdraw (never in Redeem).
-   * 'gift'  = fixed ₹ reward code used in Wallet → Redeem Gift Code (never in Deposit / Withdraw).
+   * 'gift'  = fixed Coin reward code used in Wallet → Redeem Gift Code (never in Deposit / Withdraw).
    * Missing = old fixed-amount code, treated like a gift code.
    */
   kind?: 'promo' | 'gift';
   /** gift codes: which wallet gets the reward */
   type: 'cash' | 'bonus';
-  /** gift codes: reward in ₹ */
+  /** gift codes: reward in Coins */
   amount: number;
   /** promo codes: percent set by admin (e.g. 10 = 10%) */
   percent?: number;
@@ -339,7 +339,7 @@ export interface PromoCode {
   mode?: 'discount' | 'extra';
   /** promo codes: where it works */
   applyOn?: 'deposit' | 'withdrawal' | 'both';
-  /** promo codes: biggest benefit in ₹ one use can give (0 = no limit) */
+  /** promo codes: biggest benefit in Coins one use can give (0 = no limit) */
   maxBenefit?: number;
   /** promo codes: smallest deposit / withdrawal amount the code works on (0 = any) */
   minAmount?: number;
@@ -419,9 +419,9 @@ export interface SocialLink {
 
 export interface ReferralConfig {
   enabled: boolean;
-  /** ₹ the new player gets (Bonus wallet) the moment he joins with a referral code */
+  /** Coin the new player gets (Bonus wallet) the moment he joins with a referral code */
   welcomeAmount: number;
-  /** ₹ the referrer gets after the friend has deposited minDeposit AND joined minMatches match(es) */
+  /** Coin the referrer gets after the friend has deposited minDeposit AND joined minMatches match(es) */
   referrerReward: number;
   minDeposit: number;
   minMatches: number;
@@ -438,7 +438,7 @@ export interface ReferralStats {
 /* ------------------------------ Bonus wallet ------------------------------ */
 
 export interface BonusConfig {
-  /** ₹ every new account gets once in the Bonus wallet (0 = off) */
+  /** Coin every new account gets once in the Bonus wallet (0 = off) */
   signupAmount: number;
   /** % of every tournament entry fee that may be paid from the Bonus wallet */
   matchPct: number;
@@ -479,7 +479,7 @@ export interface VipConfig {
 export const VIP_MIN_WITHDRAWAL = 40;
 
 export const DEFAULT_VIP_BENEFITS: string[] = [
-  `Lower minimum withdrawal (₹${VIP_MIN_WITHDRAWAL} instead of ₹50)`,
+  `Lower minimum withdrawal (${VIP_MIN_WITHDRAWAL} Coins instead of 50 Coins)`,
   'VIP tag & crown on your profile',
   'Direct admin support contact unlocked',
 ];

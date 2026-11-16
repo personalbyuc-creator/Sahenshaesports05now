@@ -4,6 +4,7 @@ import { useDbValue } from '../hooks/useDb';
 import { Match, MatchRoom, MatchResultRow, MyMatchEntry } from '../types';
 import { useApp } from '../context/AppContext';
 import { computeFeeAllocation } from '../utils/rewards';
+import { Coin } from './Coin';
 
 // (seat names are typed one per slot)
 
@@ -95,7 +96,7 @@ export const ResultsPanel: React.FC<{ match: Match; mine?: MyMatchEntry }> = ({ 
           <span className="text-amber-200 font-semibold">
             Your result: Rank #{mine.rank || '-'} • {mine.kills ?? 0} kills
           </span>
-          <span className={`font-black font-mono ${mine.prize ? 'text-emerald-400' : 'text-slate-400'}`}>{mine.prize ? `+₹${mine.prize}` : '₹0'}</span>
+          <span className={`font-black font-mono ${mine.prize ? 'text-emerald-400' : 'text-slate-400'}`}>{mine.prize ? `+${mine.prize} Coins` : '0 Coins'}</span>
         </div>
       )}
       {rows.length > 0 && (
@@ -111,7 +112,7 @@ export const ResultsPanel: React.FC<{ match: Match; mine?: MyMatchEntry }> = ({ 
                   <span className="w-6 font-black text-amber-400 font-mono">#{r.rank || '-'}</span>
                   <span className="flex-1 truncate text-slate-200 font-semibold">{r.inGameName}</span>
                   <span className="text-slate-400">{r.kills} kills</span>
-                  <span className="w-16 text-right font-bold font-mono text-emerald-400">{r.prize ? `₹${r.prize}` : '-'}</span>
+                  <span className="w-16 text-right font-bold font-mono text-emerald-400">{r.prize ? `${r.prize} Coins` : '-'}</span>
                 </div>
               ))}
             </div>
@@ -262,7 +263,7 @@ export const JoinModal: React.FC<{
             <h3 className="font-heading font-black text-lg text-slate-100 leading-tight truncate">{step === 'slot' ? 'Select Your Slots' : 'Confirm & Join'}</h3>
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/40">{match.matchType}</span>
           </div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block truncate">{isFree ? 'Free match' : `Paid match • ₹${match.entryFee} per slot`} • {match.title}</span>
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block truncate">{isFree ? 'Free match' : `Paid match • ${match.entryFee} Coins per slot`} • {match.title}</span>
         </div>
         <button onClick={onClose} className="text-slate-500 text-lg font-bold p-1" aria-label="Close">✕</button>
       </div>
@@ -350,7 +351,7 @@ export const JoinModal: React.FC<{
             <div className="shrink-0 min-w-[6.5rem]">
               <span className="text-[10px] font-bold uppercase text-slate-500 block">Selected</span>
               <span className="text-sm font-black text-slate-100 block">{count} {count === 1 ? 'Slot' : 'Slots'}</span>
-              {count > 0 && !isFree && <span className="text-[11px] font-bold text-emerald-300">₹{total}{vipPct > 0 && <s className="text-slate-500 ml-1 font-normal">₹{fullPrice}</s>}</span>}
+              {count > 0 && !isFree && <span className="text-[11px] font-bold text-emerald-300"><Coin />{total}{vipPct > 0 && <s className="text-slate-500 ml-1 font-normal"><Coin />{fullPrice}</s>}</span>}
             </div>
             <button
               disabled={!count}
@@ -411,17 +412,17 @@ export const JoinModal: React.FC<{
               <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800">
                 <span className="text-slate-400 block text-[10px]">{count > 1 ? `Fee × ${count}` : 'Entry Fee'}</span>
                 {vipPct > 0 ? (
-                  <span className="font-bold text-slate-100"><s className="text-slate-500 text-[10px] mr-1">₹{fullPrice}</s>₹{total}</span>
+                  <span className="font-bold text-slate-100"><s className="text-slate-500 text-[10px] mr-1"><Coin />{fullPrice}</s><Coin />{total}</span>
                 ) : (
-                  <span className="font-bold text-slate-100">{isFree ? 'FREE' : `₹${total}`}</span>
+                  <span className="font-bold text-slate-100">{isFree ? 'FREE' : `${total} Coins`}</span>
                 )}
               </div>
-              <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">Per Kill</span><span className="font-bold text-emerald-400">₹{match.perKill}</span></div>
+              <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">Per Kill</span><span className="font-bold text-emerald-400"><Coin />{match.perKill}</span></div>
               <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800"><span className="text-slate-400 block text-[10px]">Wallet</span><span className={`font-bold ${split ? 'text-amber-400' : 'text-red-400'}`}>{split ? 'OK' : 'Low'}</span></div>
             </div>
 
             {vipPct > 0 && (
-              <div className="text-[11px] rounded-xl border border-yellow-400/50 bg-yellow-500/10 text-yellow-200 px-3 py-2 font-semibold">👑 VIP discount {vipPct}% applied – you save ₹{Math.round((fullPrice - total) * 100) / 100}</div>
+              <div className="text-[11px] rounded-xl border border-yellow-400/50 bg-yellow-500/10 text-yellow-200 px-3 py-2 font-semibold">👑 VIP discount {vipPct}% applied – you save <Coin />{Math.round((fullPrice - total) * 100) / 100}</div>
             )}
 
             {!isFree && (
@@ -429,7 +430,7 @@ export const JoinModal: React.FC<{
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">Payment split</span>
                 {split ? (
                   <span className="text-slate-200">
-                    {[split.bonus > 0 && `₹${split.bonus} Bonus`, split.deposit > 0 && `₹${split.deposit} Deposit`, split.winnings > 0 && `₹${split.winnings} Winnings`].filter(Boolean).join(' + ')}
+                    {[split.bonus > 0 && `${split.bonus} Coins Bonus`, split.deposit > 0 && `${split.deposit} Coins Deposit`, split.winnings > 0 && `${split.winnings} Coins Winnings`].filter(Boolean).join(' + ')}
                   </span>
                 ) : (
                   <span className="text-red-300">Not enough balance – please deposit first.</span>
@@ -442,7 +443,7 @@ export const JoinModal: React.FC<{
           <div className="px-4 pt-3 pb-5 border-t border-emerald-950 bg-[#0a1411]">
             <button type="submit" disabled={busy || picked.some((n) => (names[n] || '').trim().length < 2)} className="w-full bg-gradient-to-r from-[#10e5a5] to-[#00d4f0] disabled:opacity-60 text-slate-950 font-black py-3.5 rounded-2xl shadow-[0_0_15px_rgba(16,229,165,0.4)] text-sm uppercase tracking-wider active:scale-[0.98] transition-all flex items-center justify-center gap-2">
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{busy ? 'Registering…' : !isFree ? `Pay ₹${total} & Join ${count} ${count === 1 ? 'Slot' : 'Slots'}` : 'Join (Free)'}</span>
+              <span>{busy ? 'Registering…' : !isFree ? `Pay ${total} Coins & Join ${count} ${count === 1 ? 'Slot' : 'Slots'}` : 'Join (Free)'}</span>
             </button>
           </div>
         </form>

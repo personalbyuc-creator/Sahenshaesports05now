@@ -20,6 +20,7 @@ import { useDbValue } from '../hooks/useDb';
 import { vipStatus } from '../utils/format';
 import { LeaderboardPlayer, MatchResultRow } from '../types';
 import { fetchArchiveStats, ArchivePlayer, fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
+import { Coin } from '../components/Coin';
 
 export const HallOfFameView: React.FC = () => {
   const { user, matches, firebaseUser, vipActive } = useApp();
@@ -132,7 +133,7 @@ export const HallOfFameView: React.FC = () => {
   };
 
   const xpOf = (r: { matches: number; wins: number }) => r.matches * 10 + r.wins * 20;
-  const inr = (n: number) => `₹${Math.round(n * 100) / 100}`;
+  const inr = (n: number) => `${Math.round(n * 100) / 100} Coins`;
 
   // ---- weekly prize rule: only players who reached the minimum EARNING get a prize (VIP needs less) ----
   const weeklyDecor = useMemo(() => {
@@ -147,7 +148,7 @@ export const HallOfFameView: React.FC = () => {
         eligibleRank += 1;
         map.set(r.uid, { prizeText: prizeLabel(lb.weeklyPrizes[eligibleRank - 1], eligibleRank === 1 ? lb.rank1VipDays : 0) });
       } else if (counted + 1e-9 < need) {
-        map.set(r.uid, { note: `No prize • needs ₹${need} ${lb.eligibilityBy === 'weekly' ? 'weekly' : 'total'} earning` });
+        map.set(r.uid, { note: `No prize • needs ${need} Coins ${lb.eligibilityBy === 'weekly' ? 'weekly' : 'total'} earning` });
       }
     }
     return map;
@@ -333,7 +334,7 @@ export const HallOfFameView: React.FC = () => {
                 </h3>
                 {selectedCategory === 'WEEKLY LEADERBOARD' && (
                   <p className="text-[10px] text-yellow-300/90 mt-0.5">
-                    Weekly prize only for players with ₹{lb.minEarning}+ {lb.eligibilityBy === 'weekly' ? 'weekly' : 'total'} earning (VIP: ₹{lb.vipMinEarning}+)
+                    Weekly prize only for players with <Coin />{lb.minEarning}+ {lb.eligibilityBy === 'weekly' ? 'weekly' : 'total'} earning (VIP: <Coin />{lb.vipMinEarning}+)
                   </p>
                 )}
                 {(selectedCategory === 'TOP DEPOSIT' || selectedCategory === 'TOP WITHDRAWAL') && (
@@ -448,7 +449,7 @@ export const HallOfFameView: React.FC = () => {
             <div className="space-y-2 text-xs">
               {(() => {
                 const p = lb.weeklyPrizes;
-                const cash = (n: number) => `₹${n} Cash`;
+                const cash = (n: number) => `${n} Coins Cash`;
                 const rank1 = `${cash(p[0] || 0)}${lb.rank1VipDays > 0 ? ' + VIP Pass' : ''}`;
                 const rest = p.slice(3);
                 const same = rest.length > 0 && rest.every((x) => x === rest[0]);
@@ -489,18 +490,18 @@ export const HallOfFameView: React.FC = () => {
             </div>
 
             <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-2.5 text-[11px] text-emerald-200 leading-snug">
-              <b>Minimum earning rule:</b> the weekly prize is paid only to players who have earned at least <b>₹{lb.minEarning}</b>
-              {' '}({lb.eligibilityBy === 'weekly' ? 'this week' : 'in total'}). <b>VIP players need only ₹{lb.vipMinEarning}.</b> Players below the minimum get no prize.
+              <b>Minimum earning rule:</b> the weekly prize is paid only to players who have earned at least <b><Coin />{lb.minEarning}</b>
+              {' '}({lb.eligibilityBy === 'weekly' ? 'this week' : 'in total'}). <b>VIP players need only <Coin />{lb.vipMinEarning}.</b> Players below the minimum get no prize.
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div className="rounded-xl bg-[#060e0c] border border-emerald-500/30 p-2">
                 <span className="font-bold text-emerald-300 block mb-0.5">⬇ Top Deposit</span>
-                <span className="text-slate-300 font-mono">{lb.depositPrizes.map((x) => `₹${x}`).join(' / ')}</span>
+                <span className="text-slate-300 font-mono">{lb.depositPrizes.map((x) => `${x} Coins`).join(' / ')}</span>
               </div>
               <div className="rounded-xl bg-[#060e0c] border border-yellow-500/30 p-2">
                 <span className="font-bold text-yellow-300 block mb-0.5">⬆ Top Withdrawal</span>
-                <span className="text-slate-300 font-mono">{lb.withdrawPrizes.map((x) => `₹${x}`).join(' / ')}</span>
+                <span className="text-slate-300 font-mono">{lb.withdrawPrizes.map((x) => `${x} Coins`).join(' / ')}</span>
               </div>
             </div>
 

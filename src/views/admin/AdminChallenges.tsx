@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Key, Gavel, Ban } from 'lucide-react';
 import { useChallenge } from '../../context/ChallengeContext';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
+import { Coin } from '../../components/Coin';
 
 export const AdminChallenges: React.FC = () => {
   const { challenges, adminSetRoomCredentials, adminResolveDispute, adminCancelChallenge, adminCommissionPercent, setAdminCommissionPercent } = useChallenge();
@@ -57,14 +58,14 @@ export const AdminChallenges: React.FC = () => {
         <h4 className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">Disputes ({disputes.length})</h4>
         {disputes.length === 0 ? <Empty text="No disputes." /> : disputes.map((c) => (
           <Card key={c.id} tone="warn" className="space-y-2">
-            <div className="flex justify-between"><div><span className="text-[10px] font-mono text-amber-400">{c.id}</span><h5 className="font-bold text-sm text-slate-100">{c.title}</h5><p className="text-[11px] text-slate-400">Prize ₹{c.prizePool} • stake ₹{c.entryFee} each</p></div><Badge color="amber">Disputed</Badge></div>
+            <div className="flex justify-between"><div><span className="text-[10px] font-mono text-amber-400">{c.id}</span><h5 className="font-bold text-sm text-slate-100">{c.title}</h5><p className="text-[11px] text-slate-400">Prize <Coin />{c.prizePool} • stake <Coin />{c.entryFee} each</p></div><Badge color="amber">Disputed</Badge></div>
             {[['Challenger', c.challenger.displayName, c.challengerResult], ['Opponent', c.opponent?.displayName, c.opponentResult]].map(([l, n, r]: any) => r && (
               <div key={l} className="bg-[#050c0a] border border-slate-800 rounded-xl p-2 text-[11px]"><b className="text-emerald-400">{l} ({n})</b>: claims <b>{r.claimedWinner}</b> • {r.scoreChallenger}-{r.scoreOpponent}{r.proofNote && <i className="text-slate-400 block">“{r.proofNote}”</i>}{r.screenshotUrl && <a className="text-cyan-400 underline block truncate" href={r.screenshotUrl} target="_blank" rel="noreferrer">proof</a>}</div>
             ))}
             <div className="grid grid-cols-2 gap-2">
               <Btn small disabled={busy === c.id} onClick={() => act(c.id, () => adminResolveDispute(c.id, 'challenger_won', 'Verified by Admin'))}>Award challenger</Btn>
               <Btn small tone="cyan" disabled={busy === c.id} onClick={() => act(c.id, () => adminResolveDispute(c.id, 'opponent_won', 'Verified by Admin'))}>Award opponent</Btn>
-              <Btn small tone="ghost" className="col-span-2" disabled={busy === c.id} onClick={() => act(c.id, () => adminResolveDispute(c.id, 'refund_both', 'Refunded both players'))}><Gavel className="w-3.5 h-3.5" /> Refund both (₹{c.entryFee} each, exact wallets)</Btn>
+              <Btn small tone="ghost" className="col-span-2" disabled={busy === c.id} onClick={() => act(c.id, () => adminResolveDispute(c.id, 'refund_both', 'Refunded both players'))}><Gavel className="w-3.5 h-3.5" /> Refund both (<Coin />{c.entryFee} each, exact wallets)</Btn>
             </div>
           </Card>
         ))}

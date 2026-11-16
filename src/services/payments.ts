@@ -47,7 +47,7 @@ interface Who {
 export async function submitDepositRequest(who: Who, amount: number, utr: string, method: string): Promise<OpResult<{ id: string }>> {
   const amt = r2(amount);
   const ref12 = utr.trim().toUpperCase();
-  if (!(amt >= 10) || amt > 50000) return { ok: false, error: 'Deposit amount must be between ₹10 and ₹50,000.' };
+  if (!(amt >= 10) || amt > 50000) return { ok: false, error: 'Deposit amount must be between 10 Coins and 50,000. Coins' };
   if (!/^[A-Z0-9]{8,30}$/.test(ref12)) return { ok: false, error: 'Enter the correct UTR / UPI transaction ID (8-30 letters or digits).' };
   const id = makeId('DEP');
   try {
@@ -89,8 +89,8 @@ export async function adminApproveDeposit(req: DepositRequest, amount?: number):
       isCredit: true,
       referenceId: req.utr,
     });
-    void logAudit('deposit.approve', `${req.name} ₹${amt} (UTR ${req.utr})`);
-    await notifyUser(req.uid, 'Deposit Added ✅', `₹${amt} has been added to your Deposit wallet.`, 'reward', `DEP-${req.id}`);
+    void logAudit('deposit.approve', `${req.name} ${amt} Coins (UTR ${req.utr})`);
+    await notifyUser(req.uid, 'Deposit Added ✅', `${amt} Coins has been added to your Deposit wallet.`, 'reward', `DEP-${req.id}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -101,8 +101,8 @@ export async function adminRejectDeposit(req: DepositRequest, note: string): Pro
   if (req.status !== 'pending') return { ok: false, error: 'Request already processed.' };
   try {
     await update(ref(db, `depositRequests/${req.uid}/${req.id}`), { status: 'rejected', resolvedAt: Date.now(), adminNote: note || 'Payment not received' });
-    void logAudit('deposit.reject', `${req.name} ₹${req.amount} (UTR ${req.utr}) – ${note || 'no note'}`);
-    await notifyUser(req.uid, 'Deposit Rejected ❌', `₹${req.amount} (UTR ${req.utr}): ${note || 'payment not received'}. Contact support if you paid.`, 'system', `DEPX-${req.id}`);
+    void logAudit('deposit.reject', `${req.name} ${req.amount} Coins (UTR ${req.utr}) – ${note || 'no note'}`);
+    await notifyUser(req.uid, 'Deposit Rejected ❌', `${req.amount} Coins (UTR ${req.utr}): ${note || 'payment not received'}. Contact support if you paid.`, 'system', `DEPX-${req.id}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -172,7 +172,7 @@ export async function submitWithdrawal(
     await logTx(who.uid, {
       id: `WD-${id}`,
       type: 'withdrawal',
-      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method === 'redeem' ? 'REDEEM CODE' : method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ₹${fee.fee}` : ''}${promo ? ` • Promo ${promo.code}` : ''} – Pending`,
+      title: `${isInstant ? '⚡ Instant' : 'Standard'} Withdrawal to ${method === 'redeem' ? 'REDEEM CODE' : method.toUpperCase()} (${address.trim()}${method === 'bank' ? ` • ${ifsc.trim().toUpperCase()}` : ''})${fee.fee ? ` • Tax ${fee.fee} Coins` : ''}${promo ? ` • Promo ${promo.code}` : ''} – Pending`,
       amount: r2(amount),
       isCredit: false,
       status: 'PENDING',
@@ -183,9 +183,9 @@ export async function submitWithdrawal(
       id,
       message: isInstant
         ? fee.fee > 0
-          ? `⚡ Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid within 1-2 hours (tax ₹${fee.fee}${promo ? `, promo ${promo.code} applied` : ''}).`
-          : `⚡ Withdrawal of ₹${amount} requested. Full ₹${fee.netAmount} will be paid within 1-2 hours (${promo ? `promo ${promo.code} applied` : 'VIP – no tax'}).`
-        : `Withdrawal of ₹${amount} requested. ₹${fee.netAmount} will be paid in 4-6 hours (never later than 24 hours), zero tax${promo ? ` (promo ${promo.code} applied)` : ''}.`,
+          ? `⚡ Withdrawal of ${amount} Coins requested. ${fee.netAmount} Coins will be paid within 1-2 hours (tax ${fee.fee} Coins${promo ? `, promo ${promo.code} applied` : ''}).`
+          : `⚡ Withdrawal of ${amount} Coins requested. Full ${fee.netAmount} Coins will be paid within 1-2 hours (${promo ? `promo ${promo.code} applied` : 'VIP – no tax'}).`
+        : `Withdrawal of ${amount} Coins requested. ${fee.netAmount} Coins will be paid in 4-6 hours (never later than 24 hours), zero tax${promo ? ` (promo ${promo.code} applied)` : ''}.`,
     };
   } catch (e) {
     // the request was never created → give the promo use back
@@ -201,8 +201,8 @@ export async function adminMarkWithdrawalPaid(req: WithdrawalRequest, payoutRef:
   try {
     await update(ref(db, `withdrawals/${req.uid}/${req.id}`), { status: 'paid', resolvedAt: Date.now(), payoutRef: payoutRef.trim() || null });
     await update(ref(db, `userTx/${req.uid}/WD-${req.id}`), { status: 'SUCCESS', title: `Withdrawal paid to ${req.method === 'redeem' ? 'REDEEM CODE' : req.method.toUpperCase()} (${req.address})` });
-    void logAudit('withdraw.paid', `${req.name} ₹${req.netAmount} → ${req.address}`);
-    await notifyUser(req.uid, 'Withdrawal Paid 💸', req.method === 'redeem' ? `Your redeem code for ₹${req.netAmount} has been sent to ${req.address}${(req as any).whatsapp ? ' / WhatsApp ' + (req as any).whatsapp : ''}.` : `₹${req.netAmount} sent to ${req.address}${payoutRef ? ` (Ref ${payoutRef})` : ''}.`, 'reward', `WDP-${req.id}`);
+    void logAudit('withdraw.paid', `${req.name} ${req.netAmount} Coins → ${req.address}`);
+    await notifyUser(req.uid, 'Withdrawal Paid 💸', req.method === 'redeem' ? `Your redeem code for ${req.netAmount} Coins has been sent to ${req.address}${(req as any).whatsapp ? ' / WhatsApp ' + (req as any).whatsapp : ''}.` : `${req.netAmount} Coins sent to ${req.address}${payoutRef ? ` (Ref ${payoutRef})` : ''}.`, 'reward', `WDP-${req.id}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -224,8 +224,8 @@ export async function adminRejectWithdrawal(req: WithdrawalRequest, note: string
       isCredit: true,
       referenceId: req.id,
     });
-    void logAudit('withdraw.reject', `${req.name} ₹${req.amount} – ${note || 'no note'}`);
-    await notifyUser(req.uid, 'Withdrawal Rejected', `₹${req.amount} returned to your Winnings wallet. Reason: ${note || 'rejected by admin'}.`, 'system', `WDX-${req.id}`);
+    void logAudit('withdraw.reject', `${req.name} ${req.amount} Coins – ${note || 'no note'}`);
+    await notifyUser(req.uid, 'Withdrawal Rejected', `${req.amount} Coins returned to your Winnings wallet. Reason: ${note || 'rejected by admin'}.`, 'system', `WDX-${req.id}`);
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
@@ -383,7 +383,7 @@ export async function adminSetOrderStatus(order: ProductOrder, status: ProductOr
     await notifyUser(
       uid,
       `Order ${status === 'COMPLETED' ? 'Delivered ✅' : status === 'CANCELLED' ? 'Cancelled – Refunded' : 'Update'}`,
-      `${order.productTitle}: ${status}${status === 'CANCELLED' ? `. ₹${order.productPrice} returned to your wallet.` : ''}`,
+      `${order.productTitle}: ${status}${status === 'CANCELLED' ? `. ${order.productPrice} Coins returned to your wallet.` : ''}`,
       'reward',
       `ORD-${order.id}-${status}`
     );
@@ -531,7 +531,7 @@ export async function adminDrawWinners(draw: LuckyDrawItem): Promise<OpResult<{ 
       if (!r.ok) errors.push(`${w.name}: ${r.error}`);
       else {
         await logTx(w.uid, { id: `LDW-${draw.id}`, type: 'match_win', title: `Lucky Draw Winner: ${draw.title}`, amount: prize, isCredit: true, referenceId: draw.id });
-        await notifyUser(w.uid, 'You won the Lucky Draw! 🎉', `${draw.title}: ₹${prize} added to your Winnings wallet.`, 'reward', `LDW-${draw.id}`);
+        await notifyUser(w.uid, 'You won the Lucky Draw! 🎉', `${draw.title}: ${prize} Coins added to your Winnings wallet.`, 'reward', `LDW-${draw.id}`);
       }
     }
     if (errors.length) return { ok: false, error: errors.join(' | ') };
@@ -600,15 +600,15 @@ export async function adminCancelDraw(draw: LuckyDrawItem): Promise<OpResult<{ r
     }
   }
 
-  // ONE clear history line + notification per player with the TOTAL (e.g. "3 tickets – ₹60"), not a line per ticket.
+  // ONE clear history line + notification per player with the TOTAL (e.g. "3 tickets – 60 Coins"), not a line per ticket.
   for (const [uid, u] of perUser) {
     const parts = [
-      u.alloc.deposit > 0 ? `₹${u.alloc.deposit} Deposit` : '',
-      u.alloc.winnings > 0 ? `₹${u.alloc.winnings} Winnings` : '',
-      u.alloc.bonus > 0 ? `₹${u.alloc.bonus} Bonus` : '',
+      u.alloc.deposit > 0 ? `${u.alloc.deposit} Coins Deposit` : '',
+      u.alloc.winnings > 0 ? `${u.alloc.winnings} Coins Winnings` : '',
+      u.alloc.bonus > 0 ? `${u.alloc.bonus} Coins Bonus` : '',
     ].filter(Boolean).join(' + ');
     await logTx(uid, { id: `LDR-${draw.id}`, type: 'refund', title: `Lucky Draw cancelled – refund of ${u.count} ticket${u.count > 1 ? 's' : ''}: ${draw.title}${parts ? ` (${parts})` : ''}`, amount: u.amount, isCredit: true, referenceId: draw.id });
-    await notifyUser(uid, 'Lucky Draw refund 💸', `${draw.title} was cancelled. ₹${u.amount} returned for ${u.count} ticket${u.count > 1 ? 's' : ''}.`, 'reward', `LDR-${draw.id}`);
+    await notifyUser(uid, 'Lucky Draw refund 💸', `${draw.title} was cancelled. ${u.amount} Coins returned for ${u.count} ticket${u.count > 1 ? 's' : ''}.`, 'reward', `LDR-${draw.id}`);
   }
 
   if (errors.length) return { ok: false, error: `${refunded} ticket(s) refunded, but some failed – press Cancel again to finish. ${errors.join(' | ')}` };

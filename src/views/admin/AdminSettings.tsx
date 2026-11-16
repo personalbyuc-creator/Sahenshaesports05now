@@ -66,7 +66,7 @@ export const AdminSettings: React.FC = () => {
           Free money (signup, referral, codes, spin & scratch) goes to the <b>Bonus wallet</b>. When a player joins a match, the Bonus wallet pays up to the % below of the entry fee, the rest comes from Deposit, then Winnings.
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Signup bonus ₹ (0 = off)"><NumInput className={inputCls} value={b.signupAmount} onChange={(e) => setB({ ...b, signupAmount: Number(e.target.value) })} /></Field>
+          <Field label="Signup bonus (Coins) (0 = off)"><NumInput className={inputCls} value={b.signupAmount} onChange={(e) => setB({ ...b, signupAmount: Number(e.target.value) })} /></Field>
           <Field label="Bonus % of entry fee"><NumInput className={inputCls} value={b.matchPct} onChange={(e) => setB({ ...b, matchPct: Number(e.target.value) })} /></Field>
         </div>
         <Btn full disabled={busy} onClick={saveBonus}>{busy ? 'Saving…' : 'Save bonus settings'}</Btn>
@@ -79,9 +79,9 @@ export const AdminSettings: React.FC = () => {
         </div>
         <p className="text-[11px] text-slate-400 leading-relaxed">Players buy the pass from their wallet (Deposit first, then Winnings). Price and days are taken from here.</p>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Weekly price ₹"><NumInput className={inputCls} value={v.weeklyPrice} onChange={(e) => setV({ ...v, weeklyPrice: Number(e.target.value) })} /></Field>
+          <Field label="Weekly price (Coins)"><NumInput className={inputCls} value={v.weeklyPrice} onChange={(e) => setV({ ...v, weeklyPrice: Number(e.target.value) })} /></Field>
           <Field label="Weekly days"><NumInput decimal={false} className={inputCls} value={v.weeklyDays} onChange={(e) => setV({ ...v, weeklyDays: Number(e.target.value) })} /></Field>
-          <Field label="Monthly price ₹"><NumInput className={inputCls} value={v.monthlyPrice} onChange={(e) => setV({ ...v, monthlyPrice: Number(e.target.value) })} /></Field>
+          <Field label="Monthly price (Coins)"><NumInput className={inputCls} value={v.monthlyPrice} onChange={(e) => setV({ ...v, monthlyPrice: Number(e.target.value) })} /></Field>
           <Field label="Monthly days"><NumInput decimal={false} className={inputCls} value={v.monthlyDays} onChange={(e) => setV({ ...v, monthlyDays: Number(e.target.value) })} /></Field>
         </div>
         <div className="rounded-xl border border-yellow-500/30 bg-yellow-500/5 p-2.5 space-y-2">
@@ -94,7 +94,7 @@ export const AdminSettings: React.FC = () => {
           <p className="text-[10px] text-slate-400 leading-relaxed">Example: 5 / 5 / 100 → VIP pays 5% less on every entry fee, gets 5% extra in the Deposit wallet on every deposit, and pays no instant-withdrawal tax (100 = tax fully removed, 50 = half the tax). 0 turns that perk off.</p>
         </div>
         <Field label="Benefits shown to players (one per line)"><textarea rows={5} className={inputCls} value={benefitsText} onChange={(e) => setBenefitsText(e.target.value)} /></Field>
-        <p className="text-[10px] text-amber-300/80">The app itself enforces: the three % perks above, ₹40 minimum withdrawal, VIP crown/tag and Admin Contact unlock (the perks are added to the VIP page automatically). Only list other benefits if you give them manually.</p>
+        <p className="text-[10px] text-amber-300/80">The app itself enforces: the three % perks above, 40 Coins minimum withdrawal, VIP crown/tag and Admin Contact unlock (the perks are added to the VIP page automatically). Only list other benefits if you give them manually.</p>
         <Btn full disabled={busy} onClick={saveVip}>{busy ? 'Saving…' : 'Save VIP settings'}</Btn>
       </Card>
 
@@ -107,9 +107,9 @@ export const AdminSettings: React.FC = () => {
           A new player who joins with a friend’s code gets the <b>welcome bonus</b> at once (Bonus wallet). The friend who invited gets the <b>referrer reward</b> only after the new player has deposited the minimum AND joined the required match(es).
         </p>
         <div className="grid grid-cols-2 gap-2">
-          <Field label="Welcome bonus ₹ (new player)"><NumInput className={inputCls} value={c.welcomeAmount} onChange={(e) => setC({ ...c, welcomeAmount: Number(e.target.value) })} /></Field>
-          <Field label="Referrer reward ₹"><NumInput className={inputCls} value={c.referrerReward} onChange={(e) => setC({ ...c, referrerReward: Number(e.target.value) })} /></Field>
-          <Field label="Min deposit ₹ by new player"><NumInput className={inputCls} value={c.minDeposit} onChange={(e) => setC({ ...c, minDeposit: Number(e.target.value) })} /></Field>
+          <Field label="Welcome bonus (Coins) (new player)"><NumInput className={inputCls} value={c.welcomeAmount} onChange={(e) => setC({ ...c, welcomeAmount: Number(e.target.value) })} /></Field>
+          <Field label="Referrer reward (Coins)"><NumInput className={inputCls} value={c.referrerReward} onChange={(e) => setC({ ...c, referrerReward: Number(e.target.value) })} /></Field>
+          <Field label="Min deposit (Coins) by new player"><NumInput className={inputCls} value={c.minDeposit} onChange={(e) => setC({ ...c, minDeposit: Number(e.target.value) })} /></Field>
           <Field label="Matches to join"><NumInput decimal={false} className={inputCls} value={c.minMatches} onChange={(e) => setC({ ...c, minMatches: Number(e.target.value) })} /></Field>
         </div>
         <Btn full disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save referral settings'}</Btn>

@@ -5,6 +5,7 @@ import { useDbValue } from '../hooks/useDb';
 import { RoomPanel, ResultsPanel, JoinModal, teamSizeOf, seatLabel } from '../components/MatchParts';
 import { scheduleLabel, relativeTime, toList, seatKey } from '../utils/format';
 import { PrizeArrow, PrizePanel, prizePoolText } from '../components/PrizeBreakdown';
+import { Coin } from '../components/Coin';
 
 export const DEFAULT_RULES = ['Record your gameplay (POV is mandatory)', 'Hack / cheat = permanent ban', 'No emulators allowed'];
 
@@ -71,7 +72,7 @@ export const MatchDetailView: React.FC = () => {
 
       {/* stats */}
       <div className="grid grid-cols-3 gap-2 px-4 -mt-3 relative z-10">
-        {[['Prize Pool', prizePoolText(match), 'text-amber-400'], ['Per Kill', `₹${match.perKill}`, 'text-emerald-400'], ['Entry Fee', match.entryFee > 0 ? `₹${match.entryFee}` : 'FREE', 'text-slate-100']].map(([l, v, c]) => (
+        {[['Prize Pool', prizePoolText(match), 'text-amber-400'], ['Per Kill', `${match.perKill} Coins`, 'text-emerald-400'], ['Entry Fee', match.entryFee > 0 ? `${match.entryFee} Coins` : 'FREE', 'text-slate-100']].map(([l, v, c]) => (
           <div key={l} className="bg-[#0a1411] border border-emerald-900/60 rounded-2xl py-3 text-center shadow-lg">
             <span className="text-[9px] text-slate-400 uppercase font-bold tracking-wider block">{l}</span>
             <span className={`text-lg font-black font-mono ${c}`}>{v}{l === 'Prize Pool' && <PrizeArrow match={match} open={showPrize} onToggle={() => setShowPrize(!showPrize)} />}</span>
@@ -86,13 +87,13 @@ export const MatchDetailView: React.FC = () => {
           <div className="rounded-xl border border-red-500/30 bg-red-950/30 px-3 py-2.5 text-xs space-y-1">
             <div className="flex items-center gap-1.5 text-red-300 font-bold"><XCircle className="w-4 h-4" /> Match cancelled</div>
             {match.cancelReason && <p className="text-slate-400">{match.cancelReason}</p>}
-            {wasRefunded && <p className="text-emerald-400 font-semibold flex items-center gap-1.5"><RotateCcw className="w-3.5 h-3.5" /> ₹{mine!.fee} refunded to the wallet you paid from.</p>}
+            {wasRefunded && <p className="text-emerald-400 font-semibold flex items-center gap-1.5"><RotateCcw className="w-3.5 h-3.5" /> <Coin />{mine!.fee} refunded to the wallet you paid from.</p>}
           </div>
         )}
         {match.status === 'results' && match.winner && (
           <div className="bg-amber-950/40 border border-amber-500/40 px-3 py-2 rounded-xl flex items-center gap-2">
             <Award className="w-5 h-5 text-amber-400" />
-            <div><span className="text-[9px] text-slate-400 uppercase block">Top Winner</span><span className="text-xs font-bold text-amber-300">{match.winner.playerName} • {match.winner.kills} kills (+₹{match.winner.prizeWon})</span></div>
+            <div><span className="text-[9px] text-slate-400 uppercase block">Top Winner</span><span className="text-xs font-bold text-amber-300">{match.winner.playerName} • {match.winner.kills} kills (+<Coin />{match.winner.prizeWon})</span></div>
           </div>
         )}
         {isJoined && (match.status === 'upcoming' || match.status === 'ongoing') && <RoomPanel match={match} />}
@@ -156,7 +157,7 @@ export const MatchDetailView: React.FC = () => {
               <div className="w-full text-center py-3.5 rounded-2xl font-bold text-sm bg-emerald-950 text-emerald-300 border border-emerald-500/40">You are registered ✓{(mine as any)?.slots?.length ? ` • ${(mine as any).slots.map((n: number) => seatLabel(n, teamSizeOf(match.matchType))).join(', ')}` : mine?.slot ? ` • Slot ${mine.slot}` : ''}</div>
             ) : canJoin ? (
               <button onClick={() => setJoining(true)} className="w-full py-3.5 rounded-2xl font-bold text-sm uppercase tracking-wider bg-gradient-to-r from-[#10e5a5] to-[#00d4f0] text-slate-950 shadow-[0_0_20px_rgba(16,229,165,0.4)] active:scale-[0.98] flex items-center justify-center gap-2">
-                <Zap className="w-4 h-4" /> Select slot &amp; join {match.entryFee > 0 ? `(₹${match.entryFee})` : '(Free)'}
+                <Zap className="w-4 h-4" /> Select slot &amp; join {match.entryFee > 0 ? `(${match.entryFee} Coins)` : '(Free)'}
               </button>
             ) : (
               <div className="w-full text-center py-3.5 rounded-2xl font-bold text-sm bg-slate-900 text-slate-500 border border-slate-800">{spotsLeft <= 0 ? 'Match is full' : 'Registration closed'}</div>

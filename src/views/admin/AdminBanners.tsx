@@ -113,7 +113,7 @@ export const AdminBanners: React.FC = () => {
             </Field>
           )}
           <Field label={edit.type === 'image' ? 'Title (optional)' : 'Title'}><input className={inputCls} value={edit.title || ''} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder="Mega Tournament Tonight" /></Field>
-          <Field label="Subtitle (optional)"><input className={inputCls} value={edit.subtitle || ''} onChange={(e) => setEdit({ ...edit, subtitle: e.target.value })} placeholder="Prize pool ₹5000 • Starts 9 PM" /></Field>
+          <Field label="Subtitle (optional)"><input className={inputCls} value={edit.subtitle || ''} onChange={(e) => setEdit({ ...edit, subtitle: e.target.value })} placeholder="Prize pool 5000 Coins • Starts 9 PM" /></Field>
           {(edit.image || edit.type === 'image') && edit.image && <img src={edit.image} alt="preview" className="w-full h-28 object-cover rounded-xl border border-[#1c2740]" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
 
           <Field label="Show this banner on" hint="Pick the page. A page with no banner shows none.">

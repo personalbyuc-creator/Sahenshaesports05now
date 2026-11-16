@@ -47,7 +47,7 @@ export async function settleChallenge(c: ChallengeItem, outcome: Outcome, note =
       if (!r.ok) return r;
       await logTx(outcome.winnerId, { id: `CHW-${c.id}`, type: 'match_win', title: `Challenge won: ${c.title}`, amount: prize, isCredit: true, referenceId: c.id });
       const loser = outcome.winnerId === c.challenger.userId ? c.opponent?.userId : c.challenger.userId;
-      await notifyUser(outcome.winnerId, 'Challenge Won! 🏆', `${c.title}: ₹${prize} added to your Winnings wallet.`, 'reward', `CHW-${c.id}`);
+      await notifyUser(outcome.winnerId, 'Challenge Won! 🏆', `${c.title}: ${prize} Coins added to your Winnings wallet.`, 'reward', `CHW-${c.id}`);
       if (loser) await notifyUser(loser, 'Challenge Result', `${c.title}: opponent was declared the winner.`, 'match', `CHL-${c.id}`);
       await update(ref(db, `challenges/${c.id}`), { status: 'COMPLETED', verifiedWinnerId: outcome.winnerId });
     } else {
@@ -60,7 +60,7 @@ export async function settleChallenge(c: ChallengeItem, outcome: Outcome, note =
         const r = await creditAlloc(uid, alloc, `chal-refund-${c.id}-${tag}`);
         if (!r.ok) return r;
         await logTx(uid, { id: `CHR-${c.id}-${tag}`, type: 'refund', title: `Challenge refund: ${c.title}`, amount: allocTotal(alloc), isCredit: true, referenceId: c.id });
-        await notifyUser(uid, 'Challenge Refund 💸', `${c.title}: ₹${allocTotal(alloc)} returned to the wallet(s) you paid from.${note ? ` (${note})` : ''}`, 'reward', `CHR-${c.id}-${tag}`);
+        await notifyUser(uid, 'Challenge Refund 💸', `${c.title}: ${allocTotal(alloc)} Coins returned to the wallet(s) you paid from.${note ? ` (${note})` : ''}`, 'reward', `CHR-${c.id}-${tag}`);
       }
       if (c.status !== 'REJECTED') await update(ref(db, `challenges/${c.id}`), { status: 'CANCELLED' });
     }

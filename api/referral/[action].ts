@@ -5,7 +5,7 @@
  *   POST /api/referral/check              Pays the REFERRER once the friend has deposited the minimum AND joined the required matches.
  *
  * Rules (editable in Admin → Settings → Referral, stored in config/referral):
- *   welcomeAmount (default ₹5)  • referrerReward (default ₹10) • minDeposit (default ₹20) • minMatches (default 1)
+ *   welcomeAmount (default 5 Coins)  • referrerReward (default 10 Coins) • minDeposit (default 20 Coins) • minMatches (default 1)
  *
  * Self-contained on purpose (no relative imports) – same reason as api/zapupi/[action].ts.
  * Needs the same Vercel environment variable: FIREBASE_SERVICE_ACCOUNT.
@@ -154,15 +154,15 @@ async function claim(uid: string, codeRaw: unknown) {
       credited = cfg.welcomeAmount;
       await logBonus(uid, 'BN-REF-WELCOME', 'referral_welcome', `Referral welcome bonus (code ${code})`, credited).catch(() => {});
       await logTx(uid, 'REF-WELCOME', `Referral welcome bonus (code ${code})`, credited).catch(() => {});
-      await notify(uid, 'REF-WELCOME', 'Welcome bonus added 🎁', `₹${credited} was added to your Bonus wallet for joining with a friend's code.`).catch(() => {});
+      await notify(uid, 'REF-WELCOME', 'Welcome bonus added 🎁', `${credited} Coins was added to your Bonus wallet for joining with a friend's code.`).catch(() => {});
     } else if (r === 'missing') {
       await db.ref(`referrals/${uid}`).remove(); // wallet not created yet – let the app retry
       return { status: 409, body: { ok: false, error: 'Your wallet is not ready yet. Please try again in a moment.' } };
     }
   }
   await db.ref(`referralStats/${referrer}/invited`).transaction((c: any) => num(c) + 1);
-  await notify(referrer, `REF-JOIN-${uid.slice(0, 8)}`, 'A friend joined with your code 👥', cfg.referrerReward > 0 ? `You will get ₹${cfg.referrerReward} when your friend deposits ₹${cfg.minDeposit}+ and joins ${cfg.minMatches} match.` : 'Thanks for inviting friends!').catch(() => {});
-  return { status: 200, body: { ok: true, welcome: credited, message: credited ? `₹${credited} added to your Bonus wallet!` : 'Referral applied.' } };
+  await notify(referrer, `REF-JOIN-${uid.slice(0, 8)}`, 'A friend joined with your code 👥', cfg.referrerReward > 0 ? `You will get ${cfg.referrerReward} Coins when your friend deposits ${cfg.minDeposit} Coins+ and joins ${cfg.minMatches} match.` : 'Thanks for inviting friends!').catch(() => {});
+  return { status: 200, body: { ok: true, welcome: credited, message: credited ? `${credited} Coins added to your Bonus wallet!` : 'Referral applied.' } };
 }
 
 /* ----------------------------------- check ----------------------------------- */
@@ -198,7 +198,7 @@ async function check(uid: string) {
     await db.ref(`referralStats/${ref.referrerUid}`).transaction((c: any) => ({ invited: num(c?.invited), rewarded: num(c?.rewarded) + 1, earned: r2(num(c?.earned) + cfg.referrerReward) }));
     await logBonus(ref.referrerUid, `BN-REF-REWARD-${uid.slice(0, 8)}`, 'referral_reward', 'Referral reward – your friend deposited and played', cfg.referrerReward).catch(() => {});
     await logTx(ref.referrerUid, `REF-REWARD-${uid.slice(0, 8)}`, 'Referral reward – your friend deposited and played', cfg.referrerReward).catch(() => {});
-    await notify(ref.referrerUid, `REF-REWARD-${uid.slice(0, 8)}`, 'Referral reward received 🎉', `₹${cfg.referrerReward} added to your Bonus wallet because your friend deposited ₹${cfg.minDeposit}+ and played a match.`).catch(() => {});
+    await notify(ref.referrerUid, `REF-REWARD-${uid.slice(0, 8)}`, 'Referral reward received 🎉', `${cfg.referrerReward} Coins added to your Bonus wallet because your friend deposited ${cfg.minDeposit} Coins+ and played a match.`).catch(() => {});
   }
   return { status: 200, body: { ok: true, state: 'rewarded' } };
 }

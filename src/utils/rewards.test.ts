@@ -48,7 +48,7 @@ test('validateWithdrawal enforces business constraints', () => {
   // Negative or zero amount
   assert.equal(validateWithdrawal(0, 100, 'upi', 'user@okaxis').valid, false);
 
-  // Minimum threshold ₹50
+  // Minimum threshold 50 Coins
   assert.equal(validateWithdrawal(40, 100, 'upi', 'user@okaxis').valid, false);
 
   // Exceeds winnings balance
@@ -105,7 +105,7 @@ test('computeFeeAllocation: no bonus pct => deposit first, then winnings', () =>
 });
 
 test('computeFeeAllocation: bonus pays at most 10%, rest deposit then winnings', () => {
-  // ₹50 entry, plenty of bonus -> ₹5 bonus + ₹45 deposit
+  // 50 Coins entry, plenty of bonus -> 5 Coins bonus + 45 Coins deposit
   assert.deepEqual(computeFeeAllocation(50, { deposit: 100, winnings: 100, bonus: 100 }, 0.1), { bonus: 5, deposit: 45, winnings: 0 });
   // not enough deposit -> remaining from winnings
   assert.deepEqual(computeFeeAllocation(50, { deposit: 20, winnings: 100, bonus: 100 }, 0.1), { bonus: 5, deposit: 20, winnings: 25 });
@@ -113,7 +113,7 @@ test('computeFeeAllocation: bonus pays at most 10%, rest deposit then winnings',
   assert.deepEqual(computeFeeAllocation(100, { deposit: 100, winnings: 0, bonus: 3 }, 0.1), { bonus: 3, deposit: 97, winnings: 0 });
   // no bonus -> deposit, then winnings
   assert.deepEqual(computeFeeAllocation(30, { deposit: 10, winnings: 50, bonus: 0 }, 0.1), { bonus: 0, deposit: 10, winnings: 20 });
-  // ₹5 entry: 10% = ₹0.5
+  // 5 Coins entry: 10% = 0.5 Coins
   assert.deepEqual(computeFeeAllocation(5, { deposit: 10, winnings: 0, bonus: 10 }, 0.1), { bonus: 0.5, deposit: 4.5, winnings: 0 });
   // cannot afford (bonus cannot cover more than 10%)
   assert.equal(computeFeeAllocation(100, { deposit: 0, winnings: 0, bonus: 100 }, 0.1), null);
@@ -134,7 +134,7 @@ test('VIP: no fee on instant withdrawal and lower minimum', () => {
 });
 
 
-test('wheel: 50% No Luck, ₹1-₹4, 1% mega jackpot of ₹7', () => {
+test('wheel: 50% No Luck, 1 Coins-4, Coins 1% mega jackpot of 7 Coins', () => {
   const pct = (f: (x: (typeof WHEEL_SEGMENTS)[number]) => boolean) => WHEEL_SEGMENTS.filter(f).reduce((a, x) => a + x.weight, 0);
   assert.equal(pct((x) => x.type === 'no_luck'), 50);
   assert.equal(pct((x) => x.type === 'mega_jackpot'), 1);

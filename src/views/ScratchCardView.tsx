@@ -4,6 +4,7 @@ import { Gift, Sparkles, Award } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
 import { sound } from '../utils/sound';
+import { Coin } from '../components/Coin';
 
 export const ScratchCardView: React.FC = () => {
   const {
@@ -56,7 +57,7 @@ export const ScratchCardView: React.FC = () => {
             Scratch Card
           </h1>
           <p className="text-[11px] leading-relaxed text-slate-300 max-w-xs mx-auto">
-            Earn 1 free scratch card for every 7 matches (₹5 or more entry fee) you play whose results are declared. Just joining a match doesn't count — the match result must be declared. Cancelled matches don't count. Coins you win are credited to your Bonus Balance!
+            Earn 1 free scratch card for every 7 matches (5 Coins or more entry fee) you play whose results are declared. Just joining a match doesn't count — the match result must be declared. Cancelled matches don't count. Coins you win are credited to your Bonus Balance!
           </p>
         </div>
 
@@ -106,13 +107,13 @@ export const ScratchCardView: React.FC = () => {
           {revealedPrize && !isRevealing ? (
             <div className="animate-in fade-in zoom-in duration-300 flex flex-col items-center">
               <div className="w-16 h-16 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center mb-2">
-                <span className="text-2xl font-black text-emerald-400">₹{revealedPrize}</span>
+                <span className="text-2xl font-black text-emerald-400"><Coin />{revealedPrize}</span>
               </div>
               <span className="font-heading font-bold text-lg text-slate-100">
                 Congratulations!
               </span>
               <p className="text-xs text-emerald-400 mt-1">
-                Won ₹{revealedPrize} Deposit Cash!
+                Won <Coin />{revealedPrize} Deposit Cash!
               </p>
             </div>
           ) : (
@@ -166,7 +167,7 @@ export const ScratchCardView: React.FC = () => {
                 Lucky Winner!
               </span>
               <h3 className="font-heading font-black text-2xl text-slate-100 mt-1">
-                Won ₹{revealedPrize} Cash!
+                Won <Coin />{revealedPrize} Cash!
               </h3>
               <p className="text-xs text-slate-300 mt-1">
                 Credited to your Bonus wallet. It pays part of your tournament entry fee!

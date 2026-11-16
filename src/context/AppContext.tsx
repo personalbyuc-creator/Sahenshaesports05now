@@ -229,8 +229,8 @@ export const DEFAULT_GAMES: GameDoc[] = [
 ];
 
 export const DEFAULT_BANNERS: BannerItem[] = [
-  { id: 'default-win', type: 'text', title: 'Play • Compete • Win', subtitle: 'Join daily Free Fire tournaments and win real cash prizes every day.', theme: 'emerald', linkType: 'screen', linkValue: 'home', active: true, order: 0 },
-  { id: 'default-refer', type: 'text', title: 'Refer & Earn', subtitle: 'Invite friends – they get ₹5 on joining, you get rewarded when they play.', theme: 'cyan', linkType: 'screen', linkValue: 'refer_earn', active: true, order: 1 },
+  { id: 'default-win', type: 'text', title: 'Play • Compete • Win', subtitle: 'Join daily Free Fire tournaments and win coin rewards every day.', theme: 'emerald', linkType: 'screen', linkValue: 'home', active: true, order: 0 },
+  { id: 'default-refer', type: 'text', title: 'Refer & Earn', subtitle: 'Invite friends – they get 5 Coins on joining, you get rewarded when they play.', theme: 'cyan', linkType: 'screen', linkValue: 'refer_earn', active: true, order: 1 },
 ];
 
 export const DEFAULT_PRODUCTS: ProductItem[] = [
@@ -468,7 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         clearPendingReferral();
       }
       const bonus = await claimSignupBonus();
-      if (bonus.ok && bonus.state === 'credited') info += ` 🎁 ${bonus.message || `₹${bonus.amount} signup bonus added.`}`;
+      if (bonus.ok && bonus.state === 'credited') info += ` 🎁 ${bonus.message || `${bonus.amount} Coins signup bonus added.`}`;
       return { ok: true, info };
     } catch (e) {
       return { ok: false, error: friendlyAuthError(e) };
@@ -924,7 +924,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const key = makeId('scr');
     const r = await applyReward(uid, key, { bonus: amount }, 'scratch');
     if (!r.ok) throw new Error(r.error);
-    await logTx(uid, { id: key.toUpperCase(), type: 'scratch_win', title: `Scratch Card: Won ₹${amount} (Bonus)`, amount, isCredit: true, referenceId: 'SCRATCH-CARD' });
+    await logTx(uid, { id: key.toUpperCase(), type: 'scratch_win', title: `Scratch Card: Won ${amount} Coins (Bonus)`, amount, isCredit: true, referenceId: 'SCRATCH-CARD' });
     await logBonus(uid, { id: `BN-${key.toUpperCase()}`, kind: 'credit', source: 'scratch', amount, title: 'Scratch Card prize' });
     return { amount, type: 'deposit' };
   };
@@ -1026,25 +1026,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           reply = 'Direct admin support is a VIP benefit. Tell me your problem here and I will try to help, or upgrade to VIP from Profile → VIP Membership to chat with the admin team directly.';
         }
       } else if (has(/\bbonus\b/)) {
-        reply = `Bonus is free money: signup bonus (₹${bonusConfig.signupAmount}), referral rewards, promo codes and Spin/Scratch prizes. In a tournament, Bonus pays up to ${bonusConfig.matchPct}% of the entry fee, the rest is taken from Deposit, then Winnings. Open Wallet → Bonus to see your balance and history. Bonus cannot be withdrawn.`;
+        reply = `Bonus is free money: signup bonus (${bonusConfig.signupAmount} Coins), referral rewards, promo codes and Spin/Scratch prizes. In a tournament, Bonus pays up to ${bonusConfig.matchPct}% of the entry fee, the rest is taken from Deposit, then Winnings. Open Wallet → Bonus to see your balance and history. Bonus cannot be withdrawn.`;
       } else if (has(/\b(vip|membership|premium)\b/)) {
-        reply = `VIP pass: Weekly ₹${vipConfig.weeklyPrice} (${vipConfig.weeklyDays} days) or Monthly ₹${vipConfig.monthlyPrice} (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown, Neon Gold theme and direct admin support. Open Profile → VIP Membership to buy.`;
+        reply = `VIP pass: Weekly ${vipConfig.weeklyPrice} Coins (${vipConfig.weeklyDays} days) or Monthly ${vipConfig.monthlyPrice} Coins (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown, Neon Gold theme and direct admin support. Open Profile → VIP Membership to buy.`;
       } else if (has(/\b(spin|ticket|wheel)\b/)) {
-        reply = 'You earn 1 free spin for every 5 matches (₹10 or more entry fee) whose results are declared. Spin winnings (₹1 to ₹4, or No Luck) are credited to your Bonus wallet. There is also a 1% chance of the ₹7 Mega Jackpot!';
+        reply = 'You earn 1 free spin for every 5 matches (10 Coins or more entry fee) whose results are declared. Spin winnings (1 Coins to 4, Coins or No Luck) are credited to your Bonus wallet. There is also a 1% chance of the 7 Coins Mega Jackpot!';
       } else if (has(/\b(scratch|card)\b/)) {
-        reply = 'You earn 1 free scratch card for every 7 matches (₹5 or more entry fee) whose results are declared. Prizes (₹1 to ₹3) are credited to your Bonus wallet.';
+        reply = 'You earn 1 free scratch card for every 7 matches (5 Coins or more entry fee) whose results are declared. Prizes (1 Coins to 3 Coins) are credited to your Bonus wallet.';
       } else if (has(/\b(refund|cancel|cancelled|canceled)\b/)) {
         reply = 'If a match is cancelled, your full entry fee is refunded automatically to the same wallets you paid from (Bonus → Bonus, Deposit → Deposit, Winnings → Winnings). Check Wallet → History.';
       } else if (has(/\b(deposit|add money|add cash|add balance|jama)\b/)) {
         reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
       } else if (has(/\b(withdraw|withdrawal|payout|nikal)/)) {
-        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ₹${vip.active ? 40 : 50}${vip.active ? ' (VIP)' : ' (₹40 for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a ${withdrawalConfig.instantTaxPercent}% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
+        reply = `You can withdraw your Winnings from the Wallet tab. Minimum withdrawal is ${vip.active ? 40 : 50} Coins${vip.active ? ' (VIP)' : ' (40 Coins for VIP)'}. Standard payouts are free of tax and take 4-6 hours (max 24 hours); Instant payouts take 1-2 hours and have a ${withdrawalConfig.instantTaxPercent}% tax (no tax for VIP). For bank payouts you also need your IFSC code.`;
       } else if (has(/\b(room|password|roomid|room id)\b/)) {
         reply = 'Room ID & Password appear inside your joined match card (and in Notifications) once the admin releases them, usually 10-15 minutes before start. Only joined players can see them.';
       } else if (has(/\b(refer|referral|invite)\b/)) {
-        reply = `Your invite code is "${user?.inviteCode || ''}". Your friend gets ₹${referralConfig.welcomeAmount} bonus on joining, you get ₹${referralConfig.referrerReward} bonus after they deposit ₹${referralConfig.minDeposit}+ and play.`;
+        reply = `Your invite code is "${user?.inviteCode || ''}". Your friend gets ${referralConfig.welcomeAmount} Coins bonus on joining, you get ${referralConfig.referrerReward} Coins bonus after they deposit ${referralConfig.minDeposit} Coins+ and play.`;
       } else if (has(/\b(balance|wallet)\b/)) {
-        reply = `Your wallet: Deposit ₹${depositBalance}, Winnings ₹${winningsBalance}, Bonus ₹${bonusBalance}. You have ${spinTickets} spin ticket(s) and ${scratchCards} scratch card(s).`;
+        reply = `Your wallet: Deposit ${depositBalance} Coins, Winnings ${winningsBalance} Coins, Bonus ${bonusBalance} Coins. You have ${spinTickets} spin ticket(s) and ${scratchCards} scratch card(s).`;
       } else if (has(/^(hi+|hello+|hey+|namaste|salam|hlo|helo)\b/)) {
         reply = 'Hello! 👋 Ask me about matches, deposits, withdrawals, bonus, VIP, refunds or referrals.';
       }

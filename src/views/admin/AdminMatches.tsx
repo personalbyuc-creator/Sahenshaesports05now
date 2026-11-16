@@ -25,6 +25,7 @@ import { scheduleLabel, toLocalInput, fromLocalInput, r2, num, toList } from '..
 import { DEFAULT_RULES } from '../MatchDetailView';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
+import { Coin } from '../../components/Coin';
 
 const statusBadge = (m: Match) => {
   if ((m as any).cancelling) return <Badge color="red">Refunding…</Badge>;
@@ -128,17 +129,17 @@ const MatchForm: React.FC<{ match?: Match; copyOf?: Match; allowed?: string[]; o
               <option>TPP</option><option>FPP</option>
             </select>
           </Field>
-          <Field label="Entry fee ₹" hint={locked ? 'Locked: players already joined' : undefined}>
+          <Field label="Entry fee (Coins)" hint={locked ? 'Locked: players already joined' : undefined}>
             <NumInput  min="0" disabled={locked} className={inputCls} value={f.entryFee} onChange={(e) => set({ entryFee: Number(e.target.value) })} />
           </Field>
-          <Field label="Per kill ₹"><NumInput  min="0" className={inputCls} value={f.perKill} onChange={(e) => set({ perKill: Number(e.target.value) })} /></Field>
-          <Field label="Total prize pool ₹"><NumInput  min="0" className={inputCls} value={f.totalPrize} onChange={(e) => set({ totalPrize: Number(e.target.value) })} /></Field>
+          <Field label="Per kill (Coins)"><NumInput  min="0" className={inputCls} value={f.perKill} onChange={(e) => set({ perKill: Number(e.target.value) })} /></Field>
+          <Field label="Total prize pool (Coins)"><NumInput  min="0" className={inputCls} value={f.totalPrize} onChange={(e) => set({ totalPrize: Number(e.target.value) })} /></Field>
           <Field label="Total slots"><NumInput  min="1" className={inputCls} value={f.totalSlots} onChange={(e) => set({ totalSlots: Number(e.target.value) })} /></Field>
         </div>
         <Field label="Start date & time">
           <input type="datetime-local" required className={inputCls} value={f.startText} onChange={(e) => set({ startText: e.target.value })} />
         </Field>
-        <Field label="Rank prizes ₹ (1st, 2nd, 3rd…)" hint="Comma separated, e.g. 200,100,50. Used to auto-fill the result sheet.">
+        <Field label="Rank prizes (Coins) (1st, 2nd, 3rd…)" hint="Comma separated, e.g. 200,100,50. Used to auto-fill the result sheet.">
           <input className={inputCls} value={f.rankText} onChange={(e) => set({ rankText: e.target.value })} placeholder="200,100,50" />
         </Field>
         {games.length === 0 && <p className="text-[11px] text-amber-300">No category available – create one in the Categories tab first.</p>}
@@ -188,7 +189,7 @@ const ResultSheet: React.FC<{ match: Match; players: MatchParticipant[]; onClose
     if (editMode) {
       const changes = diffResults(saved || [], payload);
       if (changes.length === 0) return onDone('Nothing changed in the prizes.', true);
-      const lines = changes.map((c) => `• ${c.name}: ₹${c.oldPrize} → ₹${c.newPrize} (${c.delta > 0 ? '+' : ''}₹${c.delta})`).join('\n');
+      const lines = changes.map((c) => `• ${c.name}: ${c.oldPrize} Coins → ${c.newPrize} Coins (${c.delta > 0 ? '+' : ''}${c.delta} Coins)`).join('\n');
       if (!(await askConfirm(`Correct the result?\n\n${lines}\n\nOld prize is taken out and the new prize is put in – nobody gets paid twice.`))) return;
       setBusy(true);
       const res = await adminEditResults(match, payload);
@@ -199,12 +200,12 @@ const ResultSheet: React.FC<{ match: Match; players: MatchParticipant[]; onClose
       } else onDone(`Some corrections failed – press again to retry (no one is changed twice):\n${res.errors.join('\n')}`, true);
       return;
     }
-    if (!(await askConfirm(`Pay ₹${r2(total)} to ${rows.filter((r) => num(r.prizeText) > 0).length} player(s) and close this match?`))) return;
+    if (!(await askConfirm(`Pay ${r2(total)} Coins to ${rows.filter((r) => num(r.prizeText) > 0).length} player(s) and close this match?`))) return;
     setBusy(true);
     const res: BulkResult = await adminDeclareResults(match, payload);
     setBusy(false);
     if (res.ok) {
-      onDone(`Results declared. ₹${res.amount} credited to winners. Spin/Scratch progress counted.`);
+      onDone(`Results declared. ${res.amount} Coins credited to winners. Spin/Scratch progress counted.`);
       onClose();
     } else onDone(`Some payouts failed – press "Declare" again to retry (no one is paid twice):\n${res.errors.join('\n')}`, true);
   };
@@ -213,7 +214,7 @@ const ResultSheet: React.FC<{ match: Match; players: MatchParticipant[]; onClose
     <Modal title={`${editMode ? 'Edit Results' : 'Declare Results'} • ${match.title}`} onClose={onClose} wide>
       {editMode && <p className="text-[11px] text-cyan-300 bg-cyan-950/30 border border-cyan-500/30 rounded-xl p-2">Fixing a mistake? Change rank / kills / prize. For every changed player the OLD prize is removed and the NEW prize added, so the final balance is exactly right.</p>}
       {locked && <p className="text-[11px] text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-xl p-2">A prize sheet was already saved – retrying will use exactly that sheet, so nobody is paid twice.</p>}
-      <p className="text-[11px] text-slate-400">Enter each player's rank and kills. Prize = kills × ₹{match.perKill} + rank prize (editable). Credited to the <b>Winnings</b> wallet.</p>
+      <p className="text-[11px] text-slate-400">Enter each player's rank and kills. Prize = kills × <Coin />{match.perKill} + rank prize (editable). Credited to the <b>Winnings</b> wallet.</p>
       <div className="space-y-2">
         {rows.map((r, i) => (
           <div key={r.p.uid} className="bg-[#050c0a] border border-slate-800 rounded-xl p-2.5 space-y-2">
@@ -221,13 +222,13 @@ const ResultSheet: React.FC<{ match: Match; players: MatchParticipant[]; onClose
             <div className="grid grid-cols-3 gap-2">
               <Field label="Rank"><NumInput  min="0" disabled={locked} className={inputCls} value={r.rank || ''} onChange={(e) => update(i, { rank: num(e.target.value) })} /></Field>
               <Field label="Kills"><NumInput  min="0" disabled={locked} className={inputCls} value={r.kills || ''} onChange={(e) => update(i, { kills: num(e.target.value) })} /></Field>
-              <Field label="Prize ₹"><NumInput  min="0" disabled={locked} className={`${inputCls} text-emerald-300 font-bold`} value={r.prizeText} onChange={(e) => update(i, { prizeText: e.target.value, auto: false })} /></Field>
+              <Field label="Prize (Coins)"><NumInput  min="0" disabled={locked} className={`${inputCls} text-emerald-300 font-bold`} value={r.prizeText} onChange={(e) => update(i, { prizeText: e.target.value, auto: false })} /></Field>
             </div>
           </div>
         ))}
       </div>
       <div className={`flex justify-between text-xs font-bold px-1 ${over ? 'text-red-400' : 'text-slate-300'}`}>
-        <span>Total payout</span><span className="font-mono">₹{r2(total)} / pool ₹{match.totalPrize}</span>
+        <span>Total payout</span><span className="font-mono"><Coin />{r2(total)} / pool <Coin />{match.totalPrize}</span>
       </div>
       {over && <p className="text-[11px] text-red-300">Payout is higher than the prize pool – double check before paying.</p>}
       <Btn full onClick={submit} disabled={busy || rows.length === 0}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}<Trophy className="w-4 h-4" /> {editMode ? 'Save corrected result' : 'Declare & Pay Winners'}</Btn>
@@ -271,12 +272,12 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
     if (!await askConfirm(`Cancel "${match.title}" and refund ${active.filter((p) => p.status !== 'settled').length} player(s)? Each player gets back exactly what they paid, into the same wallets.`)) return;
     run('cancel', async () => {
       const r = await adminCancelMatch(match, reason);
-      r.ok ? notify(`Match cancelled. ${r.refunded}/${r.total} players refunded (₹${r.amount} total).`) : notify(`Refund incomplete (${r.refunded}/${r.total}). Press Cancel again to retry – nobody is refunded twice.\n${r.errors.join('\n')}`, true);
+      r.ok ? notify(`Match cancelled. ${r.refunded}/${r.total} players refunded (${r.amount} Coins total).`) : notify(`Refund incomplete (${r.refunded}/${r.total}). Press Cancel again to retry – nobody is refunded twice.\n${r.errors.join('\n')}`, true);
     });
   };
   const removePlayer = async (p: MatchParticipant) => {
-    if (!await askConfirm(`Refund ₹${(p as any).fee ?? match.entryFee} to ${p.inGameName} and remove them from the match?`)) return;
-    run(`rm-${p.uid}`, async () => { const r = await adminRemovePlayer(match, p, reason || 'Removed by admin'); r.ok ? notify(`${p.inGameName} refunded ₹${r.amount}.`) : notify(r.error || 'Error', true); });
+    if (!await askConfirm(`Refund ${(p as any).fee ?? match.entryFee} Coins to ${p.inGameName} and remove them from the match?`)) return;
+    run(`rm-${p.uid}`, async () => { const r = await adminRemovePlayer(match, p, reason || 'Removed by admin'); r.ok ? notify(`${p.inGameName} refunded ${r.amount} Coins.`) : notify(r.error || 'Error', true); });
   };
   const del = async () => {
     if (!await askConfirm('Delete this match permanently?')) return;
@@ -291,7 +292,7 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
         <Badge color="slate">{scheduleLabel(match.startAt, match.scheduleTime)}</Badge>
       </div>
       <div className="grid grid-cols-4 gap-1.5 text-center">
-        {[['Entry', `₹${match.entryFee}`], ['Slots', `${match.filledSlots}/${match.totalSlots}`], ['Pool', `₹${match.totalPrize}`], ['Collected', `₹${r2(joined.length * match.entryFee)}`]].map(([a, b]) => (
+        {[['Entry', `${match.entryFee} Coins`], ['Slots', `${match.filledSlots}/${match.totalSlots}`], ['Pool', `${match.totalPrize} Coins`], ['Collected', `${r2(joined.length * match.entryFee)} Coins`]].map(([a, b]) => (
           <div key={a} className="bg-[#050c0a] border border-slate-800 rounded-xl py-1.5"><span className="text-[9px] text-slate-400 uppercase block">{a}</span><span className="text-xs font-black font-mono text-slate-100">{b}</span></div>
         ))}
       </div>
@@ -355,9 +356,9 @@ const MatchManager: React.FC<{ matchId: string; onClose: () => void; notify: (m:
                 <div className="flex-1 min-w-0">
                   <span className="font-bold text-slate-100 block truncate">{(p as any).slots?.length || (p as any).slot ? <span className="text-emerald-300 mr-1.5">[S{((p as any).slots?.length ? (p as any).slots : [(p as any).slot]).join(',')}]</span> : null}{p.inGameName}</span>
                   {(p as any).slotNames && Object.keys((p as any).slotNames).length > 1 && <span className="text-[10px] text-cyan-300 block break-words">{((p as any).slots || []).map((n: number) => `S${n}: ${(p as any).slotNames[`s${n}`] || '-'}`).join(' • ')}</span>}
-                  <span className="text-[10px] text-slate-500 block truncate">{p.name}{p.paid ? ` • paid ${[p.paid.deposit && `₹${p.paid.deposit} deposit`, p.paid.winnings && `₹${p.paid.winnings} winnings`, p.paid.bonus && `₹${p.paid.bonus} old bonus`].filter(Boolean).join(' + ')}` : ''}</span>
+                  <span className="text-[10px] text-slate-500 block truncate">{p.name}{p.paid ? ` • paid ${[p.paid.deposit && `${p.paid.deposit} Coins deposit`, p.paid.winnings && `${p.paid.winnings} Coins winnings`, p.paid.bonus && `${p.paid.bonus} Coins old bonus`].filter(Boolean).join(' + ')}` : ''}</span>
                 </div>
-                {p.status === 'settled' ? <Badge color="purple">{p.prize ? `₹${p.prize}` : 'done'}</Badge>
+                {p.status === 'settled' ? <Badge color="purple">{p.prize ? `${p.prize} Coins` : 'done'}</Badge>
                   : p.status === 'refunded' ? <Badge color="slate">Refunded</Badge>
                   : p.status === 'joining' ? <Badge color="amber">Unpaid?</Badge>
                   : <Badge color="green">Joined</Badge>}
@@ -489,7 +490,7 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
             {statusBadge(m)}
           </div>
           <div className="flex items-center gap-3 text-[11px] text-slate-400">
-            <span>₹{m.entryFee} entry</span><span>•</span><span>{m.filledSlots}/{m.totalSlots} joined</span><span>•</span><span>₹{m.totalPrize} pool</span>
+            <span><Coin />{m.entryFee} entry</span><span>•</span><span>{m.filledSlots}/{m.totalSlots} joined</span><span>•</span><span><Coin />{m.totalPrize} pool</span>
             {m.roomReleased && <span className="text-emerald-400 font-bold">🔑 room out</span>}
           </div>
           <div className="flex gap-2">

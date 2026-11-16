@@ -6,6 +6,7 @@ import { formatTs } from '../utils/format';
 import { NumInput } from '../components/NumInput';
 import { minWithdrawalFor, calculateWithdrawalFee } from '../utils/rewards';
 import type { PromoQuote } from '../types';
+import { Coin } from '../components/Coin';
 
 export const WalletView: React.FC = () => {
   const {
@@ -80,7 +81,7 @@ export const WalletView: React.FC = () => {
       return setDepPromoMsg({ text: q.message || 'Invalid promo code.', error: true });
     }
     setDepQuote({ ...q, forAmount: depositAmount });
-    setDepPromoMsg({ text: q.mode === 'extra' ? `✅ Promo applied: you pay ₹${q.pay} and get ₹${q.credit}` : `✅ Promo applied: you pay only ₹${q.pay} and get ₹${q.credit}` });
+    setDepPromoMsg({ text: q.mode === 'extra' ? `✅ Promo applied: you pay ${q.pay} Coins and get ${q.credit} Coins` : `✅ Promo applied: you pay only ${q.pay} Coins and get ${q.credit} Coins` });
   };
 
   const applyWithdrawPromo = async () => {
@@ -95,7 +96,7 @@ export const WalletView: React.FC = () => {
       return setWdPromoMsg({ text: q.message || 'Invalid promo code.', error: true });
     }
     setWdQuote({ ...q, forAmount: withdrawAmount, forInstant: isInstantWithdraw });
-    setWdPromoMsg({ text: q.mode === 'extra' ? `✅ Promo applied: you get ₹${q.benefit} extra → ₹${q.net} total` : `✅ Promo applied: tax ₹${q.fee} • you get ₹${q.net}` });
+    setWdPromoMsg({ text: q.mode === 'extra' ? `✅ Promo applied: you get ${q.benefit} Coins extra → ${q.net} Coins total` : `✅ Promo applied: tax ${q.fee} Coins • you get ${q.net} Coins` });
   };
 
   // a quote only counts while the amount (and instant switch) are the same as when it was checked
@@ -201,8 +202,8 @@ export const WalletView: React.FC = () => {
             <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
               AVAILABLE BALANCE
             </span>
-            <div className="flex items-baseline gap-1 mt-0.5">
-              <span className="text-sm font-bold text-slate-300">₹</span>
+            <div className="flex items-center gap-1 mt-0.5">
+              <Coin size={30} />
               <span className="font-cyber font-black text-3xl text-slate-100 tracking-tight">
                 {totalBalance.toFixed(2)}
               </span>
@@ -222,7 +223,7 @@ export const WalletView: React.FC = () => {
               DEPOSIT
             </span>
             <span className="font-cyber font-bold text-sm text-slate-100 block mt-0.5">
-              <span className="font-sans">₹</span>{depositBalance.toFixed(2)}
+              <Coin />{depositBalance.toFixed(2)}
             </span>
           </div>
 
@@ -231,7 +232,7 @@ export const WalletView: React.FC = () => {
               WINNINGS
             </span>
             <span className="font-cyber font-bold text-sm text-emerald-400 block mt-0.5">
-              <span className="font-sans">₹</span>{winningsBalance.toFixed(2)}
+              <Coin />{winningsBalance.toFixed(2)}
             </span>
           </div>
 
@@ -240,7 +241,7 @@ export const WalletView: React.FC = () => {
               BONUS
             </span>
             <span className="font-cyber font-bold text-sm text-amber-300 block mt-0.5">
-              <span className="font-sans">₹</span>{bonusBalance.toFixed(2)}
+              <Coin />{bonusBalance.toFixed(2)}
             </span>
           </button>
         </div>
@@ -319,7 +320,7 @@ export const WalletView: React.FC = () => {
           {pendingOnline.map((o) => (
             <div key={o.id} className="bg-amber-950/20 border border-amber-500/30 rounded-xl p-3 flex justify-between items-center gap-2 text-xs">
               <div className="min-w-0">
-                <span className="font-semibold text-amber-200 block">Deposit ₹{o.amount}</span>
+                <span className="font-semibold text-amber-200 block">Deposit <Coin />{o.amount}</span>
                 <span className="text-[10px] text-slate-400">{formatTs(o.createdAt)} • paid already? tap Check</span>
               </div>
               <button
@@ -341,7 +342,7 @@ export const WalletView: React.FC = () => {
           {deposits.filter((d) => d.status === 'pending').map((d) => (
             <div key={d.id} className="bg-amber-950/20 border border-amber-500/30 rounded-xl p-3 flex justify-between text-xs">
               <div>
-                <span className="font-semibold text-amber-200 block">Deposit ₹{d.amount}</span>
+                <span className="font-semibold text-amber-200 block">Deposit <Coin />{d.amount}</span>
                 <span className="text-[10px] text-slate-400">UTR {d.utr} • {formatTs(d.createdAt)}</span>
               </div>
               <span className="text-[10px] font-bold text-amber-400 uppercase self-center">Verifying</span>
@@ -350,7 +351,7 @@ export const WalletView: React.FC = () => {
           {withdrawals.filter((w) => w.status === 'pending').map((w) => (
             <div key={w.id} className="bg-cyan-950/20 border border-cyan-500/30 rounded-xl p-3 flex justify-between text-xs">
               <div>
-                <span className="font-semibold text-cyan-200 block">Withdrawal ₹{w.amount} → {w.address}</span>
+                <span className="font-semibold text-cyan-200 block">Withdrawal <Coin />{w.amount} → {w.address}</span>
                 <span className="text-[10px] text-slate-400">{formatTs(w.createdAt)} • {w.isInstant ? 'Instant' : 'Standard'}</span>
               </div>
               <span className="text-[10px] font-bold text-cyan-400 uppercase self-center">Processing</span>
@@ -409,7 +410,7 @@ export const WalletView: React.FC = () => {
                     txn.isCredit ? 'text-emerald-400' : 'text-slate-300'
                   }`}
                 >
-                  {txn.isCredit ? '+' : '-'}<span className="font-sans">₹</span>{txn.amount}
+                  {txn.isCredit ? '+' : '-'}<Coin />{txn.amount}
                 </span>
                 <span className="text-[9px] text-emerald-500 block uppercase font-bold">
                   {txn.status}
@@ -450,7 +451,7 @@ export const WalletView: React.FC = () => {
                       : 'bg-[#050c0a] border-slate-800 text-slate-300'
                   }`}
                 >
-                  ₹{amt}
+                  <Coin />{amt}
                 </button>
               ))}
             </div>
@@ -462,7 +463,7 @@ export const WalletView: React.FC = () => {
                 </div>
               )}
               <div>
-                <label className="text-[11px] font-bold text-slate-400 block mb-1">AMOUNT (₹)</label>
+                <label className="text-[11px] font-bold text-slate-400 block mb-1">AMOUNT (Coins)</label>
                 <NumInput
                   
                   min="10"
@@ -476,7 +477,7 @@ export const WalletView: React.FC = () => {
               {vipActive && vipConfig.depositBonusPct > 0 && (
                 <div className="rounded-xl border border-yellow-400/50 bg-yellow-500/10 px-3 py-2 text-[11px] font-semibold text-yellow-200">
                   👑 VIP bonus: +{vipConfig.depositBonusPct}% extra on this deposit
-                  {depositAmount >= 10 ? ` = +₹${Math.round(depositAmount * vipConfig.depositBonusPct) / 100} added to your Deposit wallet` : ''}
+                  {depositAmount >= 10 ? ` = +${Math.round(depositAmount * vipConfig.depositBonusPct) / 100} Coins added to your Deposit wallet` : ''}
                 </div>
               )}
 
@@ -511,7 +512,7 @@ export const WalletView: React.FC = () => {
               <div className="bg-[#050c0a] border border-emerald-500/30 rounded-xl p-3 space-y-1">
                 <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider block">Instant UPI payment</span>
                 <p className="text-[11px] text-slate-400 leading-snug">
-                  Tap Pay → pay with any UPI app on the secure page → you come back here and ₹{depQuoteOk ? depQuote!.credit : depositAmount || 0} is added to your
+                  Tap Pay → pay with any UPI app on the secure page → you come back here and <Coin />{depQuoteOk ? depQuote!.credit : depositAmount || 0} is added to your
                   Deposit wallet automatically. No UTR needed.
                 </p>
               </div>
@@ -521,7 +522,7 @@ export const WalletView: React.FC = () => {
                 disabled={busy || !(depositAmount >= 10 && depositAmount <= 50000)}
                 className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] disabled:opacity-60 text-slate-950 font-bold py-3 rounded-xl text-sm uppercase tracking-wider active:scale-95 shadow-[0_0_15px_rgba(16,229,165,0.4)]"
               >
-                {busy ? 'Opening payment…' : `Pay ₹${depQuoteOk ? depQuote!.pay : depositAmount || 0}${depQuoteOk && depQuote!.mode === 'discount' ? ` (you get ₹${depQuote!.credit})` : depQuoteOk ? ` (you get ₹${depQuote!.credit})` : ''}`}
+                {busy ? 'Opening payment…' : `Pay ${depQuoteOk ? depQuote!.pay : depositAmount || 0} Coins${depQuoteOk && depQuote!.mode === 'discount' ? ` (you get ${depQuote!.credit} Coins)` : depQuoteOk ? ` (you get ${depQuote!.credit} Coins)` : ''}`}
               </button>
 
               {gatewayUrl && (
@@ -558,7 +559,7 @@ export const WalletView: React.FC = () => {
 
             <div className="bg-[#050c0a] p-3 rounded-xl border border-slate-800 text-xs flex justify-between">
               <span className="text-slate-400">Available Winnings:</span>
-              <span className="font-bold text-emerald-400 font-mono">₹{winningsBalance.toFixed(2)}</span>
+              <span className="font-bold text-emerald-400 font-mono"><Coin />{winningsBalance.toFixed(2)}</span>
             </div>
 
             {withdrawMsg && (
@@ -576,7 +577,7 @@ export const WalletView: React.FC = () => {
             <form onSubmit={handleWithdrawSubmit} className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
-                  AMOUNT TO WITHDRAW (₹) (Min ₹{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''})
+                  AMOUNT TO WITHDRAW (Coins) (Min <Coin />{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''})
                 </label>
                 <NumInput
                   
@@ -711,16 +712,16 @@ export const WalletView: React.FC = () => {
                     <span className="font-bold text-yellow-300 font-mono">
                       {(() => {
                         const c = calculateWithdrawalFee(withdrawAmount, true, true, withdrawalConfig.instantTaxPercent, vipConfig.taxDiscountPct);
-                        return c.fee > 0 ? `👑 VIP ${c.ratePercent}% (₹${c.fee.toFixed(2)}) • You get ₹${c.netAmount.toFixed(2)}` : '₹0 (👑 VIP – no tax)';
+                        return c.fee > 0 ? `👑 VIP ${c.ratePercent}% (${c.fee.toFixed(2)} Coins) • You get ${c.netAmount.toFixed(2)} Coins` : '0 Coins (👑 VIP – no tax)';
                       })()}
                     </span>
                   ) : isInstantWithdraw ? (
                     <span className="font-bold text-amber-400 font-mono">
-                      {calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).ratePercent}% (₹{calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).fee.toFixed(2)}) • You get ₹{calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).netAmount.toFixed(2)}
+                      {calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).ratePercent}% (<Coin />{calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).fee.toFixed(2)}) • You get <Coin />{calculateWithdrawalFee(withdrawAmount, true, false, withdrawalConfig.instantTaxPercent).netAmount.toFixed(2)}
                     </span>
                   ) : (
                     <span className="font-bold text-emerald-400 font-mono">
-                      ₹0 tax • Standard 4-6 hrs (max 24 hrs)
+                      0 Coins tax • Standard 4-6 hrs (max 24 hrs)
                     </span>
                   )}
                 </div>
@@ -762,7 +763,7 @@ export const WalletView: React.FC = () => {
                   type="submit"
                   className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold py-3 rounded-xl text-sm uppercase tracking-wider active:scale-95 shadow-[0_0_15px_rgba(16,229,165,0.4)]"
                 >
-                  {busy ? "Processing…" : `Confirm Withdrawal of ₹${withdrawAmount}`}
+                  {busy ? "Processing…" : `Confirm Withdrawal of ${withdrawAmount} Coins`}
                 </button>
               </div>
             </form>

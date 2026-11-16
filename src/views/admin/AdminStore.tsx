@@ -8,6 +8,7 @@ import { makeId, safeExternalUrl, siteName } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
 import { ImageInput } from '../../components/ImageInput';
+import { Coin } from '../../components/Coin';
 
 export const AdminStore: React.FC = () => {
   const { products } = useApp();
@@ -27,7 +28,7 @@ export const AdminStore: React.FC = () => {
   );
 
   const setStatus = async (o: ProductOrder, s: ProductOrder['status']) => {
-    if (s === 'CANCELLED' && !await askConfirm(`Cancel and refund ₹${o.productPrice} to ${o.userName}?`)) return;
+    if (s === 'CANCELLED' && !await askConfirm(`Cancel and refund ${o.productPrice} Coins to ${o.userName}?`)) return;
     setBusy(o.id);
     const r = await adminSetOrderStatus(o, s);
     setBusy(null);
@@ -71,7 +72,7 @@ export const AdminStore: React.FC = () => {
       {sub === 'orders' && (shownOrders.length === 0 ? <Empty text={orders.length === 0 ? 'No store orders yet.' : 'No order matches your search.'} /> : shownOrders.map((o) => (
         <Card key={o.id} className="space-y-2" tone={o.status === 'PROCESSING' ? 'warn' : 'default'}>
           <div className="flex justify-between items-start gap-2">
-            <div className="min-w-0"><span className="text-[10px] font-mono text-cyan-400">{o.id} • {o.createdAt}</span><h4 className="font-bold text-sm text-slate-100">{o.productTitle}</h4><span className="text-xs font-mono font-bold text-emerald-400">₹{o.productPrice}</span></div>
+            <div className="min-w-0"><span className="text-[10px] font-mono text-cyan-400">{o.id} • {o.createdAt}</span><h4 className="font-bold text-sm text-slate-100">{o.productTitle}</h4><span className="text-xs font-mono font-bold text-emerald-400"><Coin />{o.productPrice}</span></div>
             <Badge color={o.status === 'COMPLETED' ? 'green' : o.status === 'CANCELLED' ? 'red' : 'amber'}>{o.status}</Badge>
           </div>
           <div className="bg-[#050c0a] border border-slate-800 rounded-xl p-2.5 text-[11px] space-y-0.5">
@@ -100,7 +101,7 @@ export const AdminStore: React.FC = () => {
           {shownProducts.map((p) => (
             <Card key={p.id} className="flex items-center gap-3">
               {p.imageUrl ? <img src={p.imageUrl} alt="" referrerPolicy="no-referrer" className="w-12 h-12 rounded-lg object-cover bg-slate-900 shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : <span className="text-2xl">{p.thumbnail}</span>}
-              <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400">₹{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>} {p.linkUrl && <Badge color="amber">🔗 {siteName(p.linkUrl) || 'Link'}</Badge>}</div>
+              <div className="flex-1 min-w-0"><h4 className="text-sm font-bold text-slate-100 truncate">{p.title}</h4><span className="text-xs font-mono text-emerald-400"><Coin />{p.price}</span> {!p.inStock && <Badge color="red">Out of stock</Badge>} {p.linkUrl && <Badge color="amber">🔗 {siteName(p.linkUrl) || 'Link'}</Badge>}</div>
               <Btn small tone="ghost" onClick={() => setEdit(p)}>Edit</Btn>
               <Btn small tone="danger" disabled={busy === p.id} onClick={() => removeProduct(p)}><Trash2 className="w-3.5 h-3.5" /></Btn>
             </Card>
@@ -112,8 +113,8 @@ export const AdminStore: React.FC = () => {
         <Modal title={edit.title || 'New product'} onClose={() => setEdit(null)}>
           <Field label="Title"><input className={inputCls} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Price ₹"><NumInput  className={inputCls} value={edit.price} onChange={(e) => setEdit({ ...edit, price: Number(e.target.value) })} /></Field>
-            <Field label="Old price ₹"><NumInput  className={inputCls} value={edit.originalPrice || ''} onChange={(e) => setEdit({ ...edit, originalPrice: Number(e.target.value) || undefined })} /></Field>
+            <Field label="Price (Coins)"><NumInput  className={inputCls} value={edit.price} onChange={(e) => setEdit({ ...edit, price: Number(e.target.value) })} /></Field>
+            <Field label="Old price (Coins)"><NumInput  className={inputCls} value={edit.originalPrice || ''} onChange={(e) => setEdit({ ...edit, originalPrice: Number(e.target.value) || undefined })} /></Field>
             <Field label="Category"><select className={inputCls} value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value as any })}><option value="diamonds">diamonds</option><option value="pass">pass</option><option value="merch">merch</option><option value="accessories">accessories</option></select></Field>
             <Field label="Emoji icon"><input className={inputCls} value={edit.thumbnail} onChange={(e) => setEdit({ ...edit, thumbnail: e.target.value })} /></Field>
           </div>

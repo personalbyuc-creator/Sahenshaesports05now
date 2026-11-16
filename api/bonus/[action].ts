@@ -30,7 +30,7 @@ const json = (res: any, status: number, body: object) => res.status(status).setH
 /* ------------------------- promo codes (deposit / withdrawal) ------------------------- */
 // Two different kinds of code, they can NEVER be used in each other's place:
 //   promo = % code typed in Deposit / Withdraw  (discount or extra amount, admin sets the %)
-//   gift  = fixed ₹ reward code typed in Wallet → Redeem code (plain bonus / cash)
+//   gift  = fixed Coin reward code typed in Wallet → Redeem code (plain bonus / cash)
 const PROMO_CODE_RE = /^[A-Z0-9_-]{3,30}$/;
 
 function promoClassOf(rec: any): 'promo' | 'gift' | '' {
@@ -42,7 +42,7 @@ function promoClassOf(rec: any): 'promo' | 'gift' | '' {
 
 function promoQuote(rec: any, use: 'deposit' | 'withdrawal', amount: number, baseFee = 0) {
   const percent = Math.min(100, Math.max(0, num(rec.percent)));
-  const cap = num(rec.maxBenefit); // ₹ limit of the benefit (0 = no limit)
+  const cap = num(rec.maxBenefit); // Coin limit of the benefit (0 = no limit)
   const mode: 'discount' | 'extra' = rec.mode === 'extra' ? 'extra' : 'discount';
   const capped = (raw: number) => r2(cap > 0 ? Math.min(raw, cap) : raw);
   if (use === 'deposit') {
@@ -79,7 +79,7 @@ async function promoEvaluate(db: any, uid: string, codeRaw: unknown, use: 'depos
   const on = rec.applyOn === 'withdrawal' ? 'withdrawal' : rec.applyOn === 'both' ? 'both' : 'deposit';
   if (on !== 'both' && on !== use) return bad(`This promo code works only on ${on === 'deposit' ? 'Deposit' : 'Withdrawal'}.`);
   if (num(rec.expiresAt) > 0 && Date.now() > num(rec.expiresAt)) return bad('This promo code has expired.');
-  if (num(rec.minAmount) > 0 && amount < num(rec.minAmount)) return bad(`Minimum amount for this promo code is ₹${num(rec.minAmount)}.`);
+  if (num(rec.minAmount) > 0 && amount < num(rec.minAmount)) return bad(`Minimum amount for this promo code is ${num(rec.minAmount)} Coins.`);
   const maxUses = num(rec.maxUses);
   if (maxUses > 0 && num(rec.used) >= maxUses) return bad('This promo code has reached its usage limit.');
   const per = Math.max(1, Math.floor(num(rec.perUserLimit)) || 1);
@@ -228,8 +228,8 @@ async function signup(uid: string) {
 
   await logBonus(uid, 'BN-SIGNUP', 'signup', 'Signup bonus', amount).catch(() => {});
   await logTx(uid, 'BN-SIGNUP', 'Signup bonus (Bonus wallet)', amount, 'bonus', true).catch(() => {});
-  await notify(uid, 'BN-SIGNUP', 'Signup bonus added 🎁', `₹${amount} free bonus was added to your Bonus wallet. It can pay part of your tournament entry fees.`).catch(() => {});
-  return { status: 200, body: { ok: true, state: 'credited', amount, message: `₹${amount} signup bonus added to your Bonus wallet!` } };
+  await notify(uid, 'BN-SIGNUP', 'Signup bonus added 🎁', `${amount} Coins free bonus was added to your Bonus wallet. It can pay part of your tournament entry fees.`).catch(() => {});
+  return { status: 200, body: { ok: true, state: 'credited', amount, message: `${amount} Coins signup bonus added to your Bonus wallet!` } };
 }
 
 /* ---------------------------------- redeem ---------------------------------- */
@@ -303,7 +303,7 @@ async function redeem(uid: string, codeRaw: unknown) {
   }
   return {
     status: 200,
-    body: { ok: true, type, amount, message: type === 'bonus' ? `₹${amount} bonus added to your Bonus wallet!` : `₹${amount} added to your Deposit wallet!` },
+    body: { ok: true, type, amount, message: type === 'bonus' ? `${amount} Coins bonus added to your Bonus wallet!` : `${amount} Coins added to your Deposit wallet!` },
   };
 }
 

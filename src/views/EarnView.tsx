@@ -3,6 +3,7 @@ import { Gift, Disc, Sparkles, Users, Ticket, ShoppingCart, ExternalLink } from 
 import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { safeExternalUrl, siteName } from '../utils/format';
+import { Coin } from '../components/Coin';
 
 export const EarnView: React.FC = () => {
   const { products, submitProductOrder, totalBalance, navigateTo } = useApp();
@@ -172,7 +173,7 @@ export const EarnView: React.FC = () => {
                     <span className="text-[10px] uppercase font-bold text-purple-400 block">Selected Product</span>
                     <h4 className="font-bold text-slate-100">{selectedProduct.title}</h4>
                   </div>
-                  <span className="font-cyber font-bold text-emerald-400 text-sm">₹{selectedProduct.price}</span>
+                  <span className="font-cyber font-bold text-emerald-400 text-sm"><Coin />{selectedProduct.price}</span>
                 </div>
 
                 {orderMsg && (
@@ -268,7 +269,7 @@ export const EarnView: React.FC = () => {
                     type="submit"
                     className="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-bold py-2.5 rounded-xl text-xs uppercase shadow-md active:scale-95 transition-all"
                   >
-                    Confirm & Pay ₹{selectedProduct.price}
+                    Confirm & Pay <Coin />{selectedProduct.price}
                   </button>
                 </div>
               </form>
@@ -288,9 +289,9 @@ export const EarnView: React.FC = () => {
                       </div>
                       <p className="text-[10px] text-slate-400 mt-1 line-clamp-2">{item.description}</p>
                       <div className="flex items-center gap-2 mt-1.5">
-                        <span className="font-bold text-emerald-400 text-sm font-mono">₹{item.price}</span>
+                        <span className="font-bold text-emerald-400 text-sm font-mono"><Coin />{item.price}</span>
                         {item.originalPrice && (
-                          <span className="text-[10px] text-slate-500 line-through font-mono">₹{item.originalPrice}</span>
+                          <span className="text-[10px] text-slate-500 line-through font-mono"><Coin />{item.originalPrice}</span>
                         )}
                         {item.tag && (
                           <span className="text-[9px] bg-purple-950/80 text-purple-300 border border-purple-500/40 px-1.5 py-0.5 rounded font-bold">

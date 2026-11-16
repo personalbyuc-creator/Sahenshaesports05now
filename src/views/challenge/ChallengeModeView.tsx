@@ -9,6 +9,7 @@ import {
   effStatus, isActive, joinChallenge, prizeFor, raiseDispute, saveRoom, sendMessage, setPresence, startMatch, submitResult,
   watchChallenge, watchChallenges, watchChat, watchConfig, watchFinal, watchPresence, watchResults, watchRoom,
 } from '../../services/challenge';
+import { Coin } from '../../components/Coin';
 
 type Tab = 'lobby' | 'active' | 'history' | 'board';
 const inputCls = 'w-full bg-[#050c0a] border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-400';
@@ -71,7 +72,7 @@ export const ChallengeModeView: React.FC = () => {
       </div>
       <div className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-2xl px-3.5 py-2">
         <span className="text-[11px] text-slate-400 flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" />Spendable</span>
-        <span className="text-sm font-black text-emerald-300">₹{spendable}</span>
+        <span className="text-sm font-black text-emerald-300"><Coin />{spendable}</span>
         <button onClick={() => navigateTo('wallet')} className="text-[10px] font-bold text-cyan-300 uppercase">Add Coins</button>
       </div>
 
@@ -116,7 +117,7 @@ export const ChallengeModeView: React.FC = () => {
           {shown.map((c) => (
             <button key={c.id} onClick={() => setOpenId(c.id)} className="w-full text-left bg-[#08120f] border border-slate-800/80 rounded-2xl p-3.5 active:scale-[0.99]">
               <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold text-cyan-300">{catLabel(c.category)} {c.gameMode} • {c.challengeId}</span><StatusPill s={effStatus(c)} /></div>
-              <div className="flex items-center justify-between mt-1"><span className="text-sm font-bold text-slate-100 truncate">{c.creatorName} {c.opponentName ? `vs ${c.opponentName}` : ''}</span><span className="text-sm font-black text-yellow-300">₹{c.entryFee}</span></div>
+              <div className="flex items-center justify-between mt-1"><span className="text-sm font-bold text-slate-100 truncate">{c.creatorName} {c.opponentName ? `vs ${c.opponentName}` : ''}</span><span className="text-sm font-black text-yellow-300"><Coin />{c.entryFee}</span></div>
               <span className="block text-[11px] text-slate-400 mt-0.5">{c.map} • {when(c)}{c.targetUid === uid ? ' • sent to you' : ''}{c.winnerUid ? (c.winnerUid === uid ? ' • You won 🏆' : ' • You lost') : ''}</span>
             </button>
           ))}
@@ -179,12 +180,12 @@ const CreateModal: React.FC<{ actor: Actor; cfg: CmConfig; mine: Challenge[]; sp
         </div>
         <input className={inputCls} placeholder="Your in-game name" maxLength={30} value={ign} onChange={(e) => onIgn(e.target.value)} />
         <div>
-          <input className={inputCls} inputMode="numeric" placeholder={`Entry fee ₹ (${cfg.minFee} – ${cfg.maxFee})`} value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
-          {fee > 0 && <p className="text-[11px] text-slate-400 mt-1.5">Pot ₹{prize.pot} • Platform {cfg.commission}% (₹{prize.admin}) • <b className="text-emerald-300">Winner gets ₹{prize.winner}</b></p>}
+          <input className={inputCls} inputMode="numeric" placeholder={`Entry fee (Coins) (${cfg.minFee} – ${cfg.maxFee})`} value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+          {fee > 0 && <p className="text-[11px] text-slate-400 mt-1.5">Pot <Coin />{prize.pot} • Platform {cfg.commission}% (<Coin />{prize.admin}) • <b className="text-emerald-300">Winner gets <Coin />{prize.winner}</b></p>}
           <p className="text-[10px] text-slate-500 mt-1">Your fee is locked from your wallet now and refunded 100% if the match is cancelled.</p>
         </div>
-        {low && <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2 rounded-xl text-xs uppercase">Balance ₹{spendable} is low – Add Coins</button>}
-        <button disabled={busy || fee < 1 || low} onClick={submit} className={btnCls}>{busy ? 'Creating…' : `Send Challenge${fee ? ` • ₹${fee}` : ''}`}</button>
+        {low && <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2 rounded-xl text-xs uppercase">Balance <Coin />{spendable} is low – Add Coins</button>}
+        <button disabled={busy || fee < 1 || low} onClick={submit} className={btnCls}>{busy ? 'Creating…' : `Send Challenge${fee ? ` • ${fee} Coins` : ''}`}</button>
       </div>
     </div>
   );
@@ -249,7 +250,7 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
         <p>Map <b className="text-slate-100">{c.map}</b> • Ammo limit <b className="text-slate-100">{c.limitedAmmo}</b> • Gun attr. <b className="text-slate-100">{c.gunAttributes}</b> • Skills <b className="text-slate-100">{c.characterSkills}</b></p>
         {c.customRules && <p className="text-slate-400">Rules: {c.customRules}</p>}
         <p className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-slate-500" />{when(c)}</p>
-        <p>Entry <b className="text-yellow-300">₹{c.entryFee}</b> each • Winner gets <b className="text-emerald-300">₹{c.payout ?? prize.winner}</b> ({c.commissionPct}% platform)</p>
+        <p>Entry <b className="text-yellow-300"><Coin />{c.entryFee}</b> each • Winner gets <b className="text-emerald-300"><Coin />{c.payout ?? prize.winner}</b> ({c.commissionPct}% platform)</p>
         {c.status === 'completed' && c.winnerUid && <p className="text-emerald-300 font-bold">{c.winnerUid === actor.uid ? 'You won this match 🏆' : `${c.winnerUid === c.creatorUid ? c.creatorName : c.opponentName} won`}</p>}
         {c.status === 'cancelled' && <p className="text-slate-400">Cancelled{c.cancelReason ? ` – ${c.cancelReason}` : ''}. {c.refunded ? 'Entry fees refunded 100%.' : 'Refund is being processed.'}</p>}
         {c.status === 'disputed' && <p className="text-red-300">Stake is frozen until staff decide from the scoreboards.</p>}
@@ -258,8 +259,8 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
       {c.status === 'open' && !isPlayer && (
         <div className="bg-[#08120f] border border-cyan-500/40 rounded-2xl p-3.5 space-y-2">
           <input className={inputCls} placeholder="Your in-game name" maxLength={30} value={ign} onChange={(e) => setIgn(e.target.value)} />
-          {low ? <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2.5 rounded-xl text-xs uppercase">Add Coins to Accept (need ₹{c.entryFee}, have ₹{spendable})</button>
-            : <button disabled={busy || ign.trim().length < 2} onClick={() => run(() => joinChallenge(actor, c, ign, cfg, mine), `Accepted. ₹${c.entryFee} locked.`)} className={btnCls}>Accept • ₹{c.entryFee}</button>}
+          {low ? <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2.5 rounded-xl text-xs uppercase">Add Coins to Accept (need <Coin />{c.entryFee}, have <Coin />{spendable})</button>
+            : <button disabled={busy || ign.trim().length < 2} onClick={() => run(() => joinChallenge(actor, c, ign, cfg, mine), `Accepted. ${c.entryFee} Coins locked.`)} className={btnCls}>Accept • <Coin />{c.entryFee}</button>}
         </div>
       )}
       {c.status === 'open' && iAmCreator && <button disabled={busy} onClick={() => run(() => cancelChallenge(actor, c), 'Cancelled. Your fee is being refunded.')} className="w-full border border-red-500/50 text-red-400 font-bold py-2.5 rounded-xl text-xs uppercase">Cancel & Refund</button>}

@@ -13,6 +13,7 @@ import { db } from '../../config/firebase';
 import { makeId, num, formatTs, toList, vipStatus } from '../../utils/format';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt } from './ui';
 import { NumInput } from '../../components/NumInput';
+import { Coin } from '../../components/Coin';
 
 interface UserRow {
   uid: string;
@@ -51,16 +52,16 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
   const apply = async (sign: 1 | -1) => {
     const val = num(amount);
     if (!(val > 0)) return;
-    if (!(await askConfirm(`${sign > 0 ? 'Credit' : 'Deduct'} ₹${val} ${sign > 0 ? 'to' : 'from'} ${p?.name}'s ${kind} wallet?`))) return;
+    if (!(await askConfirm(`${sign > 0 ? 'Credit' : 'Deduct'} ${val} Coins ${sign > 0 ? 'to' : 'from'} ${p?.name}'s ${kind} wallet?`))) return;
     setBusy(true);
     const key = makeId('adj');
     const r = await adjustWallet(u.uid, kind, sign * val, key);
     if (r.ok) {
       await logTx(u.uid, { id: key.toUpperCase(), type: 'adjustment', title: `Admin ${sign > 0 ? 'credit' : 'deduction'} (${kind})${note ? `: ${note}` : ''}`, amount: val, isCredit: sign > 0, referenceId: 'ADMIN-ADJ' });
-      await notifyUser(u.uid, sign > 0 ? 'Wallet credited' : 'Wallet adjusted', `₹${val} ${sign > 0 ? 'added to' : 'deducted from'} your ${kind} wallet by admin.${note ? ` Note: ${note}` : ''}`, 'reward', key);
+      await notifyUser(u.uid, sign > 0 ? 'Wallet credited' : 'Wallet adjusted', `${val} Coins ${sign > 0 ? 'added to' : 'deducted from'} your ${kind} wallet by admin.${note ? ` Note: ${note}` : ''}`, 'reward', key);
       if (kind === 'bonus' && sign > 0) await logBonus(u.uid, { id: `BN-${key.toUpperCase()}`, kind: 'credit', source: 'admin', amount: val, title: `Added by admin${note ? `: ${note}` : ''}` });
-      void logAudit(sign > 0 ? 'wallet.credit' : 'wallet.deduct', `${p?.name} ${kind} ₹${val}${note ? ` – ${note}` : ''}`);
-      toast(`Done. New ${kind} balance ₹${r.balance}.`);
+      void logAudit(sign > 0 ? 'wallet.credit' : 'wallet.deduct', `${p?.name} ${kind} ${val} Coins${note ? ` – ${note}` : ''}`);
+      toast(`Done. New ${kind} balance ${r.balance} Coins.`);
     } else toast(r.error || 'Failed', true);
     setBusy(false);
   };
@@ -97,7 +98,7 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
       <div className="flex items-center gap-1.5 flex-wrap -mt-1 text-xs text-slate-400">{p?.email} {vipStatus(p).active && <Badge color="amber">VIP</Badge>} {banned && <Badge color="red">Banned</Badge>}</div>
       <div className="grid grid-cols-2 gap-2 text-center">
         {[['Deposit', live?.depositBalance, 'text-emerald-400'], ['Winnings', live?.winningsBalance, 'text-yellow-400']].map(([l, v, c]) => (
-          <div key={l as string} className="bg-[#080d1a] border border-[#1c2740] rounded-xl py-2"><span className="text-[9px] text-slate-400 uppercase block">{l}</span><span className={`font-black font-mono text-sm ${c}`}>₹{num(v)}</span></div>
+          <div key={l as string} className="bg-[#080d1a] border border-[#1c2740] rounded-xl py-2"><span className="text-[9px] text-slate-400 uppercase block">{l}</span><span className={`font-black font-mono text-sm ${c}`}><Coin />{num(v)}</span></div>
         ))}
       </div>
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1">
@@ -126,21 +127,21 @@ const UserModal: React.FC<{ u: UserRow; banned: boolean; onClose: () => void; to
       )}
 
       {tab === 'history' && <div className="space-y-1">{txs.length === 0 ? <Empty text="No transactions." /> : [...txs].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((t) => (
-        <Row key={t.id} left={t.title} sub={t.timestamp} right={<span className={`font-mono font-bold text-[11px] shrink-0 ${t.isCredit ? 'text-emerald-400' : 'text-slate-400'}`}>{t.isCredit ? '+' : '-'}₹{t.amount}</span>} />))}</div>}
+        <Row key={t.id} left={t.title} sub={t.timestamp} right={<span className={`font-mono font-bold text-[11px] shrink-0 ${t.isCredit ? 'text-emerald-400' : 'text-slate-400'}`}>{t.isCredit ? '+' : '-'}<Coin />{t.amount}</span>} />))}</div>}
 
       {tab === 'matches' && <div className="space-y-1">{!my || Object.keys(my).length === 0 ? <Empty text="Never joined a match." /> : Object.values(my).sort((a, b) => b.joinedAt - a.joinedAt).map((m) => (
-        <Row key={m.matchId} left={matchTitle(m.matchId)} sub={`${m.inGameName} • paid ₹${m.fee} • ${formatTs(m.joinedAt)}${m.kills !== undefined ? ` • ${m.kills} kills, rank ${m.rank || '-'}` : ''}`}
-          right={<Badge color={m.status === 'settled' ? (m.prize ? 'green' : 'slate') : m.status === 'refunded' ? 'amber' : 'cyan'}>{m.status === 'settled' ? (m.prize ? `+₹${m.prize}` : 'played') : m.status}</Badge>} />))}</div>}
+        <Row key={m.matchId} left={matchTitle(m.matchId)} sub={`${m.inGameName} • paid ${m.fee} Coins • ${formatTs(m.joinedAt)}${m.kills !== undefined ? ` • ${m.kills} kills, rank ${m.rank || '-'}` : ''}`}
+          right={<Badge color={m.status === 'settled' ? (m.prize ? 'green' : 'slate') : m.status === 'refunded' ? 'amber' : 'cyan'}>{m.status === 'settled' ? (m.prize ? `+${m.prize} Coins` : 'played') : m.status}</Badge>} />))}</div>}
 
       {tab === 'requests' && <div className="space-y-1">
-        {[...toList<DepositRequest>(deps).map((d) => ({ k: d.id, t: `Deposit ₹${d.amount}`, s: `UTR ${d.utr} • ${formatTs(d.createdAt)}`, st: d.status, ts: d.createdAt })),
-          ...toList<WithdrawalRequest>(wds).map((w) => ({ k: w.id, t: `Withdrawal ₹${w.amount} → ${w.address}`, s: formatTs(w.createdAt), st: w.status, ts: w.createdAt }))]
+        {[...toList<DepositRequest>(deps).map((d) => ({ k: d.id, t: `Deposit ${d.amount} Coins`, s: `UTR ${d.utr} • ${formatTs(d.createdAt)}`, st: d.status, ts: d.createdAt })),
+          ...toList<WithdrawalRequest>(wds).map((w) => ({ k: w.id, t: `Withdrawal ${w.amount} Coins → ${w.address}`, s: formatTs(w.createdAt), st: w.status, ts: w.createdAt }))]
           .sort((a, b) => b.ts - a.ts).map((r) => <Row key={r.k} left={r.t} sub={r.s} right={<Badge color={r.st === 'approved' || r.st === 'paid' ? 'green' : r.st === 'pending' ? 'amber' : 'red'}>{r.st}</Badge>} />)}
         {!deps && !wds && <Empty text="No deposit or withdrawal requests." />}</div>}
 
-      {tab === 'orders' && <div className="space-y-1">{!ords ? <Empty text="No store orders." /> : toList<ProductOrder>(ords).map((o) => <Row key={o.id} left={o.productTitle} sub={`₹${o.productPrice} • ${o.createdAt}`} right={<Badge color={o.status === 'COMPLETED' ? 'green' : o.status === 'CANCELLED' ? 'red' : 'amber'}>{o.status}</Badge>} />)}</div>}
+      {tab === 'orders' && <div className="space-y-1">{!ords ? <Empty text="No store orders." /> : toList<ProductOrder>(ords).map((o) => <Row key={o.id} left={o.productTitle} sub={`${o.productPrice} Coins • ${o.createdAt}`} right={<Badge color={o.status === 'COMPLETED' ? 'green' : o.status === 'CANCELLED' ? 'red' : 'amber'}>{o.status}</Badge>} />)}</div>}
 
-      {tab === 'duels' && <div className="space-y-1">{myDuels.length === 0 ? <Empty text="No challenges." /> : myDuels.map((c) => <Row key={c.id} left={c.title} sub={`${c.id} • ₹${c.entryFee} stake`} right={<Badge color={c.status === 'COMPLETED' ? 'green' : c.status === 'DISPUTED' ? 'red' : 'cyan'}>{c.status}</Badge>} />)}</div>}
+      {tab === 'duels' && <div className="space-y-1">{myDuels.length === 0 ? <Empty text="No challenges." /> : myDuels.map((c) => <Row key={c.id} left={c.title} sub={`${c.id} • ${c.entryFee} Coins stake`} right={<Badge color={c.status === 'COMPLETED' ? 'green' : c.status === 'DISPUTED' ? 'red' : 'cyan'}>{c.status}</Badge>} />)}</div>}
     </Modal>
   );
 };
@@ -166,8 +167,8 @@ export const AdminUsers: React.FC = () => {
       <div className="grid grid-cols-2 gap-2.5">
         <div className="bg-[#0d1424] border border-cyan-500/30 rounded-2xl p-3"><span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">Total users</span><span className="text-3xl font-black font-mono text-cyan-400">{users.length}</span></div>
         <button onClick={() => setOnlyBanned(!onlyBanned)} className={`text-left bg-[#0d1424] border rounded-2xl p-3 ${onlyBanned ? 'border-red-400' : 'border-red-500/30'}`}><span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">Banned {onlyBanned && '(filter on)'}</span><span className="text-3xl font-black font-mono text-red-400">{Object.keys(bans).length}</span></button>
-        <div className="bg-[#0d1424] border border-[#1c2740] rounded-2xl p-3"><span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">Owed (winnings)</span><span className="text-xl font-black font-mono text-yellow-400">₹{Math.round(totals.w)}</span></div>
-        <div className="bg-[#0d1424] border border-[#1c2740] rounded-2xl p-3"><span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">Deposit wallets</span><span className="text-xl font-black font-mono text-emerald-400">₹{Math.round(totals.d)}</span></div>
+        <div className="bg-[#0d1424] border border-[#1c2740] rounded-2xl p-3"><span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">Owed (winnings)</span><span className="text-xl font-black font-mono text-yellow-400"><Coin />{Math.round(totals.w)}</span></div>
+        <div className="bg-[#0d1424] border border-[#1c2740] rounded-2xl p-3"><span className="text-[10px] text-slate-400 uppercase font-bold tracking-[0.15em] block">Deposit wallets</span><span className="text-xl font-black font-mono text-emerald-400"><Coin />{Math.round(totals.d)}</span></div>
       </div>
       <div className="relative"><Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" /><input className={`${inputCls} pl-9`} placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       {filtered.length === 0 ? <Empty text="No players found." /> : filtered.map((u) => (
@@ -176,7 +177,7 @@ export const AdminUsers: React.FC = () => {
             <span className="text-sm font-bold text-slate-100 block truncate">{u.profile?.name || 'Unnamed'} {vipStatus(u.profile).active && <span className="text-yellow-400">👑</span>} {bans[u.uid] && <span className="text-[10px] text-red-400 font-bold">BANNED</span>}</span>
             <span className="text-[11px] text-slate-500 block truncate">{u.profile?.email}</span>
           </div>
-          <div className="text-right shrink-0 font-mono text-[11px]"><span className="text-emerald-400 block">D ₹{num(u.depositBalance)}</span><span className="text-yellow-400 block">W ₹{num(u.winningsBalance)}</span></div>
+          <div className="text-right shrink-0 font-mono text-[11px]"><span className="text-emerald-400 block">D <Coin />{num(u.depositBalance)}</span><span className="text-yellow-400 block">W <Coin />{num(u.winningsBalance)}</span></div>
         </button>
       ))}
       {sel && <UserModal u={sel} banned={!!bans[sel.uid]} onClose={() => setSel(null)} toast={toast.show} />}

@@ -19,6 +19,7 @@ import { useChallenge } from '../context/ChallengeContext';
 import { TopBar } from '../components/TopBar';
 import { sound } from '../utils/sound';
 import { NumInput } from '../components/NumInput';
+import { Coin } from '../components/Coin';
 
 export const ChallengeDetailView: React.FC = () => {
   const { navigateTo } = useApp();
@@ -196,7 +197,7 @@ export const ChallengeDetailView: React.FC = () => {
               Entry Stake
             </span>
             <span className="font-cyber font-bold text-lg text-slate-100">
-              <span className="rupee font-sans">₹</span>{challenge.entryFee}
+              <Coin />{challenge.entryFee}
             </span>
             <span className="text-[9px] text-slate-500 block">Per player</span>
           </div>
@@ -206,7 +207,7 @@ export const ChallengeDetailView: React.FC = () => {
               Winner Prize
             </span>
             <span className="font-cyber font-black text-xl text-amber-400">
-              <span className="rupee font-sans">₹</span>{challenge.prizePool}
+              <Coin />{challenge.prizePool}
             </span>
             <span className="text-[9px] text-emerald-400 block">10% Platform Commission</span>
           </div>
@@ -370,7 +371,7 @@ export const ChallengeDetailView: React.FC = () => {
                     : challenge.opponent?.displayName || 'Winner'}
                 </h3>
                 <span className="text-xs text-amber-400 font-bold font-mono">
-                  Prize Credited: ₹{challenge.prizePool}
+                  Prize Credited: <Coin />{challenge.prizePool}
                 </span>
               </div>
             </div>

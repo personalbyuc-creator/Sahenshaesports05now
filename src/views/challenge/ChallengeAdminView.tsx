@@ -9,6 +9,7 @@ import {
 } from '../../services/challenge';
 import { StatusPill } from './ChallengeModeView';
 import { ImageInput } from '../../components/ImageInput';
+import { Coin } from '../../components/Coin';
 
 type Tab = 'queue' | 'all' | 'history' | 'logs' | 'settings';
 const inputCls = 'w-full bg-[#050c0a] border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 outline-none focus:border-cyan-400';
@@ -60,8 +61,8 @@ export const ChallengeAdminView: React.FC = () => {
           {rows[tab].map((c) => (
             <button key={c.id} onClick={() => setOpenId(c.id)} className="w-full text-left bg-[#08120f] border border-slate-800/80 rounded-2xl p-3.5 active:scale-[0.99]">
               <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold text-cyan-300">{catLabel(c.category)} {c.gameMode} • {c.challengeId}</span><StatusPill s={effStatus(c)} /></div>
-              <span className="block text-sm font-bold text-slate-100 mt-1 truncate">{c.creatorName} vs {c.opponentName || '—'} • ₹{c.entryFee}</span>
-              <span className="block text-[11px] text-slate-400">{formatTs(c.updatedAt)}{c.adminRevenue != null ? ` • platform ₹${c.adminRevenue}` : ''}</span>
+              <span className="block text-sm font-bold text-slate-100 mt-1 truncate">{c.creatorName} vs {c.opponentName || '—'} • <Coin />{c.entryFee}</span>
+              <span className="block text-[11px] text-slate-400">{formatTs(c.updatedAt)}{c.adminRevenue != null ? ` • platform ${c.adminRevenue} Coins` : ''}</span>
             </button>
           ))}
         </div>
@@ -80,7 +81,7 @@ const Settings: React.FC<{ actor: Actor; cfg: CmConfig }> = ({ actor, cfg }) => 
   );
   return (
     <div className="bg-[#08120f] border border-slate-800 rounded-2xl p-3.5 space-y-3">
-      <div className="grid grid-cols-2 gap-2">{field('minFee', 'MIN_CHALLENGE_FEE (₹)')}{field('maxFee', 'MAX_CHALLENGE_FEE (₹)')}{field('maxDaily', 'MAX_DAILY_CHALLENGES')}{field('maxSimultaneous', 'MAX_SIMULTANEOUS')}</div>
+      <div className="grid grid-cols-2 gap-2">{field('minFee', 'MIN_CHALLENGE_FEE (Coins)')}{field('maxFee', 'MAX_CHALLENGE_FEE (Coins)')}{field('maxDaily', 'MAX_DAILY_CHALLENGES')}{field('maxSimultaneous', 'MAX_SIMULTANEOUS')}</div>
       <div>
         <span className="text-[11px] text-slate-400">COMMISSION_PERCENTAGE (applies to new challenges)</span>
         <div className="flex gap-2 mt-1">{[10, 15, 20].map((p) => <button key={p} onClick={() => setF({ ...f, commission: p })} className={`flex-1 py-2 rounded-xl text-xs font-bold border ${f.commission === p ? 'bg-yellow-400 text-slate-950 border-yellow-400' : 'text-slate-300 border-slate-700'}`}>{p}%</button>)}
@@ -149,8 +150,8 @@ const AdminDetail: React.FC<{ id: string; actor: Actor; dispute?: CmDispute; onB
         <StatusPill s={effStatus(c)} />
       </div>
       <div className="text-[11px] text-slate-400 space-y-0.5">
-        <p>Pot ₹{c.entryFee * 2} • Platform {c.commissionPct}% • {c.map} • Ammo {c.limitedAmmo} / Guns {c.gunAttributes} / Skills {c.characterSkills}{c.customRules ? ` • ${c.customRules}` : ''}</p>
-        <p>Created {formatTs(c.createdAt)} • {c.assignedStaffName ? `Reviewer: ${c.assignedStaffName}` : 'No reviewer assigned'}{c.status === 'completed' ? ` • Paid ₹${c.payout} • Platform ₹${c.adminRevenue}` : ''}{c.status === 'cancelled' ? ` • ${c.refunded ? 'Refunded' : 'Refund pending'}` : ''}</p>
+        <p>Pot <Coin />{c.entryFee * 2} • Platform {c.commissionPct}% • {c.map} • Ammo {c.limitedAmmo} / Guns {c.gunAttributes} / Skills {c.characterSkills}{c.customRules ? ` • ${c.customRules}` : ''}</p>
+        <p>Created {formatTs(c.createdAt)} • {c.assignedStaffName ? `Reviewer: ${c.assignedStaffName}` : 'No reviewer assigned'}{c.status === 'completed' ? ` • Paid ${c.payout} Coins • Platform ${c.adminRevenue} Coins` : ''}{c.status === 'cancelled' ? ` • ${c.refunded ? 'Refunded' : 'Refund pending'}` : ''}</p>
       </div>
 
       {players.map((p) => <Proof key={p.uid} name={p.name} r={results[p.uid]} />)}

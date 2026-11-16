@@ -91,9 +91,9 @@ export async function fetchArchiveStats(): Promise<ArchivePlayer[]> {
   }
 }
 
-/** Prize text for a rank, e.g. "₹100 + VIP" (empty = no prize at that rank). */
+/** Prize text for a rank, e.g. "100 Coins + VIP" (empty = no prize at that rank). */
 export const prizeLabel = (amount: number | undefined, vipDays = 0): string => {
   const a = Number(amount) || 0;
   if (a <= 0 && vipDays <= 0) return '';
-  return `${a > 0 ? `₹${a}` : ''}${a > 0 && vipDays > 0 ? ' + ' : ''}${vipDays > 0 ? 'VIP' : ''}`;
+  return `${a > 0 ? `${a} Coins` : ''}${a > 0 && vipDays > 0 ? ' + ' : ''}${vipDays > 0 ? 'VIP' : ''}`;
 };
