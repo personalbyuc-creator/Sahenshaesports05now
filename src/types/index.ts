@@ -180,6 +180,7 @@ export interface AppNotification {
 }
 
 export interface LeaderboardPlayer {
+  uid?: string;
   rank: number;
   name: string;
   metric: string;

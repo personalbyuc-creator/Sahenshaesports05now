@@ -40,6 +40,17 @@ export const ChallengeModeView: React.FC = () => {
   const [create, setCreate] = useState<{ open: boolean; target?: Presence }>({ open: false });
   const [myIgn, setMyIgn] = useState('');
 
+  // "Ego Battle Challenge" from a leaderboard player card
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('cm_target');
+      if (!raw) return;
+      sessionStorage.removeItem('cm_target');
+      const t = JSON.parse(raw);
+      if (t?.uid && t.uid !== uid) setCreate({ open: true, target: { uid: String(t.uid), name: String(t.name || 'Player'), ign: '', at: Date.now() } });
+    } catch { /* ignore */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => { const u = [watchChallenges(setList), watchConfig(setCfg), watchPresence(setOnline)]; return () => u.forEach((f) => f()); }, []);
   useEffect(() => {
     if (!uid) return;

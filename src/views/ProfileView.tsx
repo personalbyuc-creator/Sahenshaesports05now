@@ -34,6 +34,7 @@ import { SocialLinksSection } from '../components/SocialLinksSection';
 import { uploadImage } from '../services/upload';
 import { syncPublicProfile } from '../services/vip';
 import { Coin } from '../components/Coin';
+import { PRESET_AVATARS } from '../utils/avatars';
 
 export const ProfileView: React.FC = () => {
   const { user, logout, navigateTo, can, isAdmin, adminNeedsVerification, isStaff, vipActive, vipDaysLeft, firebaseUser, myMatches, matches, totalBalance, unreadCount, showToast, theme, setTheme } = useApp();
@@ -46,6 +47,11 @@ export const ProfileView: React.FC = () => {
 
   const onPhotoPicked = async (file?: File | null) => {
     if (!file || !firebaseUser) return;
+    if (!vipActive) {
+      showToast('VIP only', 'Uploading your own photo is for VIP members. Pick a free anime avatar instead.');
+      if (photoRef.current) photoRef.current.value = '';
+      return;
+    }
     setUploadingPhoto(true);
     try {
       const url = await uploadImage(file, 'avatar');
@@ -57,6 +63,30 @@ export const ProfileView: React.FC = () => {
     }
     setUploadingPhoto(false);
     if (photoRef.current) photoRef.current.value = '';
+  };
+
+  const pickPreset = async (url: string) => {
+    if (!firebaseUser) return;
+    setUploadingPhoto(true);
+    try {
+      await update(ref(db, `users/${firebaseUser.uid}/profile`), { avatarUrl: url });
+      void syncPublicProfile();
+      showToast('Avatar updated', 'Your profile avatar is changed.');
+      setActiveModal(null);
+    } catch (e: any) {
+      showToast('Failed', e?.message || 'Could not change the avatar. Please try again.');
+    }
+    setUploadingPhoto(false);
+  };
+
+  const onUploadOwnClick = () => {
+    if (!vipActive) {
+      showToast('VIP only', 'Uploading your own photo is only for VIP members.');
+      setActiveModal(null);
+      navigateTo('vip');
+      return;
+    }
+    photoRef.current?.click();
   };
 
   // ---- Real stats from the player's own match entries ----
@@ -139,9 +169,9 @@ export const ProfileView: React.FC = () => {
             <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={(e) => onPhotoPicked(e.target.files?.[0])} />
             <button
               type="button"
-              onClick={() => photoRef.current?.click()}
+              onClick={() => setActiveModal('avatar_picker')}
               disabled={uploadingPhoto}
-              aria-label="Change profile photo"
+              aria-label="Change profile avatar"
               className={`relative w-28 h-28 rounded-full flex items-center justify-center font-heading font-black text-4xl bg-[#0a1411] border-4 ${vipActive ? 'border-yellow-400 text-yellow-300' : 'border-indigo-400 text-cyan-400'} shadow-[0_0_25px_rgba(99,102,241,0.35)] overflow-hidden active:scale-95 transition-all`}
             >
               {user.avatarUrl ? <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" /> : initials}
@@ -407,6 +437,41 @@ export const ProfileView: React.FC = () => {
       </div>
 
       {/* Modals */}
+      {activeModal === 'avatar_picker' && (
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[#091512] border border-cyan-500 rounded-3xl p-5 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+              <h3 className="font-heading font-bold text-lg text-slate-100">Choose Avatar</h3>
+              <button onClick={() => setActiveModal(null)} className="text-slate-400 p-1">✕</button>
+            </div>
+            <div className="grid grid-cols-3 gap-3">
+              {PRESET_AVATARS.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => pickPreset(a.url)}
+                  aria-label={a.name}
+                  className={`relative aspect-square rounded-full overflow-hidden border-2 active:scale-95 transition-all disabled:opacity-60 ${user?.avatarUrl === a.url ? 'border-yellow-400' : 'border-slate-700'}`}
+                >
+                  <img src={a.url} alt={a.name} className="w-full h-full object-cover" />
+                  {user?.avatarUrl === a.url && <span className="absolute bottom-0 inset-x-0 bg-yellow-400 text-slate-950 text-[9px] font-black py-0.5">✓</span>}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={onUploadOwnClick}
+              disabled={uploadingPhoto}
+              className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold uppercase disabled:opacity-60 ${vipActive ? 'border-yellow-400/70 bg-yellow-500/10 text-yellow-300' : 'border-slate-700 bg-slate-800/40 text-slate-400'}`}
+            >
+              {uploadingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : vipActive ? <Camera className="w-4 h-4" /> : <Lock className="w-4 h-4 text-yellow-400" />}
+              {uploadingPhoto ? 'Uploading…' : vipActive ? 'Upload your own photo' : 'Upload own photo (VIP only)'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {activeModal === 'edit_name' && (
         <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[#091512] border border-cyan-500 rounded-3xl p-5 shadow-2xl space-y-4">
@@ -416,12 +481,12 @@ export const ProfileView: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => photoRef.current?.click()}
+              onClick={() => setActiveModal('avatar_picker')}
               disabled={uploadingPhoto}
               className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-cyan-400/60 bg-cyan-500/10 text-cyan-300 text-xs font-bold uppercase disabled:opacity-60"
             >
-              {uploadingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
-              {uploadingPhoto ? 'Uploading…' : user?.avatarUrl ? 'Change photo' : 'Upload photo'}
+              <Camera className="w-4 h-4" />
+              Change avatar
             </button>
             <div>
               <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">Display name</label>
