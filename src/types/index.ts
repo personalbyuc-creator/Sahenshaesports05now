@@ -20,6 +20,7 @@ export type ScreenType =
   | 'challenge_mode'
   | 'challenge_detail'
   | 'challenge_admin'
+  | 'crazy_championship'
   | 'admin_panel';
 
 export type BottomTab = 'rank' | 'earn' | 'home' | 'wallet' | 'profile';

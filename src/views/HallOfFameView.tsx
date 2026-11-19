@@ -199,12 +199,21 @@ export const HallOfFameView: React.FC = () => {
   const cardIdx = cardUid ? rows.findIndex((p) => p.uid === cardUid) : -1;
   const openCardAt = (i: number) => { const p = rows[i]; if (p?.uid) setCardUid(p.uid); };
 
+  const weeklyRankOf = useMemo(() => {
+    const m: Record<string, number> = {};
+    stats.filter((r) => r.weekly > 0).sort((a, b) => b.weekly - a.weekly).forEach((r, i) => (m[r.uid] = i + 1));
+    return m;
+  }, [stats]);
+
   const cardPlayer = (p: LeaderboardPlayer): CardPlayer => {
     const s = statsByUid[p.uid!];
     return {
       uid: p.uid!, name: p.name, avatarUrl: p.avatarUrl, isVip: !!p.isVip, isCurrentUser: p.isCurrentUser,
       matches: s?.matches || 0, wins: s?.wins || 0, top3: s?.top3 || 0, bestKills: s?.bestKills || 0,
       overallRank: overallRankOf[p.uid!] || 0,
+      earned: s?.earned || 0,
+      weeklyRank: weeklyRankOf[p.uid!] || 0,
+      inviteCode: p.isCurrentUser ? user?.inviteCode : undefined,
     };
   };
 

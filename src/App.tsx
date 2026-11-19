@@ -28,6 +28,7 @@ import { NotificationsView } from './views/NotificationsView';
 import { ChallengeModeView } from './views/challenge/ChallengeModeView';
 import { ChallengeAdminView } from './views/challenge/ChallengeAdminView';
 import { CmAutomation } from './views/challenge/CmAutomation';
+import { CrazyChampionshipView } from './views/CrazyChampionshipView';
 import { AdminView } from './views/AdminView';
 import { BellRing, X } from 'lucide-react';
 
@@ -83,6 +84,7 @@ const AppContent: React.FC = () => {
     'challenge_mode',
     'challenge_detail',
     'challenge_admin',
+    'crazy_championship',
     'admin_panel',
   ];
 
@@ -103,6 +105,7 @@ const AppContent: React.FC = () => {
     'challenge_mode',
     'challenge_detail',
     'challenge_admin',
+    'crazy_championship',
     'admin_panel',
   ];
 
@@ -170,6 +173,7 @@ const AppContent: React.FC = () => {
           {currentScreen === 'challenge_mode' && <ChallengeModeView />}
           {currentScreen === 'challenge_detail' && <ChallengeModeView />}
           {currentScreen === 'challenge_admin' && <ChallengeAdminView />}
+          {currentScreen === 'crazy_championship' && <CrazyChampionshipView />}
           {currentScreen === 'admin_panel' && <AdminView />}
         </div>
 

@@ -72,6 +72,18 @@
         }
       }
     },
+    "crazyChampionships": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$cid": {
+        "slots": {
+          "$n": {
+            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && !root.child('bans/'+auth.uid).exists()",
+            ".validate": "newData.hasChildren(['uid','name']) && newData.child('name').isString() && newData.child('name').val().length < 60"
+          }
+        }
+      }
+    },
     "matchRooms": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
       "$mid": {

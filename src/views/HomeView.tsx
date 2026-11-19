@@ -161,6 +161,15 @@ export const HomeView: React.FC = () => {
         )}
       </div>
 
+      {/* CRAZY CHAMPIONSHIP (Solo • Duo • Squad) */}
+      <button
+        onClick={() => navigateTo('crazy_championship')}
+        className="w-full rounded-xl border border-[#2f5db0] bg-gradient-to-br from-[#1b3a6b] to-[#112248] px-4 py-2.5 text-left active:scale-[0.98] transition-transform"
+      >
+        <span className="block font-black text-sm text-white tracking-wide">CRAZY CHAMPIONSHIP</span>
+        <span className="block text-[11px] text-blue-100/90">SOLO • DUO • SQUAD</span>
+      </button>
+
       {/* ESPORT GAMES Section matching Page 4 */}
       <div className="space-y-3">
         <div className="flex items-center gap-2">
