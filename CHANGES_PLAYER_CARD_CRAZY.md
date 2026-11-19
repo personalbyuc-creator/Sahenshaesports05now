@@ -1,20 +1,15 @@
-# Player Card (gold) + Crazy Championship
+# SAHENSHA GRAND LEAGUE + Player Card XP fix
 
-## Player Card
-- src/components/PlayerCard.tsx : new gold card design (crown, hexagon photo, UID, 4 stats, ₹ TOTAL EARNED, Lv + XP bar, VIP / tier / TOP badges).
-- "EGO BATTLE CHALLENGE" -> "BATTLE CHALLENGE".
-- New "DOWNLOAD CARD IMAGE" button: saves the card as a PNG (drawn on a canvas, no new library).
-- src/views/HallOfFameView.tsx : passes earned, weekly rank and (own card only) invite code to the card.
+## Grand League (old name: Crazy Championship)
+- Royal Black & Gold UI: src/views/GrandLeagueView.tsx (gold header, Solo/Duo/Squad pills, stage bracket, winged-trophy finale, Match Join with live countdown + slots progress bar, JOIN TOURNAMENT).
+- Formats: 48 players = 4 stages. 96 / 144 = 5 stages, stage 1 "Mega Auditions" in groups of 48 (Top 24+24 or 16+16 -> 48).
+- Finale: Clash Squad 1v1 (Solo) / 2v2 (Duo) / 4v4 (Squad) or BR – set per stage in admin.
+- Admin tab "Grand League" (src/views/admin/AdminGrandLeague.tsx): create/edit total (48/96/144), every stage (name, players, qualify, BR/Clash Squad), entry fee (0 = FREE), finale prize 1st/2nd, bonus XP per stage; Start / Cancel (refunds) / Delete; players list, move stage up/down, remove (refund); "Declare Grand Finale result" pays 1st & 2nd.
+- Money: paid entry is taken from the player's wallet at join (same wallet order as matches). Cash prize ONLY for Grand Finale 1st & 2nd. Stages before the finale = free entry to next stage + bonus XP (+25 default), no cash.
+- src/services/grandLeague.ts holds all the logic. Home card now "SAHENSHA GRAND LEAGUE".
 
-## Crazy Championship (no admin option yet)
-- src/views/CrazyChampionshipView.tsx : Solo / Duo / Squad tabs, round flow, Match Join card, Slots grid.
-- src/views/HomeView.tsx : "CRAZY CHAMPIONSHIP" card under My Contests.
-- src/App.tsx, src/types/index.ts : new screen `crazy_championship`.
-- database.rules.json : NEW rules for `crazyChampionships` (publish them in Firebase).
-  Data shape: crazyChampionships/{id} = { mode:'solo'|'duo'|'squad', title, startAt(ms), totalSlots, prize, entryFee, status, slots:{1:{uid,name}} }
+## XP fix
+- Player Card now uses the SAME XP rule as Profile: 10 XP / match, +20 / win, 50 XP per level (+ Grand League bonus XP). Profile, Hall of Fame levels and the card all match now.
 
-## Crazy Championship – complete version
-- src/views/admin/AdminCrazy.tsx + AdminView.tsx : NEW admin tab "Crazy Champ" (admin only): create (Solo/Duo/Squad, title, date-time, slots, prize), Start / End / Cancel / Delete, players list, remove a player, ▲ move to next round (Semi -> Grand Final -> Champion; champion ends it).
-- Player screen: Duo/Squad join asks team name + teammates, round tags (R2/R3/🏆) on slots, champion banner, ENDED state.
-- Home card: trophy removed, smaller, text only.
-- Entry is FREE only (no wallet deduction). Database rules are the same as the previous zip (crazyChampionships).
+## Firebase rules (publish database.rules.json again)
+- crazyChampionships slots: player can only take a free slot while status = open, and for a paid league only after the entry payment exists in his ledger.

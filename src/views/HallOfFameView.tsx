@@ -7,6 +7,7 @@ import { vipStatus } from '../utils/format';
 import { LeaderboardPlayer, MatchResultRow } from '../types';
 import { fetchArchiveStats, ArchivePlayer, fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
 import { Coin } from '../components/Coin';
+import { useBonusXpMap } from '../hooks/useBonusXp';
 import { PlayerCard, CardPlayer, AvatarFace, TierBadge, tierForLevel, levelInfo, xpFor } from '../components/PlayerCard';
 
 export const HallOfFameView: React.FC = () => {
@@ -121,7 +122,8 @@ export const HallOfFameView: React.FC = () => {
     return top;
   };
 
-  const xpOf = (r: { matches: number; wins: number }) => xpFor(r.matches, r.wins);
+  const bonusMap = useBonusXpMap();
+  const xpOf = (r: { uid?: string; matches: number; wins: number }) => xpFor(r.matches, r.wins, bonusMap[r.uid || ''] || 0);
   const inr = (n: number) => `${Math.round(n * 100) / 100} Coins`;
 
   // ---- weekly prize rule: only players who reached the minimum EARNING get a prize (VIP needs less) ----
@@ -212,6 +214,7 @@ export const HallOfFameView: React.FC = () => {
       matches: s?.matches || 0, wins: s?.wins || 0, top3: s?.top3 || 0, bestKills: s?.bestKills || 0,
       overallRank: overallRankOf[p.uid!] || 0,
       earned: s?.earned || 0,
+      bonusXp: bonusMap[p.uid!] || 0,
       weeklyRank: weeklyRankOf[p.uid!] || 0,
       inviteCode: p.isCurrentUser ? user?.inviteCode : undefined,
     };
@@ -334,7 +337,7 @@ export const HallOfFameView: React.FC = () => {
         )}
         {rows.map((p, i) => {
           const s = statsByUid[p.uid!];
-          const lv = levelInfo(xpFor(s?.matches || 0, s?.wins || 0)).level;
+          const lv = levelInfo(xpFor(s?.matches || 0, s?.wins || 0, bonusMap[p.uid!] || 0)).level;
           const tier = tierForLevel(lv);
           return (
             <button

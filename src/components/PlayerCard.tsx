@@ -19,6 +19,8 @@ export interface CardPlayer {
   weeklyRank?: number;
   /** only known for the logged-in player (other players' codes are private) */
   inviteCode?: string;
+  /** bonus XP from Grand League stages */
+  bonusXp?: number;
 }
 
 /** Short UID shown on the card, e.g. SE-7397 (always same for the same player). */
@@ -41,8 +43,9 @@ export const cardTitle = (p: CardPlayer, tierName: string): string => {
 export const CARD_SITE = 'sahenshasports.lovable.app';
 
 /* ------------------------------ shared helpers ------------------------------ */
-export const XP_PER_LEVEL = 10;
-export const xpFor = (matches: number, wins: number) => matches + wins * 2;
+/** Same rule as the Profile screen: 10 XP per match, +20 per win, 50 XP per level (+ Grand League bonus XP). */
+export const XP_PER_LEVEL = 50;
+export const xpFor = (matches: number, wins: number, bonus = 0) => matches * 10 + wins * 20 + Math.max(0, bonus);
 export const levelInfo = (xp: number) => ({ level: 1 + Math.floor(xp / XP_PER_LEVEL), into: xp % XP_PER_LEVEL, need: XP_PER_LEVEL });
 
 export interface Tier { name: string; from: string; to: string; ring: string }
@@ -124,7 +127,7 @@ export const PlayerCard: React.FC<{
   onNext?: () => void;
   onChallenge: () => void;
 }> = ({ player: p, onClose, onPrev, onNext, onChallenge }) => {
-  const xp = xpFor(p.matches, p.wins);
+  const xp = xpFor(p.matches, p.wins, p.bonusXp);
   const { level, into, need } = levelInfo(xp);
   const tier = tierForLevel(level);
   const pct = Math.min(100, (into / need) * 100);

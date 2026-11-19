@@ -161,12 +161,12 @@ export const HomeView: React.FC = () => {
         )}
       </div>
 
-      {/* CRAZY CHAMPIONSHIP (Solo • Duo • Squad) */}
+      {/* SAHENSHA GRAND LEAGUE (Solo • Duo • Squad) */}
       <button
-        onClick={() => navigateTo('crazy_championship')}
+        onClick={() => navigateTo('grand_league')}
         className="w-full rounded-xl border border-[#2f5db0] bg-gradient-to-br from-[#1b3a6b] to-[#112248] px-4 py-2.5 text-left active:scale-[0.98] transition-transform"
       >
-        <span className="block font-black text-sm text-white tracking-wide">CRAZY CHAMPIONSHIP</span>
+        <span className="block font-black text-sm text-white tracking-wide">SAHENSHA GRAND LEAGUE</span>
         <span className="block text-[11px] text-blue-100/90">SOLO • DUO • SQUAD</span>
       </button>
 

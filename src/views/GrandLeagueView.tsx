@@ -1,0 +1,227 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { useDbValue } from '../hooks/useDb';
+import { num } from '../utils/format';
+import {
+  GrandLeague, GLMode, GLSlot, defaultStages, stagesOf, stageSub, stageChip, unitOf, winnerLabel, MATES, entryText, prizeText, fmtMoney,
+  groupOf, GROUP_SIZE, DEFAULT_BONUS_XP, joinGrandLeague,
+} from '../services/grandLeague';
+
+const MODES: GLMode[] = ['solo', 'duo', 'squad'];
+const GOLD_BTN = 'bg-gradient-to-b from-[#ffe58a] via-[#f5c542] to-[#c8921a] text-[#2a1a02]';
+const GOLD_TXT = 'bg-gradient-to-b from-[#fff1b8] via-[#f5c542] to-[#b8860b] bg-clip-text text-transparent';
+
+const Crown: React.FC<{ className?: string }> = ({ className }) => (
+  <svg viewBox="0 0 120 70" className={className} aria-hidden>
+    <defs><linearGradient id="glCrown" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff1b8" /><stop offset=".55" stopColor="#f5c542" /><stop offset="1" stopColor="#8a5a06" /></linearGradient></defs>
+    <path d="M8 60 L2 18 L30 38 L45 6 L60 34 L75 6 L90 38 L118 18 L112 60 Z" fill="url(#glCrown)" stroke="#5a3a04" strokeWidth="3" strokeLinejoin="round" />
+    <rect x="8" y="58" width="104" height="9" rx="3" fill="url(#glCrown)" stroke="#5a3a04" strokeWidth="3" />
+  </svg>
+);
+
+/** Winged shield with a trophy (above the Grand Finale card). */
+const WingTrophy: React.FC = () => (
+  <svg viewBox="0 0 220 120" className="w-44 mx-auto -mb-5 relative z-10 drop-shadow-[0_0_18px_rgba(245,197,66,.55)]" aria-hidden>
+    <defs>
+      <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff1b8" /><stop offset=".5" stopColor="#f5c542" /><stop offset="1" stopColor="#8a5a06" /></linearGradient>
+      <linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2418" /><stop offset="1" stopColor="#0b0905" /></linearGradient>
+    </defs>
+    <path d="M92 40 C60 20 30 22 6 34 C26 38 34 48 40 62 C50 52 62 52 74 60 C70 70 80 76 92 78 Z" fill="url(#wg)" stroke="#5a3a04" strokeWidth="2" />
+    <path d="M128 40 C160 20 190 22 214 34 C194 38 186 48 180 62 C170 52 158 52 146 60 C150 70 140 76 128 78 Z" fill="url(#wg)" stroke="#5a3a04" strokeWidth="2" />
+    <path d="M110 20 L146 32 V66 C146 86 130 100 110 108 C90 100 74 86 74 66 V32 Z" fill="url(#sh)" stroke="url(#wg)" strokeWidth="5" strokeLinejoin="round" />
+    <g transform="translate(110 62)" fill="url(#wg)" stroke="#5a3a04" strokeWidth="1.2">
+      <path d="M-14 -22 H14 V-8 C14 4 6 10 0 11 C-6 10 -14 4 -14 -8 Z" />
+      <path d="M-14 -18 H-22 C-22 -6 -16 -2 -12 -2 M14 -18 H22 C22 -6 16 -2 12 -2" fill="none" strokeWidth="3" />
+      <rect x="-3" y="10" width="6" height="8" /><rect x="-10" y="18" width="20" height="5" rx="1.5" />
+    </g>
+    <path d="M92 14 L100 24 L110 8 L120 24 L128 14 L126 28 H94 Z" fill="url(#wg)" stroke="#5a3a04" strokeWidth="1.5" />
+  </svg>
+);
+
+const useCountdown = (t?: number) => {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  if (!t) return { text: 'Time TBA', over: false };
+  const ms = t - now;
+  if (ms <= 0) return { text: 'Started', over: true };
+  const d = Math.floor(ms / 86400000), h = Math.floor((ms % 86400000) / 3600000), m = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return { text: `Starts in ${d > 0 ? `${d}d ` : ''}${p(h)}h ${p(m)}m${d === 0 && h === 0 ? ` ${p(s)}s` : ''}`, over: false };
+};
+
+export const GrandLeagueView: React.FC = () => {
+  const { goBack, firebaseUser, user, showToast } = useApp();
+  const [mode, setMode] = useState<GLMode>('solo');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [team, setTeam] = useState('');
+  const [mates, setMates] = useState('');
+  const all = useDbValue<Record<string, Omit<GrandLeague, 'id'>>>('crazyChampionships').data;
+
+  const champ = useMemo<GrandLeague | null>(() => {
+    const list = Object.entries(all || {}).map(([id, c]) => ({ id, ...c }) as GrandLeague).filter((c) => c.mode === mode && c.status !== 'cancelled').sort((a, b) => (b.startAt || 0) - (a.startAt || 0));
+    return list.find((c) => c.status !== 'ended') || list[0] || null;
+  }, [all, mode]);
+
+  const cd = useCountdown(champ?.startAt);
+  const stages = champ ? stagesOf(champ) : defaultStages(48);
+  const total = champ?.totalSlots || 48;
+  const slots: Record<string, GLSlot> = champ?.slots || {};
+  const joined = Object.keys(slots).length;
+  const myUid = firebaseUser?.uid || '';
+  const mine = Object.entries(slots).find(([, s]) => s?.uid === myUid);
+  const ended = champ?.status === 'ended';
+  const started = !!champ && (ended || champ.status === 'started' || cd.over);
+  const full = joined >= total;
+  const fee = num(champ?.entryFee);
+  const bonus = num(champ?.bonusXp ?? DEFAULT_BONUS_XP);
+  const canJoin = !!champ && !started && !mine && !full && !busy;
+  const label = ended ? 'ENDED' : started ? 'STARTED' : mine ? `JOINED • SLOT ${mine[0]}` : full ? 'FULL' : busy ? 'JOINING…' : fee > 0 ? `JOIN TOURNAMENT • ${fmtMoney(fee)}` : 'JOIN TOURNAMENT';
+  const need = MATES[mode];
+
+  const join = async () => {
+    if (!champ || !canJoin || !myUid) return;
+    const mateList = mates.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+    if (need > 0 && (team.trim().length < 2 || mateList.length < need)) {
+      setMsg(`Enter your team name and ${need} teammate name${need > 1 ? 's' : ''} (comma separated).`);
+      return;
+    }
+    setBusy(true);
+    setMsg('');
+    const r = await joinGrandLeague(champ, myUid, user?.name || 'Player', need > 0 ? { name: team.trim(), mates: mateList.slice(0, need) } : undefined);
+    setBusy(false);
+    if (r.ok) showToast('Joined ✅', `Your slot is ${r.slot}.`, 'match');
+    else setMsg(r.error || 'Could not join. Please try again.');
+  };
+
+  return (
+    <div className="flex-1 flex flex-col min-h-screen bg-[#080808] text-white pb-32 select-none">
+      {/* gold header */}
+      <header className="sticky top-0 z-30 rounded-b-[28px] bg-gradient-to-b from-[#ffe58a] via-[#f5c542] to-[#d9a21c] shadow-[0_6px_24px_rgba(245,197,66,.35)] px-4 pt-3 pb-3.5 flex items-center">
+        <button onClick={goBack} aria-label="Go Back" className="w-9 h-9 flex items-center justify-center text-[#2a1a02] active:scale-90"><ArrowLeft className="w-6 h-6" /></button>
+        <div className="flex-1 flex items-center justify-center gap-2 pr-9">
+          <Crown className="w-9 h-6" />
+          <div className="leading-tight text-[#2a1a02]">
+            <div className="font-black text-xl tracking-wide">SAHENSHA</div>
+            <div className="font-bold text-sm tracking-wider -mt-0.5">GRAND LEAGUE</div>
+          </div>
+        </div>
+      </header>
+
+      <div className="px-3.5 pt-4">
+        {/* tabs */}
+        <div className="rounded-full border border-amber-500/70 p-1 grid grid-cols-3 bg-black/60">
+          {MODES.map((m) => (
+            <button key={m} onClick={() => { setMode(m); setMsg(''); }} className={`py-2 rounded-full font-black text-sm tracking-wider ${mode === m ? `${GOLD_BTN} shadow-[0_0_14px_rgba(245,197,66,.55)]` : 'text-amber-100/90'}`}>{m.toUpperCase()}</button>
+          ))}
+        </div>
+
+        {/* stage bracket */}
+        <div className="mt-4">
+          {stages.map((s, i) => {
+            const last = i === stages.length - 1;
+            if (last) {
+              return (
+                <div key={i} className="pt-1">
+                  <div className="pl-12 text-center text-amber-400 text-lg leading-none pb-1">↓</div>
+                  <WingTrophy />
+                  <div className="rounded-2xl border border-amber-500/80 bg-gradient-to-b from-[#1a1409] to-[#0c0905] px-3 pt-7 pb-3 text-center shadow-[0_0_22px_rgba(245,197,66,.2)]">
+                    <div className="text-[11px] font-black tracking-widest text-amber-300">STAGE {i + 1}</div>
+                    <div className="font-black text-lg tracking-wide">{s.name.toUpperCase()}</div>
+                    <div className="text-xs text-amber-100/80">{stageSub(s, mode, true)}</div>
+                    <div className="mt-1.5 text-sm font-black text-amber-300">👑 1 ULTIMATE SAHENSHA WINNER</div>
+                    <div className="text-[11px] text-amber-100/60">{winnerLabel(mode)}</div>
+                  </div>
+                </div>
+              );
+            }
+            const nextIsFinale = i === stages.length - 2;
+            const [c1, c2] = stageChip(s, nextIsFinale).split('\n');
+            return (
+              <React.Fragment key={i}>
+                <div className="flex gap-2 items-stretch">
+                  <div className="w-10 shrink-0 text-center pt-3"><div className="text-[8px] tracking-wider text-amber-200/70">STAGE</div><div className="text-sm font-black text-amber-300 leading-none">{i + 1}</div></div>
+                  <div className="flex-1 flex items-center justify-between gap-2 rounded-xl border border-amber-500/70 bg-[#0e0b06] px-3 py-2.5">
+                    <div className="min-w-0">
+                      <div className="font-black text-[15px] tracking-wide truncate">{s.name.toUpperCase()}</div>
+                      <div className="text-[11px] text-amber-100/75">• {stageSub(s, mode, false)}</div>
+                    </div>
+                    <div className={`shrink-0 rounded-md px-2 py-1 text-center leading-tight ${GOLD_BTN}`}><div className="text-[11px] font-black">{c1}</div><div className="text-[9px] font-bold">{c2}</div></div>
+                  </div>
+                </div>
+                <div className="pl-12 text-center text-amber-400 text-lg leading-none py-1">↓</div>
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        {/* match join */}
+        <div className="mt-5 rounded-2xl border border-amber-500/70 bg-gradient-to-b from-[#241b0b] to-[#0d0905] p-3.5 shadow-[0_0_20px_rgba(245,197,66,.18)]">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full border border-amber-500/70 bg-black/50 flex items-center justify-center text-2xl">🏆</div>
+            <div className="flex-1 min-w-0">
+              <div className="font-black text-lg leading-tight">Match Join</div>
+              <div className="text-[11px] tracking-wide text-amber-100/70">{mode.toUpperCase()} GRAND LEAGUE</div>
+            </div>
+            {champ && <div className="shrink-0 rounded-full border border-amber-500/50 bg-black/40 px-2.5 py-1 text-[11px] font-bold text-amber-200">⏳ {cd.text}</div>}
+          </div>
+
+          {!champ ? (
+            <div className="mt-3 rounded-xl border border-dashed border-amber-600/60 py-8 text-center text-amber-100/80">Abhi koi {mode.toUpperCase()} Grand League open nahi hai.</div>
+          ) : (
+            <>
+              <div className="mt-3 flex items-end justify-between text-sm">
+                <div>
+                  <div>Prize: <b className="text-amber-300">{prizeText(champ)}</b></div>
+                  <div>Entry: <b>{entryText(champ)}</b></div>
+                </div>
+                <div className="text-right"><b>{joined}/{total}</b> Joined</div>
+              </div>
+              <div className="mt-2 h-2.5 rounded-full bg-black/70 border border-amber-700/60 overflow-hidden"><div className="h-full bg-gradient-to-r from-[#c8921a] to-[#ffe58a] transition-all" style={{ width: `${Math.min(100, (joined / total) * 100)}%` }} /></div>
+              <p className="mt-2 text-[10.5px] leading-snug text-amber-100/65">Cash prize only in the Grand Finale{num(champ.prize2) > 0 ? ` (1st ${fmtMoney(champ.prize1)} • 2nd ${fmtMoney(champ.prize2)})` : ''}. Qualify in a stage → FREE entry to the next stage + {bonus} bonus XP.</p>
+
+              {ended && champ.winner && <div className="mt-3 rounded-xl bg-gradient-to-r from-[#8a5a06] to-[#c8921a] py-2.5 text-center font-black">👑 WINNER: {champ.winner}{champ.runnerUp ? <span className="block text-xs font-bold text-amber-100/90">🥈 {champ.runnerUp}</span> : null}</div>}
+
+              {mine && !ended && <div className="mt-3 rounded-xl border border-amber-500/40 bg-black/40 py-2 text-center text-sm">You are in <b className="text-amber-300">Stage {Math.min(stages.length, mine[1].round || 1)}</b>: {stages[Math.min(stages.length, mine[1].round || 1) - 1]?.name}</div>}
+
+              {canJoin && need > 0 && (
+                <div className="mt-3 space-y-2">
+                  <input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Team name" maxLength={40} className="w-full rounded-xl bg-black/60 border border-amber-600/60 px-3 py-2.5 text-base text-white placeholder-amber-100/40 focus:outline-none focus:border-amber-300" />
+                  <input value={mates} onChange={(e) => setMates(e.target.value)} placeholder={`${need} teammate name${need > 1 ? 's' : ''} (comma separated)`} className="w-full rounded-xl bg-black/60 border border-amber-600/60 px-3 py-2.5 text-base text-white placeholder-amber-100/40 focus:outline-none focus:border-amber-300" />
+                </div>
+              )}
+              <button onClick={join} disabled={!canJoin} className={`mt-3 w-full py-3.5 rounded-xl font-black text-lg tracking-wide ${GOLD_BTN} shadow-[0_0_16px_rgba(245,197,66,.45)] active:scale-[.98] transition-transform disabled:opacity-80`}>{label}</button>
+              {msg && <p className="mt-2 text-center text-sm text-red-300">{msg}</p>}
+            </>
+          )}
+        </div>
+
+        {/* slots */}
+        {champ && (
+          <div className="mt-6">
+            <h2 className={`font-black text-xl ${GOLD_TXT}`}>Slots</h2>
+            <p className="text-sm text-amber-100/70 pb-2">{joined} / {total} {unitOf(mode).toLowerCase()} joined</p>
+            <div className="grid grid-cols-2 gap-x-2.5 gap-y-2">
+              {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+                const s = slots[String(n)];
+                const r = s?.round || 1;
+                return (
+                  <React.Fragment key={n}>
+                    {total > GROUP_SIZE && (n - 1) % GROUP_SIZE === 0 && <div className="col-span-2 mt-2 text-xs font-black tracking-widest text-amber-300">GROUP {groupOf(n)}</div>}
+                    <div className="flex items-stretch rounded-lg bg-[#120e07] border border-amber-900/50 overflow-hidden">
+                      <div className="w-9 flex items-center justify-center text-sm text-amber-200/70">{n}</div>
+                      <div className={`flex-1 m-1 rounded-md px-2.5 py-1.5 font-bold text-[13px] truncate ${s ? 'bg-gradient-to-r from-[#7a5a14] to-[#a8802a] text-white' : 'bg-[#1b150b]'}`}>
+                        {s ? <>{s.name}{r > 1 && <span className="ml-1.5 text-[10px] text-amber-100">{`S${r}`}</span>}</> : '\u00A0'}
+                      </div>
+                    </div>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

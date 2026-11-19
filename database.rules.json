@@ -78,7 +78,7 @@
       "$cid": {
         "slots": {
           "$n": {
-            ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid && !root.child('bans/'+auth.uid).exists()",
+            ".write": "auth != null && newData.child('uid').val() === auth.uid && !root.child('bans/'+auth.uid).exists() && !root.child('crazyChampionships/'+$cid+'/banned/'+auth.uid).exists() && (root.child('crazyChampionships/'+$cid+'/status').val() === 'open') && !data.exists() && newData.child('round').val() === 1 && !newData.child('bonusXp').exists() && (!root.child('crazyChampionships/'+$cid+'/entryFee').exists() || root.child('crazyChampionships/'+$cid+'/entryFee').val() === 0 || root.child('users/'+auth.uid+'/ledger/gl-'+$cid+'-'+auth.uid).exists())",
             ".validate": "newData.hasChildren(['uid','name']) && newData.child('name').isString() && newData.child('name').val().length < 60"
           }
         }

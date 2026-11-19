@@ -17,11 +17,11 @@ import { AdminMoney, useMoneyQueues } from './admin/AdminMoney';
 import { AdminUsers } from './admin/AdminUsers';
 import { AdminChallenges } from './admin/AdminChallenges';
 import { AdminStore } from './admin/AdminStore';
-import { AdminCrazy } from './admin/AdminCrazy';
+import { AdminGrandLeague } from './admin/AdminGrandLeague';
 import { AdminLuckyDraw, AdminPromos, AdminBroadcast } from './admin/AdminExtras';
 import { Coin } from '../components/Coin';
 
-type Tab = 'home' | 'banners' | 'links' | 'settings' | 'cats' | 'staff' | 'matches' | 'money' | 'users' | 'duels' | 'store' | 'draw' | 'promo' | 'push' | 'crazy';
+type Tab = 'home' | 'banners' | 'links' | 'settings' | 'cats' | 'staff' | 'matches' | 'money' | 'users' | 'duels' | 'store' | 'draw' | 'promo' | 'push' | 'grandleague';
 
 /** perm: permission key a staff member needs (null = admin only) */
 const TABS: { id: Tab; label: string; icon: React.ReactNode; perm: string | null }[] = [
@@ -31,7 +31,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode; perm: string | null
   { id: 'money', label: 'Money', icon: <Wallet className="w-4 h-4" />, perm: 'money' },
   { id: 'users', label: 'Players', icon: <Users className="w-4 h-4" />, perm: 'players' },
   { id: 'store', label: 'Store', icon: <Store className="w-4 h-4" />, perm: 'store' },
-  { id: 'crazy', label: 'Crazy Champ', icon: <Trophy className="w-4 h-4" />, perm: null },
+  { id: 'grandleague', label: 'Grand League', icon: <Trophy className="w-4 h-4" />, perm: null },
   { id: 'duels', label: 'Duels', icon: <Swords className="w-4 h-4" />, perm: 'duels' },
   { id: 'banners', label: 'Banners', icon: <ImageIcon className="w-4 h-4" />, perm: 'content' },
   { id: 'links', label: 'Links', icon: <Link2 className="w-4 h-4" />, perm: 'content' },
@@ -238,7 +238,7 @@ export const AdminView: React.FC = () => {
         {tab === 'money' && visibleTabs.some((t) => t.id === 'money') && <AdminMoney />}
         {tab === 'users' && visibleTabs.some((t) => t.id === 'users') && <AdminUsers />}
         {tab === 'duels' && visibleTabs.some((t) => t.id === 'duels') && <AdminChallenges />}
-        {tab === 'crazy' && visibleTabs.some((t) => t.id === 'crazy') && <AdminCrazy />}
+        {tab === 'grandleague' && visibleTabs.some((t) => t.id === 'grandleague') && <AdminGrandLeague />}
         {tab === 'store' && visibleTabs.some((t) => t.id === 'store') && <AdminStore />}
         {tab === 'draw' && visibleTabs.some((t) => t.id === 'draw') && <AdminLuckyDraw />}
         {tab === 'promo' && visibleTabs.some((t) => t.id === 'promo') && <AdminPromos />}

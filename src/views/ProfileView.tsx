@@ -34,6 +34,7 @@ import { SocialLinksSection } from '../components/SocialLinksSection';
 import { uploadImage } from '../services/upload';
 import { syncPublicProfile } from '../services/vip';
 import { Coin } from '../components/Coin';
+import { useBonusXpMap } from '../hooks/useBonusXp';
 import { PRESET_AVATARS } from '../utils/avatars';
 
 export const ProfileView: React.FC = () => {
@@ -100,7 +101,8 @@ export const ProfileView: React.FC = () => {
 
   // XP: 10 per match played + 20 extra per win. Every level needs 50 XP.
   const XP_PER_LEVEL = 50;
-  const totalXp = matchesPlayed * 10 + wins * 20;
+  const bonusXp = useBonusXpMap()[firebaseUser?.uid || ''] || 0; // Sahensha Grand League stage bonus
+  const totalXp = matchesPlayed * 10 + wins * 20 + bonusXp;
   const level = 1 + Math.floor(totalXp / XP_PER_LEVEL);
   const xpInLevel = totalXp % XP_PER_LEVEL;
 
