@@ -233,7 +233,7 @@ export const HallOfFameView: React.FC = () => {
   const isMoney = (m: string) => m.endsWith(' Coins');
 
   return (
-    <div className="flex-1 flex flex-col px-3.5 pt-4 pb-28 space-y-4 select-none">
+    <div className="flex-1 flex flex-col px-3 pt-3 pb-28 space-y-3 select-none [text-size-adjust:100%] [-webkit-text-size-adjust:100%]">
       <HomeBanners section="hall_of_fame" className="" />
 
       {board === null ? (
@@ -310,13 +310,13 @@ export const HallOfFameView: React.FC = () => {
         <>
       <div className="flex items-center gap-3 px-1">
         <button onClick={() => setBoard(null)} aria-label="Back to Hall of Fame" className="p-1.5 -ml-1 text-slate-300 active:scale-90"><ArrowLeft className="w-5 h-5" /></button>
-        <Trophy className="w-8 h-8 text-sky-400 fill-sky-400 drop-shadow-[0_0_10px_rgba(56,189,248,.6)]" />
-        <h1 className="font-cyber font-bold text-[26px] text-slate-50">Top Players</h1>
+        <Trophy className="w-6 h-6 text-sky-400 fill-sky-400 drop-shadow-[0_0_10px_rgba(56,189,248,.6)]" />
+        <h1 className="font-cyber font-bold text-xl text-slate-50">Top Players</h1>
       </div>
 
-      <div ref={chipsRef} className="flex gap-2 overflow-x-auto no-scrollbar -mx-3.5 px-3.5">
+      <div ref={chipsRef} className="flex gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3">
         {BOARDS.map((b) => (
-          <button key={b.id} data-active={board === b.id} onClick={() => setBoard(b.id)} className={`shrink-0 px-4 py-2 rounded-full text-xs font-bold border transition-all active:scale-95 ${board === b.id ? 'bg-sky-400 text-slate-950 border-sky-400 shadow-[0_0_12px_rgba(56,189,248,.5)]' : 'bg-[#0a1424] text-slate-300 border-slate-700/80'}`}>{b.label}</button>
+          <button key={b.id} data-active={board === b.id} onClick={() => setBoard(b.id)} className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all active:scale-95 ${board === b.id ? 'bg-sky-400 text-slate-950 border-sky-400 shadow-[0_0_12px_rgba(56,189,248,.5)]' : 'bg-[#0a1424] text-slate-300 border-slate-700/80'}`}>{b.label}</button>
         ))}
       </div>
 
@@ -327,7 +327,7 @@ export const HallOfFameView: React.FC = () => {
         <p className="text-[11px] text-yellow-300/90 px-1 -mt-1">Last 7 days • top {(board === 'TOP DEPOSIT' ? lb.depositPrizes : lb.withdrawPrizes).filter((x) => x > 0).length} get a weekly prize</p>
       )}
 
-      <div className="rounded-[26px] border border-slate-700/60 bg-[#0b1220]/95 overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,.4)]">
+      <div className="rounded-2xl border border-slate-700/60 bg-[#0b1220]/95 overflow-hidden shadow-[0_8px_30px_rgba(0,0,0,.4)]">
         {rows.length === 0 && (
           <p className="text-center text-xs text-slate-400 py-10 px-6">
             {board === 'TOP DEPOSIT' || board === 'TOP WITHDRAWAL'
@@ -343,29 +343,29 @@ export const HallOfFameView: React.FC = () => {
             <button
               key={`${board}-${p.uid}-${i}`}
               onClick={() => setCardUid(p.uid!)}
-              className={`w-full text-left flex items-center gap-3 px-4 py-4 border-b border-slate-700/50 last:border-b-0 active:bg-white/5 transition-colors ${p.isCurrentUser ? 'bg-sky-500/10' : ''}`}
+              className={`w-full text-left flex items-center gap-2 px-3 py-2.5 border-b border-slate-700/50 last:border-b-0 active:bg-white/5 transition-colors ${p.isCurrentUser ? 'bg-sky-500/10' : ''}`}
             >
-              <span className={`w-7 shrink-0 text-center font-cyber font-bold text-xl ${p.rank === 1 ? 'text-yellow-400' : p.rank === 2 ? 'text-slate-300' : p.rank === 3 ? 'text-amber-600' : 'text-slate-500'}`}>{p.rank > 0 ? p.rank : '–'}</span>
-              <div className={`shrink-0 w-14 h-14 rounded-full overflow-hidden flex items-center justify-center bg-[#16203a] ${p.isVip ? 'ring-[3px] ring-yellow-400 shadow-[0_0_14px_rgba(250,204,21,.55)]' : ''}`}>
+              <span className={`w-6 shrink-0 text-center font-cyber font-bold text-base ${p.rank === 1 ? 'text-yellow-400' : p.rank === 2 ? 'text-slate-300' : p.rank === 3 ? 'text-amber-600' : 'text-slate-500'}`}>{p.rank > 0 ? p.rank : '–'}</span>
+              <div className={`shrink-0 w-10 h-10 rounded-full overflow-hidden flex items-center justify-center bg-[#16203a] ${p.isVip ? 'ring-2 ring-yellow-400 shadow-[0_0_10px_rgba(250,204,21,.55)]' : ''}`}>
                 <AvatarFace p={{ uid: p.uid!, avatarUrl: p.avatarUrl }} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-cyber font-bold text-lg text-slate-50 truncate">{p.name}</span>
-                  {p.isVip && <Crown className="w-4 h-4 text-yellow-400 fill-yellow-400 shrink-0" />}
-                  {p.isVip && <BadgeCheck className="w-[18px] h-[18px] text-white fill-sky-500 shrink-0" />}
+                  <span className="font-cyber font-bold text-[15px] leading-tight text-slate-50 truncate">{p.name}</span>
+                  {p.isVip && <Crown className="w-3.5 h-3.5 text-yellow-400 fill-yellow-400 shrink-0" />}
+                  {p.isVip && <BadgeCheck className="w-4 h-4 text-white fill-sky-500 shrink-0" />}
                 </div>
-                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-slate-400">
-                  <TierBadge tier={tier} size={16} />
-                  <span className="whitespace-nowrap">{tier.name} | Lv.{lv}</span>
+                <div className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400 min-w-0">
+                  <TierBadge tier={tier} size={13} />
+                  <span className="whitespace-nowrap truncate">{tier.name} | Lv.{lv}</span>
                   {p.isCurrentUser && <span className="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-300">YOU</span>}
                 </div>
                 {p.note && <div className="mt-0.5 text-[10px] text-red-300/80 truncate">{p.note}</div>}
               </div>
-              <div className="text-right shrink-0">
-                <div className={`font-cyber font-bold text-xl ${isMoney(String(p.metricValue)) ? 'text-yellow-400' : 'text-emerald-300'}`}>{valueNode(p.metricValue)}</div>
+              <div className="text-right shrink-0 max-w-[40%]">
+                <div className={`font-cyber font-bold text-base leading-tight ${isMoney(String(p.metricValue)) ? 'text-yellow-400' : 'text-emerald-300'}`}>{valueNode(p.metricValue)}</div>
                 {p.prizeText && <div className="text-[9px] font-black text-yellow-300">🎁 {p.prizeText}</div>}
-                <div className="mt-0.5 text-[12px] text-slate-400 flex items-center justify-end gap-1">Tap for Card <IdCard className="w-3.5 h-3.5 text-sky-400" /></div>
+                <div className="mt-0.5 text-[10px] text-slate-500 flex items-center justify-end gap-1">Card <IdCard className="w-3 h-3 text-sky-400" /></div>
               </div>
             </button>
           );

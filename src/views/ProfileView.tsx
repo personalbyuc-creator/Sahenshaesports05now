@@ -35,6 +35,7 @@ import { uploadImage } from '../services/upload';
 import { syncPublicProfile } from '../services/vip';
 import { Coin } from '../components/Coin';
 import { useBonusXpMap } from '../hooks/useBonusXp';
+import { useMyRank } from '../hooks/useMyRank';
 import { PRESET_AVATARS } from '../utils/avatars';
 
 export const ProfileView: React.FC = () => {
@@ -101,6 +102,7 @@ export const ProfileView: React.FC = () => {
 
   // XP: 10 per match played + 20 extra per win. Every level needs 50 XP.
   const XP_PER_LEVEL = 50;
+  const myRank = useMyRank();
   const bonusXp = useBonusXpMap()[firebaseUser?.uid || ''] || 0; // Sahensha Grand League stage bonus
   const totalXp = matchesPlayed * 10 + wins * 20 + bonusXp;
   const level = 1 + Math.floor(totalXp / XP_PER_LEVEL);
@@ -192,6 +194,10 @@ export const ProfileView: React.FC = () => {
             {vipActive && <Crown className="w-5 h-5 text-yellow-400" aria-label="VIP" />}
           </div>
           <span className="text-sm text-slate-400">{user.email || 'No Email'}</span>
+          <button onClick={() => navigateTo('hall_of_fame')} className="mt-2 flex items-center gap-2 active:scale-95 transition-all" aria-label="Open leaderboard">
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-yellow-500/60 bg-yellow-500/10 text-xs font-bold text-yellow-300">🏆 Rank {myRank.overall > 0 ? `#${myRank.overall}` : '–'}</span>
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-emerald-500/50 bg-emerald-500/10 text-xs font-bold text-emerald-300">📅 Weekly {myRank.weekly > 0 ? `#${myRank.weekly}` : '–'}</span>
+          </button>
           <button
             onClick={copyCode}
             className="mt-2 flex items-center gap-2 px-3 py-1.5 rounded-xl border border-cyan-400/70 bg-cyan-500/5 text-xs font-mono active:scale-95 transition-all"

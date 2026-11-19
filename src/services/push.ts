@@ -125,3 +125,17 @@ export async function pushRoomToJoined(matchId: string, updated: boolean, roomId
     if (!r.ok) console.warn('[push] room push failed', r.status, await r.text().catch(() => ''));
   } catch (e) { console.warn('[push] room push error', e); }
 }
+
+/** Admin: push to a list of players (Grand League qualify / room / live messages). Fails silently – the in-app notification still exists. */
+export async function pushToUsers(uids: string[], title: string, message: string): Promise<void> {
+  try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token || !uids.length) return;
+    const r = await fetch('/api/push/gl', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ uids: uids.slice(0, 500), title, message }),
+    });
+    if (!r.ok) console.warn('[push] gl push failed', r.status);
+  } catch (e) { console.warn('[push] gl push error', e); }
+}

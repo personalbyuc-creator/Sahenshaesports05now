@@ -7,6 +7,11 @@
     --font-sans: 'Inter', sans-serif;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
   body {
     background-color: #050807;
     color: #e2e8f0;

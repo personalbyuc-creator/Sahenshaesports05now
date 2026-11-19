@@ -78,9 +78,34 @@
       "$cid": {
         "slots": {
           "$n": {
-            ".write": "auth != null && newData.child('uid').val() === auth.uid && !root.child('bans/'+auth.uid).exists() && !root.child('crazyChampionships/'+$cid+'/banned/'+auth.uid).exists() && (root.child('crazyChampionships/'+$cid+'/status').val() === 'open') && !data.exists() && newData.child('round').val() === 1 && !newData.child('bonusXp').exists() && (!root.child('crazyChampionships/'+$cid+'/entryFee').exists() || root.child('crazyChampionships/'+$cid+'/entryFee').val() === 0 || root.child('users/'+auth.uid+'/ledger/gl-'+$cid+'-'+auth.uid).exists())",
+            ".write": "auth != null && !root.child('bans/'+auth.uid).exists() && !root.child('crazyChampionships/'+$cid+'/banned/'+auth.uid).exists() && root.child('crazyChampionships/'+$cid+'/status').val() === 'open' && newData.child('uid').val() === auth.uid && !data.exists() && newData.child('round').val() === 1 && !newData.child('bonusXp').exists() && (!root.child('crazyChampionships/'+$cid+'/entryFee').exists() || root.child('crazyChampionships/'+$cid+'/entryFee').val() === 0 || root.child('users/'+auth.uid+'/ledger/gl-'+$cid+'-'+auth.uid).exists())",
             ".validate": "newData.hasChildren(['uid','name']) && newData.child('name').isString() && newData.child('name').val().length < 60"
           }
+        },
+        "qual": {
+          "$uid": {
+            ".write": "auth != null && !root.child('bans/'+auth.uid).exists() && !root.child('crazyChampionships/'+$cid+'/banned/'+auth.uid).exists() && root.child('crazyChampionships/'+$cid+'/status').val() === 'open' && auth.uid === $uid && !data.exists() && newData.child('round').val() === 1 && (!root.child('crazyChampionships/'+$cid+'/entryFee').exists() || root.child('crazyChampionships/'+$cid+'/entryFee').val() === 0 || root.child('users/'+auth.uid+'/ledger/gl-'+$cid+'-'+auth.uid).exists())",
+            ".validate": "newData.child('round').isNumber()"
+          }
+        }
+      }
+    },
+    "glConfirm": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$cid": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && !root.child('bans/'+auth.uid).exists() && newData.isNumber() && newData.val() === root.child('crazyChampionships/'+$cid+'/qual/'+$uid+'/round').val() && (!data.exists() || newData.val() > data.val()) && root.child('crazyChampionships/'+$cid+'/status').val() !== 'cancelled' && root.child('crazyChampionships/'+$cid+'/status').val() !== 'ended'"
+        }
+      }
+    },
+    "glRooms": {
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      "$cid": {
+        "$key": {
+          ".read": "auth != null && (!data.exists() || (data.child('stage').val() <= root.child('glConfirm/'+$cid+'/'+auth.uid).val() && (!data.child('group').exists() || data.child('group').val() === root.child('crazyChampionships/'+$cid+'/qual/'+auth.uid+'/group').val())))"
         }
       }
     },

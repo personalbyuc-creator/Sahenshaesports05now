@@ -172,6 +172,20 @@ export default async function handler(req: any, res: any) {
     } catch (e: any) { console.error('[push/broadcast] failed', e?.message); return json(res, 502, { ok: false, error: e?.message || 'Push failed' }); }
   }
 
+  if (action === 'gl') {
+    // Sahensha Grand League: push to a list of players (admin only)
+    if (!who.isAdmin) return json(res, 403, { ok: false, error: 'Admin only.' });
+    const gTitle = String(body.title || '').trim().slice(0, 100);
+    const gMsg = String(body.message || '').trim().slice(0, 500);
+    const gUids: string[] = Array.isArray(body.uids) ? Array.from(new Set<string>(body.uids.map((u: unknown) => String(u)))).slice(0, 500) : [];
+    if (!gTitle || !gMsg || !gUids.length) return json(res, 400, { ok: false, error: 'title, message and uids are required.' });
+    try {
+      const found = await fcmTokensOf(gUids);
+      const sent = found.tokens.length ? await sendFcm(found.tokens, gTitle, gMsg, { type: 'match' }) : 0;
+      return json(res, 200, { ok: true, sent });
+    } catch (e: any) { console.error('[push/gl] failed', e?.message); return json(res, 502, { ok: false, error: e?.message || 'Push failed' }); }
+  }
+
   if (action === 'room') {
     const matchId = String(body.matchId || '').trim();
     if (!matchId) return json(res, 400, { ok: false, error: 'matchId missing' });
