@@ -239,11 +239,23 @@ export const PlayerCard: React.FC<{
 };
 
 /* ------------------------------ PNG export (drawn on a canvas, no extra library) ------------------------------ */
-const loadAvatar = async (url?: string): Promise<ImageBitmap | null> => {
+/** Loads the player's real photo for the PNG. Uses an <img> (works for SVG avatars too) and never swaps in another picture. */
+const loadAvatar = async (url?: string): Promise<CanvasImageSource | null> => {
   if (!url) return null;
+  const load = (src: string, cors: boolean) => new Promise<HTMLImageElement>((res, rej) => {
+    const im = new Image();
+    if (cors) im.crossOrigin = 'anonymous';
+    im.referrerPolicy = 'no-referrer';
+    im.onload = () => (im.naturalWidth ? res(im) : rej(new Error('empty')));
+    im.onerror = () => rej(new Error('load'));
+    im.src = src;
+  });
+  const same = url.startsWith('data:') || url.startsWith('/') || url.startsWith(window.location.origin);
+  try { return await load(url, !same); } catch { /* try via fetch */ }
   try {
     const r = await fetch(url, { mode: 'cors', referrerPolicy: 'no-referrer' });
-    return await createImageBitmap(await r.blob());
+    const obj = URL.createObjectURL(await r.blob());
+    try { return await load(obj, false); } finally { setTimeout(() => URL.revokeObjectURL(obj), 2000); }
   } catch {
     return null; // blocked by the image host → card still downloads, with the emoji avatar
   }
@@ -287,8 +299,9 @@ async function renderCardImage(
   c.save(); hexPath(W / 2, 330, 232, 262); c.clip();
   const img = await loadAvatar(p.avatarUrl);
   if (img) {
-    const s = Math.max(232 / img.width, 262 / img.height);
-    c.drawImage(img, W / 2 - (img.width * s) / 2, 330 - (img.height * s) / 2, img.width * s, img.height * s);
+    const iw = (img as HTMLImageElement).naturalWidth || 512, ih = (img as HTMLImageElement).naturalHeight || 512;
+    const s = Math.max(232 / iw, 262 / ih);
+    c.drawImage(img, W / 2 - (iw * s) / 2, 330 - (ih * s) / 2, iw * s, ih * s);
   } else {
     c.font = '120px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(emojiFor(p.uid), W / 2, 335);
   }

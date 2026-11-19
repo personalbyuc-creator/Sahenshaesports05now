@@ -302,8 +302,11 @@ export const GrandLeagueView: React.FC = () => {
                     {total > groupSize(mode) && (n - 1) % groupSize(mode) === 0 && <div className="col-span-2 mt-2 text-xs font-black tracking-widest text-amber-300">ROOM {groupOf(n, mode)}</div>}
                     <div className="flex items-stretch rounded-lg bg-[#120e07] border border-amber-900/50 overflow-hidden">
                       <div className="w-9 flex items-center justify-center text-sm text-amber-200/70">{n}</div>
-                      <div className={`flex-1 m-1 rounded-md px-2.5 py-1.5 font-bold text-[13px] truncate ${s ? 'bg-gradient-to-r from-[#7a5a14] to-[#a8802a] text-white' : 'bg-[#1b150b]'}`}>
-                        {s ? <>{s.name}{r > 1 && <span className="ml-1.5 text-[10px] text-amber-100">{`S${r}`}</span>}</> : '\u00A0'}
+                      <div className={`flex-1 min-w-0 m-1 rounded-md px-2.5 py-1.5 ${s ? 'bg-gradient-to-r from-[#7a5a14] to-[#a8802a] text-white' : 'bg-[#1b150b]'}`}>
+                        {s ? <>
+                          <div className="font-bold text-[13px] truncate">{s.name}{r > 1 && <span className="ml-1.5 text-[10px] text-amber-100">{`S${r}`}</span>}</div>
+                          {s.members && <div className="text-[9.5px] leading-tight text-amber-50/80 break-words">{s.members}</div>}
+                        </> : '\u00A0'}
                       </div>
                     </div>
                   </React.Fragment>

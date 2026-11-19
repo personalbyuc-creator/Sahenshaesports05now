@@ -221,7 +221,9 @@ export const AdminGrandLeague: React.FC = () => {
                       <span className="w-6 text-[11px] text-slate-500">{n}</span>
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-bold text-slate-100 truncate">{s.name}</p>
-                        <p className="text-[10px] text-slate-500 truncate">Stage {r}: {stages[r - 1]?.name}{(c.totalSlots || 0) > groupSize(c.mode) ? ` • Room ${groupOf(Number(n), c.mode)}` : ''}{s.bonusXp ? ` • +${s.bonusXp} XP` : ''}{s.members ? ` • ${s.members}` : ''}</p>
+                        <p className="text-[10px] text-slate-500 truncate">Stage {r}: {stages[r - 1]?.name}{(c.totalSlots || 0) > groupSize(c.mode) ? ` • Room ${groupOf(Number(n), c.mode)}` : ''}{s.bonusXp ? ` • +${s.bonusXp} XP` : ''}</p>
+                        {s.members ? <p className="text-[10px] text-cyan-300 break-words">👥 IGN: {s.members}</p> : c.mode === 'solo' ? <p className="text-[10px] text-cyan-300 break-words">🎮 IGN: {s.name}</p> : null}
+                        <p className="text-[10px] text-slate-400 break-all select-text">🆔 UID: {s.uid}</p>
                       </div>
                       <button disabled={busy || r <= 1} onClick={() => run(() => glMove(c, n, s, -1), (m) => m)} className="p-1.5 rounded-lg bg-slate-700/40 text-slate-300 disabled:opacity-30" aria-label="Back one stage"><ChevronDown className="w-4 h-4" /></button>
                       <button disabled={busy || r >= stages.length} onClick={() => run(() => glMove(c, n, s, 1), (m) => m)} className="p-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 disabled:opacity-30" aria-label="Next stage"><ChevronUp className="w-4 h-4" /></button>
