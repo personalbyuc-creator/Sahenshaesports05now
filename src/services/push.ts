@@ -38,7 +38,41 @@ function bridge<T = any>(fn: ((o: any) => any) | undefined, ms: number): Promise
   });
 }
 
+/** Capacitor (our own APK) injects window.Capacitor when the site runs inside the app. */
+const cap = (): any => (typeof window !== 'undefined' ? (window as any).Capacitor : undefined);
+
+/** Token from the Capacitor APK (com.sahensha.esports) via the PushNotifications plugin. Returns null in a normal browser / Median app. */
+async function readCapacitorToken(): Promise<string | null> {
+  const c = cap();
+  if (!c || typeof c.isNativePlatform !== 'function' || !c.isNativePlatform()) return null;
+  const PN = c.Plugins?.PushNotifications;
+  if (!PN) return null;
+  const handles: any[] = [];
+  try {
+    let perm: any = await PN.checkPermissions?.();
+    if (perm?.receive !== 'granted') perm = await PN.requestPermissions();
+    if (perm?.receive !== 'granted') return null;
+    try { await PN.createChannel?.({ id: 'default', name: 'Sahensha Alerts', importance: 5, sound: 'default', vibration: true }); } catch { /* channel already exists */ }
+    return await new Promise<string | null>((resolve) => {
+      let done = false;
+      const fin = (v: string | null) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+      const timer = setTimeout(() => fin(null), 20000);
+      Promise.resolve(PN.addListener('registration', (t: any) => fin(typeof t?.value === 'string' ? t.value : null))).then((h: any) => handles.push(h)).catch(() => {});
+      Promise.resolve(PN.addListener('registrationError', () => fin(null))).then((h: any) => handles.push(h)).catch(() => {});
+      Promise.resolve(PN.register()).catch(() => fin(null));
+    });
+  } catch {
+    return null;
+  } finally {
+    handles.forEach((h) => { try { h?.remove?.(); } catch { /* ignore */ } });
+  }
+}
+
 async function readFcmToken(): Promise<string | null> {
+  // 1) our Capacitor APK
+  const capToken = await readCapacitorToken();
+  if (capToken) return capToken;
+  // 2) Median APK
   const fm = med()?.firebaseMessaging;
   if (!fm) return null; // normal browser, or an old APK without the Firebase plugin
   try {
