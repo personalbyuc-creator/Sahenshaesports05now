@@ -1,8 +1,16 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { sound } from '../utils/sound';
+
+let introPlayed = false;
 import { CrestLogo } from './CrestLogo';
 
 /** Full-screen loader: the real Sahensha crest inside a glowing rotating ring, brand name and an indeterminate progress bar. */
 export const LoadingScreen: React.FC = () => {
+  useEffect(() => {
+    if (introPlayed) return;
+    introPlayed = true;
+    sound.playIntro(); // short royal intro, only on app open
+  }, []);
   return (
     <div className="fixed inset-0 bg-[#030605] z-50 flex flex-col items-center justify-center select-none overflow-hidden">
       {/* ambient background glow */}

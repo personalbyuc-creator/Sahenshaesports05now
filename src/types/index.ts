@@ -75,6 +75,8 @@ export interface Match {
   rankPrizes?: number[];
   /** Tournament rules shown on the match page (one rule per line). */
   rules?: string;
+  /** Optional banner picture (upload or link). Shown in the match card under the time line and on the match page. */
+  image?: string;
   /** True once the admin has released Room ID & Password to joined players. */
   roomReleased?: boolean;
   roomReleasedAt?: number;

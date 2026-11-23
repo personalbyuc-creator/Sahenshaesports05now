@@ -3,6 +3,9 @@ import { ArrowLeft } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useDbValue } from '../hooks/useDb';
 import { num } from '../utils/format';
+import { sound } from '../utils/sound';
+import { HallOfChampions, CupBadges } from '../components/ChampionsHall';
+import { useGlTitleMap } from '../hooks/useGlChampions';
 import {
   GrandLeague, GLMode, GLSlot, GLRoom, defaultStages, stagesOf, stageStart, stageSub, stageChip, unitOf, winnerLabel, teamSize, entryText, prizeText, fmtMoney,
   groupOf, groupSize, roomKey, DEFAULT_BONUS_XP, joinGrandLeague, confirmStage,
@@ -76,6 +79,7 @@ export const GrandLeagueView: React.FC = () => {
   const [names, setNames] = useState<string[]>(['', '', '', '']);
   const all = useDbValue<Record<string, Omit<GrandLeague, 'id'>>>('crazyChampionships').data;
   const now = useNow();
+  const gl = useGlTitleMap();
 
   const champ = useMemo<GrandLeague | null>(() => {
     const list = Object.entries(all || {}).map(([id, c]) => ({ id, ...c }) as GrandLeague).filter((c) => c.mode === mode && c.status !== 'cancelled').sort((a, b) => (b.startAt || 0) - (a.startAt || 0));
@@ -125,7 +129,7 @@ export const GrandLeagueView: React.FC = () => {
     setMsg('');
     const r = await joinGrandLeague(champ, myUid, { team, players: list });
     setBusy(false);
-    if (r.ok) showToast('Joined ✅', `Your slot is ${r.slot}.`, 'match');
+    if (r.ok) { sound.playLock(); showToast('Joined ✅', `Your slot is ${r.slot}.`, 'match'); }
     else setMsg(r.error || 'Could not join. Please try again.');
   };
 
@@ -288,6 +292,9 @@ export const GrandLeagueView: React.FC = () => {
           )}
         </div>
 
+        {/* 🏆 permanent Hall of Champions (all tournaments, all modes) */}
+        <HallOfChampions />
+
         {/* slots */}
         {champ && (
           <div className="mt-6">
@@ -305,6 +312,7 @@ export const GrandLeagueView: React.FC = () => {
                       <div className={`flex-1 min-w-0 m-1 rounded-md px-2.5 py-1.5 ${s ? 'bg-gradient-to-r from-[#7a5a14] to-[#a8802a] text-white' : 'bg-[#1b150b]'}`}>
                         {s ? <>
                           <div className="font-bold text-[13px] truncate">{s.name}{r > 1 && <span className="ml-1.5 text-[10px] text-amber-100">{`S${r}`}</span>}</div>
+                          {gl.of(s.uid).cups > 0 && <div className="mt-0.5 flex flex-wrap gap-1"><CupBadges cups={gl.of(s.uid).cups} streak={gl.of(s.uid).streak} /></div>}
                           {s.members && <div className="text-[9.5px] leading-tight text-amber-50/80 break-words">{s.members}</div>}
                         </> : '\u00A0'}
                       </div>

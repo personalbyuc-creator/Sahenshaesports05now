@@ -333,12 +333,38 @@ export async function glDeclareFinale(c: GrandLeague, first: { uid: string; name
   };
   await pay(first, r2(num(c.prize1)), '1st');
   if (second) await pay(second, r2(num(c.prize2)), '2nd');
-  await update(ref(db, `crazyChampionships/${c.id}`), { status: 'ended', winner: first.name, winnerUid: first.uid, runnerUp: second?.name || null, runnerUpUid: second?.uid || null });
+  const endedAt = Date.now();
+  await update(ref(db, `crazyChampionships/${c.id}`), { status: 'ended', winner: first.name, winnerUid: first.uid, runnerUp: second?.name || null, runnerUpUid: second?.uid || null, endedAt });
+  // permanent Hall of Champions record (stays forever, even if the championship is deleted later)
+  const slotOf = (uid: string) => Object.values(c.slots || {}).find((s) => s?.uid === uid);
+  const place = (p: { uid: string; name: string }, prize: number) => {
+    const sl = slotOf(p.uid);
+    return { uid: p.uid, name: p.name, prize, ...(sl?.members ? { members: sl.members } : {}) };
+  };
+  await set(ref(db, `glChampions/${c.id}`), JSON.parse(JSON.stringify({
+    title: c.title || `${c.mode.toUpperCase()} GRAND LEAGUE`,
+    mode: c.mode,
+    endedAt,
+    first: place(first, r2(num(c.prize1))),
+    ...(second ? { second: place(second, r2(num(c.prize2))) } : {}),
+    participants: Object.values(c.slots || {}).map((s) => s?.uid).filter(Boolean),
+  })));
+}
+
+/** The LAST stage is always the “Clash Squad Grand Finale” (Top 2 → 1st Champion + 2nd Runner-up), whether there are 3, 4 or 5 stages. */
+export const FINALE_NAME = 'Clash Squad Grand Finale';
+export function normalizeStages(list: GLStage[]): GLStage[] {
+  if (list.length < 2) return list;
+  return list.map((s, i) => {
+    if (i === list.length - 1) return { ...s, name: FINALE_NAME, players: 2, qualify: 1, game: 'Clash Squad' as StageGame };
+    if (i === list.length - 2) return { ...s, qualify: 2 };
+    return s;
+  });
 }
 
 export async function glSave(id: string | null, data: Omit<GrandLeague, 'id' | 'slots' | 'banned' | 'qual'>): Promise<string> {
   const cid = id || `GL${Date.now().toString(36).toUpperCase()}`;
-  const clean = JSON.parse(JSON.stringify(data));
+  const clean = JSON.parse(JSON.stringify({ ...data, ...(data.stages ? { stages: normalizeStages(data.stages) } : {}) }));
   if (id) await update(ref(db, `crazyChampionships/${cid}`), clean);
   else await set(ref(db, `crazyChampionships/${cid}`), { ...clean, status: 'open', createdAt: Date.now() });
   return cid;

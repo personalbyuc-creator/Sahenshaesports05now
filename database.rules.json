@@ -90,6 +90,10 @@
         }
       }
     },
+    "glChampions": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+    },
     "glConfirm": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
       ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",

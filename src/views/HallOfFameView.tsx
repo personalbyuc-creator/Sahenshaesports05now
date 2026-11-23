@@ -8,6 +8,8 @@ import { LeaderboardPlayer, MatchResultRow } from '../types';
 import { fetchArchiveStats, ArchivePlayer, fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
 import { Coin } from '../components/Coin';
 import { useBonusXpMap } from '../hooks/useBonusXp';
+import { useGlTitleMap } from '../hooks/useGlChampions';
+import { streakLabel, fmtDate } from '../utils/glChampions';
 import { PlayerCard, CardPlayer, AvatarFace, TierBadge, tierForLevel, levelInfo, xpFor } from '../components/PlayerCard';
 
 export const HallOfFameView: React.FC = () => {
@@ -123,6 +125,7 @@ export const HallOfFameView: React.FC = () => {
   };
 
   const bonusMap = useBonusXpMap();
+  const gl = useGlTitleMap(); // Sahensha Grand League champions (cups + streak)
   const xpOf = (r: { uid?: string; matches: number; wins: number }) => xpFor(r.matches, r.wins, bonusMap[r.uid || ''] || 0);
   const inr = (n: number) => `${Math.round(n * 100) / 100} Coins`;
 
@@ -168,6 +171,11 @@ export const HallOfFameView: React.FC = () => {
     'TOP REFERRALS': user && user.friendsInvited > 0 ? [{ uid: myUid, rank: 0, name: user.name, metric: 'Referrals', metricValue: `${user.friendsInvited} Friends`, avatarBg: gradFor(myUid), isCurrentUser: true, ...extra(myUid) }] : [],
     'TOP DEPOSIT': moneyRows(money?.deposit, 'Deposited (7 days)', lb.depositPrizes),
     'TOP WITHDRAWAL': moneyRows(money?.withdrawal, 'Withdrawn (7 days)', lb.withdrawPrizes),
+    'SAHENSHA CHAMPIONS': gl.board.map((c, i) => ({
+      uid: c.uid, rank: i + 1, name: c.uid === myUid ? user?.name || c.name : c.name, metric: 'Cups', metricValue: `🏆 ${c.cups}x`,
+      avatarBg: gradFor(c.uid), isCurrentUser: c.uid === myUid, ...extra(c.uid),
+      note: [streakLabel(c.streak), c.lastWinAt ? `Last win ${fmtDate(c.lastWinAt)}` : ''].filter(Boolean).join(' • '),
+    })),
     'WEEKLY LEADERBOARD': build('Weekly', (r) => r.weekly, inr, undefined, (r) => weeklyDecor.get(r.uid) || {}),
     'OVERALL LEADERBOARD': build('All-Time', (r) => r.earned, inr),
   };
@@ -181,6 +189,7 @@ export const HallOfFameView: React.FC = () => {
   }, [stats]);
 
   const BOARDS: { id: string; label: string }[] = [
+    { id: 'SAHENSHA CHAMPIONS', label: '👑 Champions' },
     { id: 'OVERALL LEADERBOARD', label: 'Overall' },
     { id: 'WEEKLY LEADERBOARD', label: 'Weekly' },
     { id: 'TOP EARNINGS', label: 'Earnings' },
@@ -215,6 +224,9 @@ export const HallOfFameView: React.FC = () => {
       overallRank: overallRankOf[p.uid!] || 0,
       earned: s?.earned || 0,
       bonusXp: bonusMap[p.uid!] || 0,
+      glCups: gl.of(p.uid!).cups,
+      glStreak: gl.of(p.uid!).streak,
+      glLastWin: fmtDate(gl.of(p.uid!).lastWinAt),
       weeklyRank: weeklyRankOf[p.uid!] || 0,
       inviteCode: p.isCurrentUser ? user?.inviteCode : undefined,
     };
@@ -360,7 +372,8 @@ export const HallOfFameView: React.FC = () => {
                   <span className="whitespace-nowrap truncate">{tier.name} | Lv.{lv}</span>
                   {p.isCurrentUser && <span className="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-sky-400/20 text-sky-300">YOU</span>}
                 </div>
-                {p.note && <div className="mt-0.5 text-[10px] text-red-300/80 truncate">{p.note}</div>}
+                {p.note && <div className={`mt-0.5 text-[10px] truncate ${p.metric === 'Cups' ? 'text-amber-300/90 font-bold' : 'text-red-300/80'}`}>{p.note}</div>}
+                {p.metric !== 'Cups' && gl.of(p.uid!).cups > 0 && <div className="mt-0.5 text-[10px] font-black text-amber-300 truncate">🏆 {gl.of(p.uid!).cups}x Grand League{gl.of(p.uid!).streak >= 2 ? ` • ${streakLabel(gl.of(p.uid!).streak)}` : ''}</div>}
               </div>
               <div className="text-right shrink-0 max-w-[40%]">
                 <div className={`font-cyber font-bold text-base leading-tight ${isMoney(String(p.metricValue)) ? 'text-yellow-400' : 'text-emerald-300'}`}>{valueNode(p.metricValue)}</div>

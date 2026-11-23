@@ -234,6 +234,8 @@ export interface MatchInput {
   startAt: number;
   rankPrizes?: number[];
   rules?: string;
+  /** optional banner picture link */
+  image?: string;
 }
 
 const cleanRankPrizes = (a?: number[]) => (a || []).map((x) => r2(num(x))).filter((x) => x > 0);
@@ -259,6 +261,7 @@ export async function adminCreateMatch(input: MatchInput): Promise<OpResult<{ id
     status: 'upcoming',
     rankPrizes: cleanRankPrizes(input.rankPrizes),
     rules: (input.rules || '').trim(),
+    ...(input.image?.trim() ? { image: input.image.trim() } : {}),
     roomReleased: false,
     createdAt: Date.now(),
   };
@@ -292,11 +295,59 @@ export async function adminUpdateMatch(match: Match, input: MatchInput): Promise
       scheduleTime: formatTs(input.startAt),
       rankPrizes: cleanRankPrizes(input.rankPrizes),
       rules: (input.rules || '').trim(),
+      image: input.image?.trim() ? input.image.trim() : null, // empty = remove the picture
     });
     return { ok: true };
   } catch (e) {
     return { ok: false, error: friendlyError(e) };
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* ADMIN: create many matches at once (every N minutes)                 */
+/* ------------------------------------------------------------------ */
+
+export interface MatchSeriesInput {
+  base: Omit<MatchInput, 'startAt'>;
+  /** start time of the first match (epoch ms) */
+  firstAt: number;
+  /** minutes between two matches (30 = every half hour, 60 = every hour, 90 = every 1.5 hours …) */
+  gapMin: number;
+  /** how many matches to create */
+  count: number;
+  /** number of the first match (title \"Title #126\" → 126, 127 …). Use {n} in the title to place the number yourself. */
+  startNumber: number;
+}
+
+export const SERIES_MAX = 48;
+
+/** the start time of every match of a series (used by the preview and by the creator) */
+export const seriesTimes = (firstAt: number, gapMin: number, count: number): number[] =>
+  Array.from({ length: Math.max(0, Math.min(SERIES_MAX, Math.floor(count))) }, (_, i) => firstAt + i * gapMin * 60000);
+
+/** how many matches fit between the first match and an end time (end included) */
+export const seriesCountForWindow = (firstAt: number, endAt: number, gapMin: number): number =>
+  gapMin > 0 && endAt >= firstAt ? Math.min(SERIES_MAX, Math.floor((endAt - firstAt) / (gapMin * 60000)) + 1) : 0;
+
+export const seriesTitle = (title: string, n: number): string => (title.includes('{n}') ? title.replace(/\{n\}/g, String(n)) : `${title.trim()} #${n}`);
+
+export async function adminCreateMatchSeries(input: MatchSeriesInput): Promise<OpResult<{ created: number; failed: number }>> {
+  const { base, firstAt, gapMin, count, startNumber } = input;
+  if (!base.title.trim()) return { ok: false, error: 'Enter a match title.' };
+  if (!base.gameId) return { ok: false, error: 'Select a category.' };
+  if (!(gapMin >= 5)) return { ok: false, error: 'Gap must be at least 5 minutes.' };
+  if (!(count >= 1)) return { ok: false, error: 'Number of matches must be at least 1.' };
+  if (count > SERIES_MAX) return { ok: false, error: `At most ${SERIES_MAX} matches can be created at once.` };
+  if (!firstAt || firstAt < Date.now() - 60000) return { ok: false, error: 'The first match time must be in the future.' };
+  const times = seriesTimes(firstAt, gapMin, count);
+  let created = 0, failed = 0, lastError = '';
+  for (let i = 0; i < times.length; i++) {
+    const r = await adminCreateMatch({ ...base, title: seriesTitle(base.title, Math.floor(startNumber) + i), startAt: times[i] });
+    if (r.ok) created++; else { failed++; lastError = r.error || ''; }
+  }
+  void logAudit('match.series', `${created} matches • every ${gapMin} min • ${base.title}`);
+  if (created === 0) return { ok: false, error: lastError || 'No match could be created.' };
+  return { ok: true, created, failed };
 }
 
 /* ------------------------------------------------------------------ */

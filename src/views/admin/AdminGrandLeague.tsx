@@ -4,7 +4,7 @@ import { useDbValue } from '../../hooks/useDb';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm } from './ui';
 import {
   GrandLeague, GLMode, GLStage, GLSlot, GLRoom, totalsOf, groupSize, teamSize, DEFAULT_BONUS_XP, defaultStages, stagesOf, stageStart, groupOf, roomKey,
-  glSave, glCancel, glDelete, glRemovePlayer, glMove, glAdvance, glDeclareFinale, glSetStageTime, glSetStageStatus, glPublishRoom, glHideRoom, entryText, prizeText, versus,
+  glSave, normalizeStages, glCancel, glDelete, glRemovePlayer, glMove, glAdvance, glDeclareFinale, glSetStageTime, glSetStageStatus, glPublishRoom, glHideRoom, entryText, prizeText, versus,
 } from '../../services/grandLeague';
 
 const fmt = (t?: number) => (t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : 'TBA');
@@ -107,9 +107,10 @@ export const AdminGrandLeague: React.FC = () => {
     if (form.total < 2 || form.total > 300) return toast.show('Total must be between 2 and 300.', true);
     if (form.entryFee < 0 || form.prize1 < 0 || form.prize2 < 0 || form.bonusXp < 0) return toast.show('Amounts cannot be negative.', true);
     if (form.stages.length < 1) return toast.show('Add at least one stage.', true);
-    for (const s of form.stages) if (!s.name.trim() || s.players < 1 || s.qualify < 1 || s.qualify > s.players) return toast.show(`Check stage “${s.name || '?'}”: qualify must be between 1 and its players.`, true);
-    for (let k = 1; k < form.stages.length; k++) {
-      const prev = form.stages[k - 1], cur = form.stages[k];
+    const fixed = normalizeStages(form.stages); // last stage = Clash Squad Grand Finale (Top 2)
+    for (const s of fixed) if (!s.name.trim() || s.players < 1 || s.qualify < 1 || s.qualify > s.players) return toast.show(`Check stage “${s.name || '?'}”: qualify must be between 1 and its players.`, true);
+    for (let k = 1; k < fixed.length; k++) {
+      const prev = fixed[k - 1], cur = fixed[k];
       if (cur.startAt && prev.startAt !== undefined && cur.startAt < (k === 1 ? start : prev.startAt || 0)) return toast.show(`Stage ${k + 1} cannot start before stage ${k}.`, true);
     }
     const cur = form.id ? list.find((x) => x.id === form.id) : null;
@@ -125,7 +126,7 @@ export const AdminGrandLeague: React.FC = () => {
         prize1: form.prize1,
         prize2: form.prize2,
         bonusXp: form.bonusXp,
-        stages: form.stages.map((s, k) => ({ ...s, name: s.name.trim(), startAt: k === 0 ? undefined : s.startAt, ...(s.groups ? { groups: s.groups, perGroup: s.perGroup } : {}) })),
+        stages: fixed.map((s, k) => ({ ...s, name: s.name.trim(), startAt: k === 0 ? undefined : s.startAt, ...(s.groups ? { groups: s.groups, perGroup: s.perGroup } : {}) })),
       }),
       form.id ? 'Saved.' : 'Grand League created – players can join now.'
     );
@@ -298,7 +299,7 @@ export const AdminGrandLeague: React.FC = () => {
             <Field label="Finale prize – 1st ₹"><input type="number" min={0} className={inputCls} value={form.prize1} onChange={(e) => setForm({ ...form, prize1: Number(e.target.value) })} /></Field>
             <Field label="Finale prize – 2nd ₹"><input type="number" min={0} className={inputCls} value={form.prize2} onChange={(e) => setForm({ ...form, prize2: Number(e.target.value) })} /></Field>
           </div>
-          <p className="text-[10px] text-slate-500">Cash goes only to the Grand Finale 1st & 2nd. Earlier stages: free next-stage entry + bonus XP.</p>
+          <p className="text-[10px] text-slate-500">The LAST stage is always the CLASH SQUAD GRAND FINALE – Top 2 (🥇 Champion + 🥈 Runner-up), whether you keep 3, 4 or 5 stages. Cash goes only to the Grand Finale 1st & 2nd. Earlier stages: free next-stage entry + bonus XP.</p>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between"><span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Stages ({form.stages.length})</span>
@@ -308,13 +309,13 @@ export const AdminGrandLeague: React.FC = () => {
               return (
                 <div key={i} className="rounded-xl border border-[#1c2740] bg-[#080d1a] p-2.5 space-y-1.5">
                   <div className="flex items-center gap-2"><span className="text-[11px] font-bold text-amber-300 shrink-0">{last ? 'FINALE' : `STAGE ${i + 1}`}</span>
-                    <input className={`${inputCls} !py-1.5`} value={s.name} onChange={(e) => setStage(i, { name: e.target.value })} />
+                    <input className={`${inputCls} !py-1.5 ${last && form.stages.length > 1 ? 'opacity-60' : ''}`} disabled={last && form.stages.length > 1} value={last && form.stages.length > 1 ? 'CLASH SQUAD GRAND FINALE' : s.name} onChange={(e) => setStage(i, { name: e.target.value })} />
                     {form.stages.length > 1 && <button onClick={() => setForm({ ...form, stages: form.stages.filter((_, k) => k !== i) })} className="text-red-400 p-1" aria-label="Remove stage"><X className="w-4 h-4" /></button>}</div>
                   <div className="grid grid-cols-3 gap-1.5">
-                    <label className="text-[9px] text-slate-500 uppercase">{form.mode === 'solo' ? 'Players' : 'Teams'}<input type="number" min={1} className={`${inputCls} !py-1.5 mt-0.5`} value={s.players} onChange={(e) => setStage(i, { players: Number(e.target.value) })} /></label>
-                    <label className="text-[9px] text-slate-500 uppercase">{last ? 'Winners' : 'Qualify'}<input type="number" min={1} className={`${inputCls} !py-1.5 mt-0.5`} value={s.qualify} onChange={(e) => setStage(i, { qualify: Number(e.target.value) })} /></label>
+                    <label className="text-[9px] text-slate-500 uppercase">{form.mode === 'solo' ? 'Players' : 'Teams'}<input type="number" min={1} className={`${inputCls} !py-1.5 mt-0.5`} disabled={last && form.stages.length > 1} value={last && form.stages.length > 1 ? 2 : s.players} onChange={(e) => setStage(i, { players: Number(e.target.value) })} /></label>
+                    <label className="text-[9px] text-slate-500 uppercase">{last ? 'Winners' : 'Qualify'}<input type="number" min={1} className={`${inputCls} !py-1.5 mt-0.5`} disabled={last && form.stages.length > 1} value={last && form.stages.length > 1 ? 1 : s.qualify} onChange={(e) => setStage(i, { qualify: Number(e.target.value) })} /></label>
                     <label className="text-[9px] text-slate-500 uppercase">{last ? 'Finale mode' : 'Game'}
-                      <select className={`${inputCls} !py-1.5 mt-0.5`} value={s.game} onChange={(e) => setStage(i, { game: e.target.value as GLStage['game'] })}><option value="BR Full Map">BR Full Map</option><option value="Clash Squad">Clash Squad ({versus(form.mode)})</option></select></label>
+                      <select disabled={last && form.stages.length > 1} className={`${inputCls} !py-1.5 mt-0.5`} value={last && form.stages.length > 1 ? 'Clash Squad' : s.game} onChange={(e) => setStage(i, { game: e.target.value as GLStage['game'] })}><option value="BR Full Map">BR Full Map</option><option value="Clash Squad">Clash Squad ({versus(form.mode)})</option></select></label>
                   </div>
                   {i > 0 && (
                     <label className="block text-[9px] text-slate-500 uppercase">Stage time (optional – can also be set later)

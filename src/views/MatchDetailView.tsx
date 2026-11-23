@@ -59,7 +59,7 @@ export const MatchDetailView: React.FC = () => {
 
       {/* hero */}
       <div className={`relative h-44 bg-gradient-to-br ${game?.bannerColor || 'from-emerald-950 to-teal-900'} overflow-hidden`}>
-        {game?.image && <img src={game.image} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
+        {(match.image || game?.image) && <img src={match.image || game?.image} alt="" className="absolute inset-0 w-full h-full object-cover" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
         <div className="absolute inset-0 bg-gradient-to-t from-[#060b09] via-black/30 to-black/10" />
         <span className="absolute left-4 bottom-4 bg-emerald-500 text-slate-950 text-[11px] font-black px-3 py-1 rounded-full">{match.map}</span>
         <span className="absolute right-4 bottom-4 bg-black/60 backdrop-blur text-slate-100 text-[11px] font-mono font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5">

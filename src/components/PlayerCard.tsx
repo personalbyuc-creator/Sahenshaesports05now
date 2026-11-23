@@ -21,6 +21,10 @@ export interface CardPlayer {
   inviteCode?: string;
   /** bonus XP from Grand League stages */
   bonusXp?: number;
+  /** Sahensha Grand League: total cups won, current back-to-back streak, date of the last win */
+  glCups?: number;
+  glStreak?: number;
+  glLastWin?: string;
 }
 
 /** Short UID shown on the card, e.g. SE-7397 (always same for the same player). */
@@ -215,7 +219,14 @@ export const PlayerCard: React.FC<{
                 {p.isVip && <Shield label="VIP" c1="#f5c542" c2="#8a5a06" icon="🦁" />}
                 <Shield label={tier.name.toUpperCase()} c1={tier.from} c2={tier.to} icon="🛡️" />
                 {p.overallRank > 0 && p.overallRank <= 10 && <Shield label={`TOP #${p.overallRank}`} c1="#fb923c" c2="#7c2d12" icon="🏆" />}
+                {(p.glCups || 0) > 0 && <Shield label={`${p.glCups}x GRAND CUP`} c1="#fff1b8" c2="#b8860b" icon="🏆" />}
               </div>
+              {(p.glCups || 0) > 0 && (
+                <div className="mt-1.5 px-2 text-center text-[10.5px] font-black text-amber-300">
+                  🏆 GRAND LEAGUE CHAMPION{p.glLastWin ? ` • ${p.glLastWin}` : ''}
+                  {(p.glStreak || 0) >= 2 && <div className="text-orange-300">{(p.glStreak || 0) >= 4 ? '👑 UNDEFEATED EMPEROR' : (p.glStreak || 0) === 3 ? '🔥 HAT-TRICK CHAMPION' : '🔥 2x STREAK'}</div>}
+                </div>
+              )}
             </div>
 
             {!p.isCurrentUser && (
@@ -347,6 +358,7 @@ async function renderCardImage(
   if (p.isVip) badges.push(['VIP', '#f5c542', '#8a5a06', '🦁']);
   badges.push([d.tierName.toUpperCase(), bt.from, bt.to, '🛡️']);
   if (p.overallRank > 0 && p.overallRank <= 10) badges.push([`TOP #${p.overallRank}`, '#fb923c', '#7c2d12', '🏆']);
+  if ((p.glCups || 0) > 0) badges.push([`${p.glCups}x GRAND CUP`, '#fff1b8', '#b8860b', '🏆']);
   const slot = 690 / badges.length;
   badges.forEach(([lab, c1, c2, ic], i) => {
     const cx = 105 + slot * i + slot / 2, top = 1010;
@@ -355,6 +367,7 @@ async function renderCardImage(
     c.font = '34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ic, cx, top + 38);
     text(lab, cx, top + 84, 20, '#fde9a8');
   });
+  if ((p.glCups || 0) > 0) text(`🏆 GRAND LEAGUE CHAMPION${p.glLastWin ? ` • ${p.glLastWin}` : ''}${(p.glStreak || 0) >= 2 ? ((p.glStreak || 0) >= 4 ? ' • 👑 UNDEFEATED EMPEROR' : (p.glStreak || 0) === 3 ? ' • 🔥 HAT-TRICK' : ' • 🔥 2x STREAK') : ''}`, W / 2, 1128, 22, '#ffb347', 'center', 700);
   text('⚡ SAHENSHA E-SPORTS •', W / 2, 1170, 34, goldLin(1150, 1190));
   text(CARD_SITE, W / 2, 1208, 28, '#e7c778', 'center', 600);
 

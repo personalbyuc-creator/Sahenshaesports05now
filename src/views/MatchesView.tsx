@@ -112,6 +112,12 @@ export const MatchesView: React.FC = () => {
                     {match.startAt && match.status === 'upcoming' && <span className="text-slate-500">• {relativeTime(match.startAt, now)}</span>}
                   </div>
 
+                  {match.image && (
+                    <div className="mt-2.5 overflow-hidden rounded-xl border border-slate-800/80 bg-black/40">
+                      <img src={match.image} alt="" loading="lazy" className="w-full h-32 object-cover" onError={(e) => ((e.currentTarget.parentElement as HTMLElement).style.display = 'none')} />
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-800/80 text-center">
                     <div className="bg-[#050c0a] p-2 rounded-xl border border-slate-800">
                       <span className="text-[9px] text-slate-400 uppercase font-semibold block">Entry</span>

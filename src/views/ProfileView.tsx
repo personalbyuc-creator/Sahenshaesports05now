@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crown,
   PlayCircle,
@@ -34,6 +34,10 @@ import { SocialLinksSection } from '../components/SocialLinksSection';
 import { uploadImage } from '../services/upload';
 import { syncPublicProfile } from '../services/vip';
 import { Coin } from '../components/Coin';
+import { sound } from '../utils/sound';
+import { useGlTitleMap } from '../hooks/useGlChampions';
+import { CupBadges } from '../components/ChampionsHall';
+import { fmtDate } from '../utils/glChampions';
 import { useBonusXpMap } from '../hooks/useBonusXp';
 import { TierBadge, tierForLevel } from '../components/PlayerCard';
 import { PRESET_AVATARS } from '../utils/avatars';
@@ -106,6 +110,23 @@ export const ProfileView: React.FC = () => {
   const totalXp = matchesPlayed * 10 + wins * 20 + bonusXp;
   const level = 1 + Math.floor(totalXp / XP_PER_LEVEL);
   const xpInLevel = totalXp % XP_PER_LEVEL;
+
+  // Level Up celebration sound (only when the level really went up since the last visit)
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!uid || !matchesPlayed && !bonusXp) return;
+    try {
+      const k = `sahensha-level-${uid}`;
+      const last = Number(localStorage.getItem(k) || 0);
+      if (last && level > last) sound.playLevelUp();
+      localStorage.setItem(k, String(level));
+    } catch { /* ignore */ }
+  }, [level, firebaseUser?.uid, matchesPlayed, bonusXp]);
+
+  // Sound ON / OFF
+  const [soundOn, setSoundOn] = useState(!sound.isMuted());
+  const toggleSound = () => { const on = !soundOn; sound.setMuted(!on); setSoundOn(on); if (on) sound.playCoin(); };
+  const glTitles = useGlTitleMap().of(firebaseUser?.uid || '');
 
   const history = useMemo(
     () => [...entries].sort((a, b) => num(b.joinedAt) - num(a.joinedAt)),
@@ -199,6 +220,13 @@ export const ProfileView: React.FC = () => {
               <span>{tier.name}</span>
             </div>
           ); })()}
+          {glTitles.cups > 0 && (
+            <div className="mt-2 flex flex-col items-center gap-1 rounded-2xl border border-amber-400/70 bg-gradient-to-b from-[#2b200c] to-[#0b0804] px-4 py-2 shadow-[0_0_14px_rgba(245,197,66,.35)]">
+              <div className="text-[11px] font-black tracking-wider text-amber-300">🏆 SAHENSHA GRAND LEAGUE CHAMPION</div>
+              <div className="flex flex-wrap justify-center gap-1"><CupBadges cups={glTitles.cups} streak={glTitles.streak} /></div>
+              {glTitles.lastWinAt && <div className="text-[10px] text-amber-100/70">Last win: {fmtDate(glTitles.lastWinAt)}</div>}
+            </div>
+          )}
           <button
             onClick={copyCode}
             className="mt-2 flex items-center gap-2 px-3 py-1.5 rounded-xl border border-cyan-400/70 bg-cyan-500/5 text-xs font-mono active:scale-95 transition-all"
@@ -430,6 +458,18 @@ export const ProfileView: React.FC = () => {
             <ChevronRight className="w-4 h-4 text-slate-500" />
           </button>
         )}
+
+        {/* Sound ON / OFF */}
+        <button
+          onClick={toggleSound}
+          className="w-full bg-[#08120f] border border-slate-800/80 rounded-2xl px-4 py-3.5 flex items-center justify-between text-left active:scale-[.99] transition-all"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center text-base">{soundOn ? '🔊' : '🔇'}</div>
+            <span className="text-sm font-semibold text-slate-200">Game Sounds</span>
+          </div>
+          <span className={`text-xs font-black px-2.5 py-1 rounded-full ${soundOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-700/50 text-slate-400'}`}>{soundOn ? 'ON' : 'OFF'}</span>
+        </button>
 
         {/* 9. Secure Logout (Reddish accent) */}
         <button

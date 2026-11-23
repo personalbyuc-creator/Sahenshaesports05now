@@ -5,6 +5,7 @@ import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { AiHelpFab } from './components/AiHelpFab';
 import { LoadingScreen } from './components/LoadingScreen';
+import { ChampionCelebration } from './components/ChampionsHall';
 import { AnnouncementsModal } from './components/AnnouncementsModal';
 
 // Views
@@ -185,6 +186,9 @@ const AppContent: React.FC = () => {
 
         {/* Loading Overlay */}
         {isLoading && <LoadingScreen />}
+
+        {/* Grand League champion celebration (music + confetti, shown once per win) */}
+        {isAuthenticated && <ChampionCelebration />}
 
         {/* Announcements Modal */}
         <AnnouncementsModal

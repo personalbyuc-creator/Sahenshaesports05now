@@ -943,7 +943,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!uid) return { success: false, message: 'Please login again.' };
     const r = await joinMatchTx(matchId, uid, user?.name || 'Player', inGameNames, slots);
     if (!r.ok) return { success: false, message: r.error || 'Failed to join match.' };
-    sound.playCoin();
+    sound.playLock(); // match joined / slot booked
     void checkReferral();
     return { success: true, message: r.message || 'Joined match successfully.' };
   };

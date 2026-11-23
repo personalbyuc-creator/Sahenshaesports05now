@@ -26,6 +26,8 @@ import { DEFAULT_RULES } from '../MatchDetailView';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm, askPrompt, SearchBox, matchesQuery } from './ui';
 import { NumInput } from '../../components/NumInput';
 import { Coin } from '../../components/Coin';
+import { ImageInput } from '../../components/ImageInput';
+import { AutoMatchModal } from './AdminAutoMatches';
 
 const statusBadge = (m: Match) => {
   if ((m as any).cancelling) return <Badge color="red">Refunding…</Badge>;
@@ -38,7 +40,7 @@ const statusBadge = (m: Match) => {
   }
 };
 
-const emptyForm = (gameId: string): MatchInput & { rankText: string; startText: string; rulesText: string } => ({
+const emptyForm = (gameId: string): MatchInput & { rankText: string; startText: string; rulesText: string; image: string } => ({
   gameId,
   title: '',
   map: 'Bermuda',
@@ -52,6 +54,7 @@ const emptyForm = (gameId: string): MatchInput & { rankText: string; startText: 
   rankText: '',
   rulesText: DEFAULT_RULES.join('\n'),
   startText: toLocalInput(Date.now() + 3600_000),
+  image: '',
 });
 
 /* ---------------------------- create / edit ---------------------------- */
@@ -73,14 +76,14 @@ const MatchForm: React.FC<{ match?: Match; copyOf?: Match; allowed?: string[]; o
       return {
         gameId: copyOf.gameId, title: `${copyOf.title} (Copy)`, map: copyOf.map, matchType: copyOf.matchType, perspective: copyOf.perspective,
         entryFee: copyOf.entryFee, perKill: copyOf.perKill, totalPrize: copyOf.totalPrize, totalSlots: copyOf.totalSlots,
-        startAt: t, rankText: (copyOf.rankPrizes || []).join(','), rulesText: copyOf.rules ?? DEFAULT_RULES.join('\n'), startText: toLocalInput(t),
+        startAt: t, rankText: (copyOf.rankPrizes || []).join(','), rulesText: copyOf.rules ?? DEFAULT_RULES.join('\n'), startText: toLocalInput(t), image: copyOf.image || '',
       };
     }
     return match
       ? {
           gameId: match.gameId, title: match.title, map: match.map, matchType: match.matchType, perspective: match.perspective,
           entryFee: match.entryFee, perKill: match.perKill, totalPrize: match.totalPrize, totalSlots: match.totalSlots,
-          startAt: match.startAt || Date.now(), rankText: (match.rankPrizes || []).join(','), rulesText: match.rules ?? DEFAULT_RULES.join('\n'), startText: toLocalInput(match.startAt || Date.now()),
+          startAt: match.startAt || Date.now(), rankText: (match.rankPrizes || []).join(','), rulesText: match.rules ?? DEFAULT_RULES.join('\n'), startText: toLocalInput(match.startAt || Date.now()), image: match.image || '',
         }
       : emptyForm(games[0]?.id || '');
   });
@@ -97,6 +100,7 @@ const MatchForm: React.FC<{ match?: Match; copyOf?: Match; allowed?: string[]; o
       startAt: fromLocalInput(f.startText) || f.startAt,
       rankPrizes: f.rankText.split(',').map((x) => num(x.trim())).filter((x) => x > 0),
       rules: f.rulesText,
+      image: f.image,
     };
     const r = match ? await adminUpdateMatch(match, input) : await adminCreateMatch(input);
     setBusy(false);
@@ -143,6 +147,10 @@ const MatchForm: React.FC<{ match?: Match; copyOf?: Match; allowed?: string[]; o
           <input className={inputCls} value={f.rankText} onChange={(e) => set({ rankText: e.target.value })} placeholder="200,100,50" />
         </Field>
         {games.length === 0 && <p className="text-[11px] text-amber-300">No category available – create one in the Categories tab first.</p>}
+        <Field label="Match image (optional)" hint="Upload a photo or paste a link. It shows in the match card under the time line (e.g. under “Today 7:00 PM”). Empty = normal card.">
+          <ImageInput kind="admin" className={inputCls} value={f.image} onChange={(v) => set({ image: v })} placeholder="https://…/match-banner.jpg" />
+        </Field>
+        {f.image && <img src={f.image} alt="" className="w-full h-28 object-cover rounded-xl border border-slate-700" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />}
         <Field label="Match rules (one rule per line)" hint="Shown to players when they open this match.">
           <textarea rows={5} className={inputCls} value={f.rulesText} onChange={(e) => set({ rulesText: e.target.value })} placeholder={'POV mandatory\nNo hacks'} />
         </Field>
@@ -391,6 +399,7 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
   const [q, setQ] = useState('');
   const [form, setForm] = useState<'new' | Match | null>(null);
   const [copyOf, setCopyOf] = useState<Match | null>(null);
+  const [autoOpen, setAutoOpen] = useState(false);
   const [manageId, setManageId] = useState<string | null>(null);
 
   const catGames = allowedGameIds ? games.filter((g) => allowedGameIds.includes(g.id)) : games;
@@ -476,7 +485,10 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
           <h3 className="font-heading font-black text-sm text-slate-100 uppercase tracking-wide">Tournaments ({list.length})</h3>
           <p className="text-[11px] text-slate-500 leading-snug">Manage rooms, view players, edit and publish results</p>
         </div>
-        <Btn small onClick={() => setForm('new')} className="shrink-0"><Plus className="w-3.5 h-3.5" /> Create Match</Btn>
+        <div className="flex gap-1.5 shrink-0">
+          <Btn small tone="cyan" onClick={() => setAutoOpen(true)}>⏱ Auto</Btn>
+          <Btn small onClick={() => setForm('new')}><Plus className="w-3.5 h-3.5" /> Create Match</Btn>
+        </div>
       </div>
 
       {list.length === 0 ? <Empty text={matches.length === 0 ? 'No matches yet. Create one with “Create Match”.' : 'No matches found for this category / search / filter.'} /> : list.map((m) => (
@@ -509,6 +521,7 @@ export const AdminMatches: React.FC<{ allowedGameIds?: string[] }> = ({ allowedG
       ))}
 
       {form && <MatchForm match={form === 'new' ? undefined : form} allowed={allowedGameIds} onClose={() => setForm(null)} onDone={toast.show} />}
+      {autoOpen && <AutoMatchModal allowed={allowedGameIds} onClose={() => setAutoOpen(false)} onDone={toast.show} />}
       {copyOf && <MatchForm copyOf={copyOf} allowed={allowedGameIds} onClose={() => setCopyOf(null)} onDone={toast.show} />}
       {manageId && <MatchManager matchId={manageId} onClose={() => setManageId(null)} notify={toast.show} />}
       {toast.node}
