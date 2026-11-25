@@ -91,6 +91,16 @@ export function calculateTotalBalance(wallet: WalletState): number {
 export const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 
 export const MIN_WITHDRAWAL = 50;
+/** Withdrawal requests allowed per day: normal players 1, VIP players 3. */
+export const WITHDRAW_LIMIT_NORMAL = 1;
+export const WITHDRAW_LIMIT_VIP = 3;
+export const dailyWithdrawLimitFor = (isVip: boolean): number => (isVip ? WITHDRAW_LIMIT_VIP : WITHDRAW_LIMIT_NORMAL);
+/** Start (00:00 local time) of the current day, in ms. */
+export const startOfToday = (now = Date.now()): number => {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
 /** VIP members get a 20% lower minimum withdrawal. */
 export const minWithdrawalFor = (isVip: boolean): number => (isVip ? Math.round(MIN_WITHDRAWAL * 0.8) : MIN_WITHDRAWAL);
 

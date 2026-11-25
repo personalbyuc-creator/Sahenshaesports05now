@@ -4,7 +4,7 @@ import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { formatTs } from '../utils/format';
 import { NumInput } from '../components/NumInput';
-import { minWithdrawalFor, calculateWithdrawalFee } from '../utils/rewards';
+import { minWithdrawalFor, calculateWithdrawalFee, dailyWithdrawLimitFor } from '../utils/rewards';
 import type { PromoQuote } from '../types';
 import { Coin } from '../components/Coin';
 
@@ -577,7 +577,7 @@ export const WalletView: React.FC = () => {
             <form onSubmit={handleWithdrawSubmit} className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
-                  AMOUNT TO WITHDRAW (Coins) (Min <Coin />{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''})
+                  AMOUNT TO WITHDRAW (Coins) (Min <Coin />{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''}) • {dailyWithdrawLimitFor(vipActive)}/day
                 </label>
                 <NumInput
                   

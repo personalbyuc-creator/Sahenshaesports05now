@@ -21,7 +21,7 @@ import {
 } from './wallet';
 import { notifyUser } from './notify';
 import { logAudit } from './audit';
-import { calculateWithdrawalFee, validateWithdrawal } from '../utils/rewards';
+import { calculateWithdrawalFee, validateWithdrawal, dailyWithdrawLimitFor, startOfToday, WITHDRAW_LIMIT_VIP } from '../utils/rewards';
 import { redeemCodeOnServer, reservePromoForWithdrawal, releasePromoForWithdrawal } from './bonus';
 import { r2, num, makeId, toList, safeExternalUrl, formatTs } from '../utils/format';
 import type {
@@ -129,6 +129,25 @@ export async function submitWithdrawal(
 ): Promise<OpResult<{ id: string; message: string }>> {
   const v = validateWithdrawal(amount, winningsBalance, method, address, isVip, ifsc, contact);
   if (!v.valid) return { ok: false, error: v.error || 'Invalid withdrawal request.' };
+  // daily limit: normal players 1 withdrawal per day, VIP players 3 (rejected requests do not count)
+  try {
+    const snap = await get(ref(db, `withdrawals/${who.uid}`));
+    const since = startOfToday();
+    const todayCount = Object.values((snap.val() || {}) as Record<string, any>).filter(
+      (w: any) => w && w.status !== 'rejected' && Number(w.createdAt) >= since
+    ).length;
+    const limit = dailyWithdrawLimitFor(isVip);
+    if (todayCount >= limit) {
+      return {
+        ok: false,
+        error: isVip
+          ? `Daily limit reached: VIP players can withdraw ${limit} times per day. Try again tomorrow.`
+          : `Daily limit reached: you can withdraw ${limit} time per day. Buy VIP to withdraw ${WITHDRAW_LIMIT_VIP} times per day.`,
+      };
+    }
+  } catch {
+    /* if the history cannot be read the request still goes through; the admin checks every payout */
+  }
   const calc = calculateWithdrawalFee(amount, isInstant, isVip, taxPercent, vipTaxDiscountPct);
   let fee = { ...calc };
   const id = makeId('WD');

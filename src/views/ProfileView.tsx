@@ -719,7 +719,7 @@ export const ProfileView: React.FC = () => {
                   <button
                     onClick={() => {
                       if (!vipActive) {
-                        showToast('VIP only', 'Neon Gold theme is for VIP members. Buy a VIP pass to unlock it.');
+                        showToast('VIP only', 'Royal Gold theme is for VIP members. Buy a VIP pass to unlock it.');
                         setActiveModal(null);
                         navigateTo('vip');
                         return;
@@ -729,7 +729,7 @@ export const ProfileView: React.FC = () => {
                     className={`py-2 px-3 rounded-xl border font-semibold text-xs flex items-center justify-center gap-1 ${theme === 'gold' ? 'border-yellow-400 bg-yellow-950/60 text-yellow-300' : 'border-slate-800 bg-[#050c0a] text-slate-400'}`}
                   >
                     {!vipActive && <Lock className="w-3 h-3 text-yellow-400" />}
-                    Neon Gold VIP{theme === 'gold' ? ' ✓' : ''}
+                    Royal Gold (VIP){theme === 'gold' ? ' ✓' : ''}
                   </button>
                 </div>
               </div>

@@ -484,6 +484,7 @@ export const VIP_MIN_WITHDRAWAL = 40;
 
 export const DEFAULT_VIP_BENEFITS: string[] = [
   `Lower minimum withdrawal (${VIP_MIN_WITHDRAWAL} Coins instead of 50 Coins)`,
+  'Withdraw up to 3 times per day (normal players: 1 per day)',
   'VIP tag & crown on your profile',
   'Direct admin support contact unlocked',
 ];
