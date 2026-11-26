@@ -16,7 +16,6 @@ const SOURCE_LABEL: Record<BonusSource, string> = {
   admin: 'Added by admin',
   match_entry: 'Used in a tournament',
   match_refund: 'Returned (match cancelled)',
-  prediction: 'Fan Prediction reward',
 };
 
 /** Bonus wallet: how much bonus the player has, how it was earned and where it was used. */

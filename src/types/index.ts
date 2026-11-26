@@ -451,7 +451,7 @@ export interface BonusConfig {
 
 export const DEFAULT_BONUS: BonusConfig = { signupAmount: 10, matchPct: 10 };
 
-export type BonusSource = 'signup' | 'referral_welcome' | 'referral_reward' | 'code' | 'spin' | 'scratch' | 'admin' | 'match_entry' | 'match_refund' | 'prediction';
+export type BonusSource = 'signup' | 'referral_welcome' | 'referral_reward' | 'code' | 'spin' | 'scratch' | 'admin' | 'match_entry' | 'match_refund';
 
 export interface BonusEntry {
   id: string;

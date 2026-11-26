@@ -1,5 +1,5 @@
 import { auth, db } from '../config/firebase';
-import { ref, set, remove, get } from 'firebase/database';
+import { ref, set, remove } from 'firebase/database';
 
 /** Median.co (GoNative) injects window.median when the site runs inside the app. */
 const med = (): any => (typeof window !== 'undefined' ? (window as any).median : undefined);
@@ -172,29 +172,4 @@ export async function pushToUsers(uids: string[], title: string, message: string
     });
     if (!r.ok) console.warn('[push] gl push failed', r.status);
   } catch (e) { console.warn('[push] gl push error', e); }
-}
-
-
-/* ------------------------------------------------------------------ */
-/* Phone push ON / OFF (Sahensha Adda → toggle).                       */
-/* OFF = pushOff/<uid> = true → the server skips this player's phone.  */
-/* In-app notifications are ALWAYS saved & shown, whatever the toggle. */
-/* ------------------------------------------------------------------ */
-export async function getPushEnabled(uid: string): Promise<boolean> {
-  try {
-    const snap = await get(ref(db, `pushOff/${uid}`));
-    return snap.val() !== true;
-  } catch { return true; }
-}
-
-export async function setPushEnabled(uid: string, on: boolean): Promise<boolean> {
-  try {
-    if (on) {
-      await remove(ref(db, `pushOff/${uid}`));
-      pushLogin(uid);   // make sure this phone's token is saved again
-    } else {
-      await set(ref(db, `pushOff/${uid}`), true);
-    }
-    return true;
-  } catch (e) { console.warn('[push] toggle failed', e); return false; }
 }

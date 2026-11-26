@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { prizePoolText } from '../components/PrizeBreakdown';
-import { DollarSign, Trophy, Wallet, Bell, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
+import { DollarSign, Trophy, Wallet, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { HomeBanners } from '../components/HomeBanners';
 
 export const HomeView: React.FC = () => {
-  const { navigateTo, matches, userJoinedMatchIds, games, socialLinks, unreadCount } = useApp();
+  const { navigateTo, matches, userJoinedMatchIds, games, socialLinks } = useApp();
   const supportUrl = socialLinks.filter((l) => l.active !== false && l.kind === 'support').sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]?.url || 'https://t.me/sahenshaesports05';
   const [contestFilter, setContestFilter] = useState<'upcoming' | 'ongoing' | 'results'>('upcoming');
 
@@ -18,7 +18,7 @@ export const HomeView: React.FC = () => {
       <HomeBanners />
 
       {/* 4 Circular Action Buttons matching Page 4 */}
-      <div className="grid grid-cols-5 gap-1.5 pt-1">
+      <div className="grid grid-cols-4 gap-2 pt-1">
         {/* 1. Earn */}
         <button
           onClick={() => navigateTo('earn')}
@@ -27,7 +27,7 @@ export const HomeView: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-emerald-500/80 flex items-center justify-center text-emerald-400 group-hover:border-emerald-300 group-hover:shadow-[0_0_15px_rgba(16,185,129,0.5)] transition-all">
             <DollarSign className="w-6 h-6 stroke-[2.5]" />
           </div>
-          <span className="text-[11px] font-semibold text-slate-200 mt-2">Earn</span>
+          <span className="text-xs font-semibold text-slate-200 mt-2">Earn</span>
         </button>
 
         {/* 2. Top Players */}
@@ -38,7 +38,7 @@ export const HomeView: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-emerald-500/80 flex items-center justify-center text-emerald-400 group-hover:border-emerald-300 group-hover:shadow-[0_0_15px_rgba(16,185,129,0.5)] transition-all">
             <Trophy className="w-6 h-6" />
           </div>
-          <span className="text-[11px] font-semibold text-slate-200 mt-2 whitespace-nowrap">
+          <span className="text-xs font-semibold text-slate-200 mt-2 whitespace-nowrap">
             Top Players
           </span>
         </button>
@@ -51,29 +51,12 @@ export const HomeView: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-teal-500/80 flex items-center justify-center text-teal-400 group-hover:border-teal-300 group-hover:shadow-[0_0_15px_rgba(20,184,166,0.5)] transition-all">
             <Wallet className="w-6 h-6" />
           </div>
-          <span className="text-[11px] font-semibold text-slate-200 mt-2 whitespace-nowrap">
+          <span className="text-xs font-semibold text-slate-200 mt-2 whitespace-nowrap">
             My Wallet
           </span>
         </button>
 
-        {/* 4. Sahensha Adda (notifications – next to My Wallet) */}
-        <button
-          onClick={() => navigateTo('notifications')}
-          aria-label={unreadCount > 0 ? `Sahensha Adda (${unreadCount} new)` : 'Sahensha Adda'}
-          className="flex flex-col items-center group active:scale-95 transition-all"
-        >
-          <div className="relative w-14 h-14 rounded-full bg-[#0a1512] border-2 border-emerald-500/80 flex items-center justify-center text-emerald-400 group-hover:border-emerald-300 group-hover:shadow-[0_0_15px_rgba(16,185,129,0.5)] transition-all">
-            <Bell className="w-6 h-6" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 bg-red-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center border-2 border-[#07100d] shadow-[0_0_8px_rgba(220,38,38,0.8)]">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
-            )}
-          </div>
-          <span className="text-[11px] font-semibold text-slate-200 mt-2 text-center leading-tight">Sahensha Adda</span>
-        </button>
-
-        {/* 5. Support (first active support link from Admin → Links) */}
+        {/* 4. Support (first active support link from Admin → Links) */}
         <a
           href={supportUrl}
           target="_blank"
@@ -83,7 +66,7 @@ export const HomeView: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-cyan-500/80 flex items-center justify-center text-cyan-400 group-hover:border-cyan-300 group-hover:shadow-[0_0_15px_rgba(6,182,212,0.5)] transition-all">
             <Headphones className="w-6 h-6" />
           </div>
-          <span className="text-[11px] font-semibold text-slate-200 mt-2">Support</span>
+          <span className="text-xs font-semibold text-slate-200 mt-2">Support</span>
         </a>
       </div>
 

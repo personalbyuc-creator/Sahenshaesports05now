@@ -92,24 +92,6 @@
         }
       }
     },
-    "pushOff": {
-      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid",
-        ".validate": "!newData.exists() || newData.val() === true"
-      }
-    },
-    "glVotes": {
-      ".read": "auth != null",
-      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
-      "$cid": {
-        "$uid": {
-          ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('crazyChampionships/'+$cid+'/pred/enabled').val() === true && root.child('crazyChampionships/'+$cid+'/status').val() !== 'ended' && root.child('crazyChampionships/'+$cid+'/status').val() !== 'cancelled' && !root.child('bans/'+auth.uid).exists()",
-          ".validate": "newData.hasChildren(['pick','at']) && newData.child('pick').isString() && newData.child('pick').val().length < 100"
-        }
-      }
-    },
     "glChampions": {
       ".read": "auth != null",
       ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"

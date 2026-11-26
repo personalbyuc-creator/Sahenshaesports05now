@@ -5,7 +5,6 @@ import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm }
 import {
   GrandLeague, GLMode, GLStage, GLSlot, GLRoom, totalsOf, groupSize, teamSize, DEFAULT_BONUS_XP, defaultStages, stagesOf, stageStart, groupOf, roomKey,
   glSave, normalizeStages, glCancel, glDelete, glRemovePlayer, glMove, glAdvance, glDeclareFinale, glSetStageTime, glSetStageStatus, glPublishRoom, glHideRoom, entryText, prizeText, versus,
-  glSetPrediction, finalistsOf, predReward, PRED_REWARDS, GLVote,
 } from '../../services/grandLeague';
 
 const fmt = (t?: number) => (t ? new Date(t).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : 'TBA');
@@ -18,51 +17,6 @@ const toLocalInput = (t?: number) => {
 interface Form { id: string | null; mode: GLMode; title: string; start: string; total: number; entryFee: number; prize1: number; prize2: number; bonusXp: number; stages: GLStage[]; joined: number }
 
 /* ------------------------------ one stage: time, status, rooms, qualifiers ------------------------------ */
-/** Fan Prediction control (Super Admin): ON/OFF before the match + reward coins (10 / 20) + live vote count. */
-const PredictionBox: React.FC<{ c: GrandLeague; busy: boolean; run: (fn: () => Promise<unknown>, ok: string | ((r: any) => string)) => Promise<void> }> = ({ c, busy, run }) => {
-  const { data: votes } = useDbValue<Record<string, GLVote>>(`glVotes/${c.id}`);
-  const fin = finalistsOf(c);
-  const on = !!c.pred?.enabled;
-  const reward = predReward(c);
-  const locked = c.status === 'ended' || c.status === 'cancelled';
-  const list = Object.values(votes || {});
-  const total = list.length;
-  return (
-    <div className="rounded-xl border border-fuchsia-500/30 bg-fuchsia-950/10 p-2.5 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-bold text-slate-100">🎯 Fan Prediction & Free Vote</p>
-          <p className="text-[10px] text-slate-400">{fin.length === 2 ? `${fin[0].name} vs ${fin[1].name}` : 'Finale ke 2 finalist abhi set nahi (voting tab khulegi jab dono finalist ho).'}</p>
-        </div>
-        <button
-          type="button" role="switch" aria-checked={on} disabled={busy || locked}
-          onClick={() => run(() => glSetPrediction(c, !on, reward), on ? 'Prediction OFF' : 'Prediction ON')}
-          className={`relative w-12 h-7 rounded-full shrink-0 transition-colors ${on ? 'bg-fuchsia-500' : 'bg-slate-700'} disabled:opacity-50`}
-        >
-          <span className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : ''}`} />
-        </button>
-      </div>
-      <div className="flex items-center gap-1.5">
-        <span className="text-[10px] uppercase text-slate-400 mr-1">Reward</span>
-        {PRED_REWARDS.map((r) => (
-          <button key={r} type="button" disabled={busy || locked} onClick={() => run(() => glSetPrediction(c, on, r), `Reward = ${r} coins`)}
-            className={`px-3 py-1 rounded-lg text-xs font-bold border ${reward === r ? 'bg-fuchsia-600 border-fuchsia-400 text-white' : 'bg-slate-900 border-slate-700 text-slate-300'} disabled:opacity-50`}>
-            {r} Coins
-          </button>
-        ))}
-      </div>
-      {fin.length === 2 && (
-        <div className="text-[11px] text-slate-300 flex flex-wrap gap-x-3">
-          <span>🗳 Votes: <b>{total}</b></span>
-          {fin.map((f) => <span key={f.uid}>{f.name}: <b>{list.filter((v) => v?.pick === f.uid).length}</b></span>)}
-        </div>
-      )}
-      {c.pred?.result && <p className="text-[11px] text-emerald-300">✅ Reward diya: {c.pred.result.rewarded} fans × {c.pred.result.reward} Coins</p>}
-      <p className="text-[10px] text-slate-500">ON karne par jab Final (Top 2) ho, baaki users free vote kar sakte hain. Result declare hote hi sahi prediction walon ko auto +{reward} Bonus Coins.</p>
-    </div>
-  );
-};
-
 const StageBox: React.FC<{ c: GrandLeague; i: number; stage: GLStage; confirms: Record<string, number>; rooms: Record<string, GLRoom>; busy: boolean; run: (fn: () => Promise<unknown>, ok: string | ((r: any) => string)) => Promise<void>; onPick: () => void }> = ({ c, i, stage, confirms, rooms, busy, run, onPick }) => {
   const stages = stagesOf(c);
   const last = i === stages.length - 1;
@@ -231,7 +185,6 @@ export const AdminGrandLeague: React.FC = () => {
             {c.status !== 'ended' && c.status !== 'cancelled' && (
               <Btn small full tone="amber" disabled={busy || finalists.length < 1} onClick={() => setFinale({ c, first: finalists[0]?.[1].uid || '', second: finalists[1]?.[1].uid || '' })}><Crown className="w-3.5 h-3.5" /> Declare Grand Finale result{finalists.length < 1 ? ' (no finalist yet)' : ''}</Btn>
             )}
-            {c.status !== 'cancelled' && <PredictionBox c={c} busy={busy} run={run} />}
             <Btn small full tone="danger" disabled={busy} onClick={() => del(c)}><Trash2 className="w-3.5 h-3.5" /> Delete</Btn>
 
             {isOpen && view === 'stages' && openC && (
