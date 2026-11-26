@@ -33,7 +33,7 @@ export const RegisterView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col justify-center px-6 py-6 min-h-[calc(100vh-80px)] select-none">
+    <div className="flex-1 flex flex-col justify-center px-6 py-6 min-h-[calc(100dvh-80px)] select-none">
       {/* Top Fiery Crest Logo matching Page 2 */}
       <div className="flex flex-col items-center justify-center mb-5">
         <CrestLogo size="xl" className="mb-3" />
