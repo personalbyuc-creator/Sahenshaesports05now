@@ -1,17 +1,10 @@
 import React from 'react';
 
-/**
- * Shows the real error on screen instead of a blank black page.
- * Tap "Reload" to retry. Safe to keep in production.
- */
-interface State {
-  error: Error | null;
-}
+/** Shows the real error on screen instead of a black page. */
+export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: Error | null }> {
+  state = { error: null as Error | null };
 
-export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  state: State = { error: null };
-
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error) {
     return { error };
   }
 
@@ -20,18 +13,19 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   }
 
   render() {
-    if (!this.state.error) return this.props.children;
+    const { error } = this.state;
+    if (!error) return this.props.children;
     return (
-      <div style={{ minHeight: '100dvh', background: '#050807', color: '#e2e8f0', padding: 20, fontFamily: 'sans-serif' }}>
-        <h2 style={{ color: '#f87171', marginBottom: 8 }}>Something went wrong</h2>
-        <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, background: '#0b1411', padding: 12, borderRadius: 8 }}>
-          {String(this.state.error.message || this.state.error)}
+      <div style={{ minHeight: '100vh', background: '#050807', color: '#e2e8f0', padding: 16, fontFamily: 'system-ui, sans-serif' }}>
+        <h2 style={{ color: '#10e5a5', margin: '0 0 8px' }}>Sahensha – something went wrong</h2>
+        <pre style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 12, background: '#0c1613', padding: 12, borderRadius: 8, border: '1px solid #14b8a6' }}>
+          {String(error.message || error)}
           {'\n\n'}
-          {String(this.state.error.stack || '').split('\n').slice(0, 6).join('\n')}
+          {String(error.stack || '').split('\n').slice(0, 8).join('\n')}
         </pre>
         <button
-          onClick={() => window.location.reload()}
-          style={{ marginTop: 12, padding: '10px 18px', borderRadius: 10, background: '#10b981', color: '#04120d', fontWeight: 700, border: 0 }}
+          onClick={() => location.reload()}
+          style={{ marginTop: 12, padding: '10px 16px', borderRadius: 10, background: '#10e5a5', color: '#022', fontWeight: 700, border: 0 }}
         >
           Reload
         </button>

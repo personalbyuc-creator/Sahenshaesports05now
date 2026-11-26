@@ -17,6 +17,18 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+      // Shows load-time errors (before React starts) instead of a blank black page.
+      (function () {
+        function show(msg) {
+          var r = document.getElementById('root');
+          if (!r || r.childElementCount) return;
+          r.innerHTML = '<pre style="white-space:pre-wrap;word-break:break-word;color:#fca5a5;background:#0c1613;margin:12px;padding:12px;border-radius:8px;font-size:12px">Load error:\n' + String(msg).replace(/</g, '&lt;') + '</pre>';
+        }
+        window.addEventListener('error', function (e) { show((e.message || 'error') + (e.filename ? '\n' + e.filename + ':' + e.lineno : '')); });
+        window.addEventListener('unhandledrejection', function (e) { show('Promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)); });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
