@@ -10,8 +10,6 @@
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
-    background-color: #050807;
-    color-scheme: dark;
   }
 
   body {
@@ -200,11 +198,3 @@
 :root[data-theme="gold"] [class*="to-violet-"], :root[data-theme="gold"] [class*="to-sky-"], :root[data-theme="gold"] [class*="to-blue-"] { --tw-gradient-to: #f59e0b; }
 :root[data-theme="gold"] .glow-teal, :root[data-theme="gold"] .glow-teal-strong { box-shadow: 0 0 22px -3px rgba(245, 158, 11, 0.55); }
 :root[data-theme="gold"] .animate-infinity-glow { animation: none; filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.8)); }
-
-
-/* Keyboard-safe viewport height: 100vh ignores the on-screen keyboard in
-   Android WebViews / APK wrappers and leaves a blank white gap. Use dvh. */
-.min-h-screen {
-  min-height: 100vh;
-  min-height: 100dvh;
-}

@@ -6,12 +6,6 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
-    build: {
-      // Debug/safety: the minifier produced an invalid token in index-*.js (line 20).
-      // Un-minified output avoids that and makes the error readable. Remove once fixed.
-      minify: false,
-      target: 'es2019',
-    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),
