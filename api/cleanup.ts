@@ -7,6 +7,7 @@
  *   finished deposit & withdrawal records,
  *   successful gateway orders, settled challenges  older than 30 days
  *   wallet ledger markers (internal)               older than 45 days
+ *   live chat messages 12 hours, personal chat messages 30 days
  *
  * NEVER deleted: matches (any status), match players/results, wallets, pending requests, users, bans, staff.
  *
@@ -27,6 +28,8 @@ const RETENTION = {
   history: 7 * D, // userTx, auditLogs, failed gateway orders
   records: 30 * D, // finished deposits / withdrawals / successful gateway orders / settled challenges
   ledger: 45 * D,
+  liveChat: 12 * H, // public live chat messages
+  dm: 30 * D, // personal chat messages
 };
 const TIME_BUDGET_MS = 40_000;
 
@@ -82,7 +85,7 @@ export default async function handler(req: any, res: any) {
   const db = getDatabase();
   const started = Date.now();
   const now = started;
-  const out: Record<string, number> = { notifications: 0, userNotifs: 0, userTx: 0, auditLogs: 0, gatewayOrders: 0, deposits: 0, withdrawals: 0, challenges: 0, ledger: 0 };
+  const out: Record<string, number> = { notifications: 0, userNotifs: 0, userTx: 0, auditLogs: 0, gatewayOrders: 0, deposits: 0, withdrawals: 0, challenges: 0, ledger: 0, liveChat: 0, dm: 0 };
   const outOfTime = () => Date.now() - started > TIME_BUDGET_MS;
 
   const flush = async (updates: Record<string, null>) => {
@@ -169,6 +172,32 @@ export default async function handler(req: any, res: any) {
         out.challenges++;
       }
       await flush(upd);
+    }
+
+    // 3b) live chat (older than 12 hours) + stale "last sent" stamps + personal chat (older than 30 days)
+    if (!outOfTime()) {
+      const upd: Record<string, null> = {};
+      for (const it of await oldChildren('liveChat/messages', now - RETENTION.liveChat)) {
+        upd[`liveChat/messages/${it.key}`] = null;
+        out.liveChat++;
+      }
+      for (const it of Object.entries<any>((await db.ref('liveChat/lastSent').get()).val() || {})) {
+        if (typeof it[1] === 'number' && it[1] < now - D) upd[`liveChat/lastSent/${it[0]}`] = null;
+      }
+      await flush(upd);
+    }
+    if (!outOfTime()) {
+      for (const uid of await shallowKeys('dm')) {
+        if (outOfTime()) break;
+        const upd: Record<string, null> = {};
+        for (const friend of await shallowKeys(`dm/${uid}`)) {
+          for (const it of await oldChildren(`dm/${uid}/${friend}`, now - RETENTION.dm)) {
+            upd[`dm/${uid}/${friend}/${it.key}`] = null;
+            out.dm++;
+          }
+        }
+        await flush(upd);
+      }
     }
 
     // 4) old internal ledger markers (resume where the last run stopped)

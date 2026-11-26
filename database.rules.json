@@ -36,7 +36,9 @@
     },
     "fcmTokens": {
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
-      ".indexOn": ["uid"],
+      ".indexOn": [
+        "uid"
+      ],
       "$h": {
         ".write": "auth != null && ((newData.exists() && newData.child('uid').val() === auth.uid) || (!newData.exists() && data.child('uid').val() === auth.uid))",
         ".validate": "!newData.exists() || (newData.hasChildren(['uid','token']) && newData.child('token').isString() && newData.child('token').val().length < 4096)"
@@ -435,6 +437,146 @@
         "$slot": {
           ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || ((auth != null && root.child('staff/'+auth.uid+'/active').val() === true) && root.child('staff/'+auth.uid+'/cats/'+root.child('matches/'+$mid+'/gameId').val()).val() === true) || (auth != null && !root.child('bans/'+auth.uid).exists() && root.child('matches/'+$mid+'/status').val() === 'upcoming' && root.child('matchParticipants/'+$mid+'/'+auth.uid+'/status').val() === 'joining' && ((!data.exists() && newData.val() === auth.uid) || (data.val() === auth.uid && !newData.exists())))",
           ".validate": "!newData.exists() || newData.isString()"
+        }
+      }
+    },
+    "liveChat": {
+      "messages": {
+        ".read": "auth != null",
+        ".indexOn": [
+          "createdAt"
+        ],
+        "$id": {
+          ".write": "(auth != null && auth.token.email == 'sahenshaesports05@gmail.com') || (auth != null && !data.exists() && newData.exists() && !root.child('bans/'+auth.uid).exists() && !root.child('chatMuted/'+auth.uid).exists() && newData.child('uid').val() === auth.uid && newData.child('createdAt').val() === now && newData.parent().parent().child('lastSent').child(auth.uid).val() === now)",
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','text','createdAt']) && newData.child('uid').isString() && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200 && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 60 && newData.child('createdAt').isNumber() && (newData.child('name').val() === root.child('users/'+newData.child('uid').val()+'/profile/name').val() || newData.child('admin').val() === true) && (!newData.child('admin').exists() || (newData.child('admin').val() === true && auth.token.email == 'sahenshaesports05@gmail.com')))",
+          "uid": {},
+          "name": {},
+          "text": {},
+          "createdAt": {},
+          "admin": {},
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      },
+      "lastSent": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid && !root.child('bans/'+auth.uid).exists() && newData.val() === now && (!data.exists() || data.val() <= now - 4500)",
+          ".validate": "newData.isNumber()"
+        }
+      }
+    },
+    "chatMuted": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || (auth != null && auth.token.email == 'sahenshaesports05@gmail.com'))",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+      }
+    },
+    "chatPresence": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.isNumber()"
+      }
+    },
+    "chatBlocks": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        "$bid": {
+          ".validate": "newData.hasChildren(['at']) && newData.child('at').isNumber() && (!newData.child('name').exists() || (newData.child('name').isString() && newData.child('name').val().length <= 60))"
+        }
+      }
+    },
+    "friendRequests": {
+      "$to": {
+        ".read": "auth != null && auth.uid === $to",
+        "$from": {
+          ".read": "auth != null && (auth.uid === $to || auth.uid === $from)",
+          ".write": "auth != null && ((auth.uid === $from && $from !== $to && !data.exists() && !root.child('bans/'+$from).exists() && !root.child('chatBlocks/'+$to+'/'+$from).exists() && !root.child('friends/'+$from+'/'+$to).exists()) || (!newData.exists() && (auth.uid === $to || auth.uid === $from)))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['from','name','createdAt']) && newData.child('from').val() === $from && newData.child('name').isString() && newData.child('name').val() === root.child('users/'+$from+'/profile/name').val() && newData.child('createdAt').val() === now)",
+          "from": {},
+          "name": {},
+          "createdAt": {},
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+    "friendOutbox": {
+      "$from": {
+        ".read": "auth != null && auth.uid === $from",
+        "$to": {
+          ".write": "auth != null && ((auth.uid === $from && !data.exists()) || (!newData.exists() && (auth.uid === $from || auth.uid === $to)))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['to','name','createdAt']) && newData.child('to').val() === $to && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('createdAt').val() === now)",
+          "to": {},
+          "name": {},
+          "createdAt": {},
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+    "friends": {
+      "$a": {
+        ".read": "auth != null && auth.uid === $a",
+        "$b": {
+          ".write": "auth != null && ((!newData.exists() && (auth.uid === $a || auth.uid === $b)) || (!data.exists() && newData.exists() && ((auth.uid === $a && root.child('friendRequests/'+$a+'/'+$b).exists()) || (auth.uid === $b && root.child('friendRequests/'+$b+'/'+$a).exists()))))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','since']) && newData.child('uid').val() === $b && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('since').val() === now && (auth.uid === $a || newData.child('name').val() === root.child('users/'+auth.uid+'/profile/name').val()))",
+          "uid": {},
+          "name": {},
+          "since": {},
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+    "dm": {
+      "$a": {
+        ".read": "auth != null && auth.uid === $a",
+        "$b": {
+          ".write": "auth != null && auth.uid === $a && !newData.exists()",
+          ".indexOn": [
+            "createdAt"
+          ],
+          "$id": {
+            ".write": "auth != null && ((!newData.exists() && auth.uid === $a) || (!data.exists() && newData.exists() && (auth.uid === $a || auth.uid === $b) && !root.child('bans/'+auth.uid).exists() && root.child('friends/'+$a+'/'+$b).exists() && root.child('friends/'+$b+'/'+$a).exists()))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['from','text','createdAt']) && newData.child('from').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 500 && newData.child('createdAt').val() === now)",
+            "from": {},
+            "text": {},
+            "createdAt": {},
+            "$other": {
+              ".validate": "false"
+            }
+          }
+        }
+      }
+    },
+    "dmInbox": {
+      "$a": {
+        ".read": "auth != null && auth.uid === $a",
+        "$b": {
+          ".write": "auth != null && ((!newData.exists() && auth.uid === $a) || (newData.exists() && (auth.uid === $a || auth.uid === $b) && root.child('friends/'+$a+'/'+$b).exists() && root.child('friends/'+$b+'/'+$a).exists()))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['lastText','lastAt','lastFrom']) && newData.child('lastFrom').val() === auth.uid && newData.child('lastText').isString() && newData.child('lastText').val().length <= 80 && newData.child('lastAt').val() === now)",
+          "lastText": {},
+          "lastAt": {},
+          "lastFrom": {},
+          "$other": {
+            ".validate": "false"
+          }
+        }
+      }
+    },
+    "dmRead": {
+      "$a": {
+        ".read": "auth != null && auth.uid === $a",
+        ".write": "auth != null && auth.uid === $a",
+        "$b": {
+          ".validate": "newData.isNumber()"
         }
       }
     }

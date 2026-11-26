@@ -7,7 +7,7 @@ export const AiHelpFab: React.FC = () => {
   const { navigateTo, currentScreen } = useApp();
 
   // not on login / loading / the challenge screens themselves / admin panels / match page (it has its own Join bar)
-  if (['login', 'register', 'loading', 'challenge_mode', 'challenge_detail', 'challenge_admin', 'admin_panel', 'match_detail', 'ai_help', 'vip', 'bonus'].includes(currentScreen)) {
+  if (['login', 'register', 'loading', 'challenge_mode', 'challenge_detail', 'challenge_admin', 'admin_panel', 'match_detail', 'ai_help', 'vip', 'bonus', 'live_chat', 'notifications'].includes(currentScreen)) {
     return null;
   }
 

@@ -4,7 +4,7 @@ import { HomeBanners } from '../components/HomeBanners';
 import { useApp } from '../context/AppContext';
 import { formatTs } from '../utils/format';
 import { NumInput } from '../components/NumInput';
-import { minWithdrawalFor, calculateWithdrawalFee, dailyWithdrawLimitFor } from '../utils/rewards';
+import { minWithdrawalFor, calculateWithdrawalFee, dailyWithdrawLimitFor, startOfToday, WITHDRAW_LIMIT_NORMAL, WITHDRAW_LIMIT_VIP } from '../utils/rewards';
 import type { PromoQuote } from '../types';
 import { Coin } from '../components/Coin';
 
@@ -51,6 +51,11 @@ export const WalletView: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const autoChecked = useRef<Set<string>>(new Set());
+
+  // daily withdrawal limit: used / allowed (rejected requests do not count – same rule as the payment service)
+  const withdrawLimit = dailyWithdrawLimitFor(vipActive);
+  const withdrawUsed = withdrawals.filter((w) => w.status !== 'rejected' && Number(w.createdAt) >= startOfToday()).length;
+  const withdrawFull = withdrawUsed >= withdrawLimit;
 
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
@@ -277,6 +282,19 @@ export const WalletView: React.FC = () => {
             <Check className="w-4 h-4 text-cyan-400" />
             <span>Withdraw</span>
           </button>
+        </div>
+
+        {/* Daily withdrawal limit: used / allowed */}
+        <div className={`relative z-10 mt-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[11px] ${withdrawFull ? 'bg-red-950/30 border-red-500/40 text-red-200' : 'bg-cyan-500/10 border-cyan-500/30 text-cyan-100'}`}>
+          <span className="flex flex-col leading-tight">
+            <span className="font-bold uppercase tracking-wider">Daily withdrawal limit</span>
+            <span className="text-[10px] opacity-80">
+              {withdrawFull ? 'Limit reached – resets at midnight.' : vipActive ? `VIP: up to ${WITHDRAW_LIMIT_VIP} withdrawals per day.` : `Normal: ${WITHDRAW_LIMIT_NORMAL} per day • VIP: ${WITHDRAW_LIMIT_VIP} per day.`}
+            </span>
+          </span>
+          <span className={`shrink-0 font-mono font-black text-base px-3 py-1 rounded-lg border ${withdrawFull ? 'border-red-400/60 text-red-300 bg-red-950/50' : 'border-cyan-400/60 text-cyan-200 bg-cyan-950/40'}`}>
+            {withdrawUsed}/{withdrawLimit}
+          </span>
         </div>
       </div>
 
@@ -562,6 +580,17 @@ export const WalletView: React.FC = () => {
               <span className="font-bold text-emerald-400 font-mono"><Coin />{winningsBalance.toFixed(2)}</span>
             </div>
 
+            <div className={`p-3 rounded-xl border text-xs flex items-center justify-between ${withdrawFull ? 'bg-red-950/40 border-red-500/40' : 'bg-[#050c0a] border-slate-800'}`}>
+              <span className="text-slate-400">Today's withdrawals (limit):</span>
+              <span className={`font-bold font-mono ${withdrawFull ? 'text-red-300' : 'text-cyan-300'}`}>{withdrawUsed}/{withdrawLimit}</span>
+            </div>
+            {withdrawFull && (
+              <p className="text-[11px] text-red-300 text-center">
+                {vipActive ? `You used all ${withdrawLimit} withdrawals for today. Try again tomorrow.` : `Normal players can withdraw ${WITHDRAW_LIMIT_NORMAL} time per day. Buy VIP to withdraw ${WITHDRAW_LIMIT_VIP} times per day.`}
+              </p>
+            )}
+
+
             {withdrawMsg && (
               <div
                 className={`text-xs p-2.5 rounded-xl border text-center ${
@@ -577,7 +606,7 @@ export const WalletView: React.FC = () => {
             <form onSubmit={handleWithdrawSubmit} className="space-y-3">
               <div>
                 <label className="text-[11px] font-bold text-slate-400 block mb-1">
-                  AMOUNT TO WITHDRAW (Coins) (Min <Coin />{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''}) • {dailyWithdrawLimitFor(vipActive)}/day
+                  AMOUNT TO WITHDRAW (Coins) (Min <Coin />{minWithdrawalFor(vipActive)}{vipActive ? ' • VIP' : ''})
                 </label>
                 <NumInput
                   
@@ -761,9 +790,10 @@ export const WalletView: React.FC = () => {
               <div className="pt-1">
                 <button
                   type="submit"
-                  className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold py-3 rounded-xl text-sm uppercase tracking-wider active:scale-95 shadow-[0_0_15px_rgba(16,229,165,0.4)]"
+                  disabled={withdrawFull || busy}
+                  className="w-full bg-[#10e5a5] hover:bg-[#00f2fe] text-slate-950 font-bold py-3 rounded-xl text-sm uppercase tracking-wider active:scale-95 shadow-[0_0_15px_rgba(16,229,165,0.4)] disabled:opacity-50 disabled:shadow-none"
                 >
-                  {busy ? "Processing…" : `Confirm Withdrawal of ${withdrawAmount} Coins`}
+                  {withdrawFull ? `Daily limit reached (${withdrawUsed}/${withdrawLimit})` : busy ? "Processing…" : `Confirm Withdrawal of ${withdrawAmount} Coins`}
                 </button>
               </div>
             </form>

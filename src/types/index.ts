@@ -17,6 +17,7 @@ export type ScreenType =
   | 'vip'
   | 'bonus'
   | 'notifications'
+  | 'live_chat'
   | 'challenge_mode'
   | 'challenge_detail'
   | 'challenge_admin'

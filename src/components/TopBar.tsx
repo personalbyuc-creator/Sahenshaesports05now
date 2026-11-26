@@ -1,7 +1,8 @@
 import React from 'react';
-import { ArrowLeft, Megaphone, Bell } from 'lucide-react';
+import { ArrowLeft, Megaphone, MessagesSquare } from 'lucide-react';
 import { CrestLogo } from './CrestLogo';
 import { useApp } from '../context/AppContext';
+import { useChat } from '../context/ChatContext';
 
 interface TopBarProps {
   title?: string;
@@ -16,7 +17,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onBack,
   onOpenAnnouncements,
 }) => {
-  const { currentScreen, goBack, navigateTo, unreadCount } = useApp();
+  const { currentScreen, goBack, navigateTo } = useApp();
+  const { badge } = useChat();
 
   const handleBack = () => {
     if (onBack) onBack();
@@ -73,7 +75,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
       </div>
 
-      {/* Right Action Icons: Megaphone & Bell with red badge */}
+      {/* Right Action Icons: Megaphone & Live Chat */}
       <div className="flex items-center gap-3 shrink-0">
         {/* Megaphone / Announcements */}
         <button
@@ -84,17 +86,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           <Megaphone className="w-5 h-5 -rotate-12" />
         </button>
 
-        {/* Notifications Bell */}
+        {/* Live Chat (replaces the old notification bell) */}
         <button
-          onClick={() => navigateTo('notifications')}
-          aria-label={`Notifications (${unreadCount} unread)`}
+          onClick={() => navigateTo('live_chat')}
+          aria-label={badge > 0 ? `Live chat (${badge} new)` : 'Live chat'}
           className="relative p-1.5 text-slate-200 hover:text-emerald-400 hover:bg-emerald-950/40 rounded-full transition-colors active:scale-90"
         >
-          <Bell className="w-5 h-5" />
-          {unreadCount > 0 && (
-            <span className="absolute top-0 right-0 w-4 h-4 bg-red-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center border-2 border-[#07100d] shadow-[0_0_8px_rgba(220,38,38,0.8)]">
-              {unreadCount}
+          <MessagesSquare className="w-5 h-5" />
+          {badge > 0 ? (
+            <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-red-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center border-2 border-[#07100d] shadow-[0_0_8px_rgba(220,38,38,0.8)]">
+              {badge}
             </span>
+          ) : (
+            <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-400 border border-[#07100d] animate-pulse" />
           )}
         </button>
       </div>

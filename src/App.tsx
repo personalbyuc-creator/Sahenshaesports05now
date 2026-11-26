@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { ChallengeProvider } from './context/ChallengeContext';
+import { ChatProvider } from './context/ChatContext';
 import { TopBar } from './components/TopBar';
 import { BottomNav } from './components/BottomNav';
 import { AiHelpFab } from './components/AiHelpFab';
@@ -26,6 +27,7 @@ import { AiHelpView } from './views/AiHelpView';
 import { VipView } from './views/VipView';
 import { BonusView } from './views/BonusView';
 import { NotificationsView } from './views/NotificationsView';
+import { LiveChatView } from './views/LiveChatView';
 import { ChallengeModeView } from './views/challenge/ChallengeModeView';
 import { ChallengeAdminView } from './views/challenge/ChallengeAdminView';
 import { CmAutomation } from './views/challenge/CmAutomation';
@@ -82,6 +84,7 @@ const AppContent: React.FC = () => {
     'vip',
     'bonus',
     'notifications',
+    'live_chat',
     'challenge_mode',
     'challenge_detail',
     'challenge_admin',
@@ -171,6 +174,7 @@ const AppContent: React.FC = () => {
           {currentScreen === 'vip' && <VipView />}
           {currentScreen === 'bonus' && <BonusView />}
           {currentScreen === 'notifications' && <NotificationsView />}
+          {currentScreen === 'live_chat' && <LiveChatView />}
           {currentScreen === 'challenge_mode' && <ChallengeModeView />}
           {currentScreen === 'challenge_detail' && <ChallengeModeView />}
           {currentScreen === 'challenge_admin' && <ChallengeAdminView />}
@@ -204,8 +208,10 @@ export default function App() {
   return (
     <AppProvider>
       <ChallengeProvider>
-        <AppContent />
-        <CmAutomation />
+        <ChatProvider>
+          <AppContent />
+          <CmAutomation />
+        </ChatProvider>
       </ChallengeProvider>
     </AppProvider>
   );
