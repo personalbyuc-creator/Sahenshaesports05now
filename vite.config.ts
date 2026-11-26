@@ -6,6 +6,11 @@ import {defineConfig} from 'vite';
 export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      // Safe output for all phones: avoids the new minifier producing an invalid token
+      target: 'es2019',
+      minify: 'esbuild' as const,
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

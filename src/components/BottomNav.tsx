@@ -1,10 +1,40 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Trophy, Gift, Home, Wallet, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BottomTab } from '../types';
 
 export const BottomNav: React.FC = () => {
   const { activeTab, setActiveTab } = useApp();
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  // Hide the fixed nav while a text field is focused (on-screen keyboard open),
+  // otherwise it floats above the keyboard and leaves a blank gap in WebViews.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const isField = (el: EventTarget | null) =>
+      el instanceof HTMLElement &&
+      (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select') ||
+        el.isContentEditable);
+    const onIn = (e: FocusEvent) => {
+      if (isField(e.target)) {
+        clearTimeout(timer);
+        setKeyboardOpen(true);
+      }
+    };
+    const onOut = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setKeyboardOpen(false), 120);
+    };
+    document.addEventListener('focusin', onIn);
+    document.addEventListener('focusout', onOut);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('focusin', onIn);
+      document.removeEventListener('focusout', onOut);
+    };
+  }, []);
+
+  if (keyboardOpen) return null;
 
   const tabs: { key: BottomTab; label: string; icon: React.ReactNode }[] = [
     { key: 'rank', label: 'Rank', icon: <Trophy className="w-5 h-5" /> },

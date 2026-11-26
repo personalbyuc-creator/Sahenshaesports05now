@@ -52,6 +52,8 @@ export interface GrandLeague {
   winnerUid?: string;
   runnerUp?: string;
   runnerUpUid?: string;
+  /** Fan Prediction (Grand Finale): admin ON/OFF + reward coins (10 or 20) */
+  pred?: { enabled?: boolean; reward?: number; result?: { winnerUid: string; rewarded: number; reward: number } };
   slots?: Record<string, GLSlot>;
   banned?: Record<string, boolean>;
   /** per player: highest stage reached (+ room group) – used by the database rules for the room ID / password */
@@ -334,7 +336,10 @@ export async function glDeclareFinale(c: GrandLeague, first: { uid: string; name
   await pay(first, r2(num(c.prize1)), '1st');
   if (second) await pay(second, r2(num(c.prize2)), '2nd');
   const endedAt = Date.now();
-  await update(ref(db, `crazyChampionships/${c.id}`), { status: 'ended', winner: first.name, winnerUid: first.uid, runnerUp: second?.name || null, runnerUpUid: second?.uid || null, endedAt });
+  // Fan Prediction: correct voters get the reward automatically (never blocks the prize payout)
+  let predRewarded = 0;
+  try { predRewarded = await awardPredictions(c, first.uid, [first.uid, ...(second ? [second.uid] : [])]); } catch (e) { console.warn('[prediction] reward failed', e); }
+  await update(ref(db, `crazyChampionships/${c.id}`), { ...(c.pred?.enabled ? { 'pred/result': { winnerUid: first.uid, rewarded: predRewarded, reward: predReward(c) } } : {}), status: 'ended', winner: first.name, winnerUid: first.uid, runnerUp: second?.name || null, runnerUpUid: second?.uid || null, endedAt });
   // permanent Hall of Champions record (stays forever, even if the championship is deleted later)
   const slotOf = (uid: string) => Object.values(c.slots || {}).find((s) => s?.uid === uid);
   const place = (p: { uid: string; name: string }, prize: number) => {
@@ -376,4 +381,65 @@ export async function readBonusXp(uid: string): Promise<number> {
   let sum = 0;
   Object.values<any>(snap.val() || {}).forEach((c) => Object.values<any>(c?.slots || {}).forEach((s) => { if (s?.uid === uid) sum += num(s.bonusXp); }));
   return sum;
+}
+
+
+/* ------------------------------------------------------------------------ */
+/* FAN PREDICTION & FREE VOTE (Grand Finale)                                 */
+/*  - Admin: ON/OFF + reward (10 or 20 coins) → crazyChampionships/<id>/pred  */
+/*  - Fans (everyone except the 2 finalists) vote FREE once: glVotes/<id>/<uid> */
+/*  - Result declared → correct voters get the reward automatically (bonus). */
+/* ------------------------------------------------------------------------ */
+export const PRED_REWARDS = [10, 20] as const;
+export const predReward = (c: Pick<GrandLeague, 'pred'>): number => (num(c.pred?.reward) === 20 ? 20 : 10);
+
+export interface GLVote { pick: string; at: number }
+export interface Finalist { uid: string; name: string; members?: string }
+
+/** The 2 players / teams of the Grand Finale (only when exactly 2 are in the last stage). */
+export function finalistsOf(c: Pick<GrandLeague, 'stages' | 'totalSlots' | 'mode' | 'slots'>): Finalist[] {
+  const last = stagesOf(c).length;
+  return Object.values<GLSlot>(c.slots || {}).filter((s) => s && (s.round || 1) >= last).map((s) => ({ uid: s.uid, name: s.name, members: s.members }));
+}
+
+/** Voting is open: admin switched it ON, the 2 finalists are known, the championship is not finished. Finalists themselves cannot vote. */
+export function predictionOpen(c: GrandLeague, uid?: string): boolean {
+  if (!c.pred?.enabled || c.status === 'ended' || c.status === 'cancelled') return false;
+  const f = finalistsOf(c);
+  if (f.length !== 2) return false;
+  return !uid || !f.some((x) => x.uid === uid);
+}
+
+/** Admin: switch prediction ON/OFF and set the reward (before the match). */
+export async function glSetPrediction(c: Pick<GrandLeague, 'id'>, enabled: boolean, reward: number): Promise<void> {
+  await update(ref(db, `crazyChampionships/${c.id}/pred`), { enabled, reward: reward === 20 ? 20 : 10 });
+}
+
+/** Fan: free vote (one vote, cannot be changed). */
+export async function glVote(c: GrandLeague, uid: string, pick: string): Promise<OpResult> {
+  if (!predictionOpen(c, uid)) return { ok: false, error: 'Voting is not open right now.' };
+  if (!finalistsOf(c).some((f) => f.uid === pick)) return { ok: false, error: 'Pick one of the two finalists.' };
+  try {
+    await set(ref(db, `glVotes/${c.id}/${uid}`), { pick, at: Date.now() });
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'Could not save your vote (already voted or voting closed).' };
+  }
+}
+
+/** After the result: +reward to every fan who predicted the winner (idempotent per player). Returns how many were rewarded. */
+async function awardPredictions(c: GrandLeague, winnerUid: string, excludeUids: string[]): Promise<number> {
+  if (!c.pred?.enabled) return 0;
+  const reward = predReward(c);
+  const votes = ((await get(ref(db, `glVotes/${c.id}`))).val() || {}) as Record<string, GLVote>;
+  const winners = Object.entries(votes).filter(([uid, v]) => v?.pick === winnerUid && !excludeUids.includes(uid)).map(([uid]) => uid);
+  let n = 0;
+  for (const uid of winners) {
+    const r = await creditWallet(uid, 'bonus', reward, `glpred-${c.id}-${uid}`);
+    if (!r.ok) continue;
+    await logBonus(uid, { kind: 'credit', source: 'prediction', amount: reward, title: `Correct prediction: ${c.title || 'Grand Finale'}`, id: `GLPRED-${c.id}-${uid}` });
+    n++;
+  }
+  if (winners.length) await tell(winners, 'Prediction sahi nikli! 🎯', `${c.title || 'Grand Finale'}: tumhari prediction sahi thi. +${reward} Bonus Coins add ho gaye.`, `GLPR-${c.id}`);
+  return n;
 }
