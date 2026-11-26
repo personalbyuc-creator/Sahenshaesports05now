@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2, Play, XCircle, ChevronUp, ChevronDown, UserMinus, Pencil, Crown, X, Users } from 'lucide-react';
+import { ref, update } from 'firebase/database';
+import { db } from '../../config/firebase';
 import { useDbValue } from '../../hooks/useDb';
 import { Card, Badge, Btn, Field, inputCls, Empty, Modal, useToast, askConfirm } from './ui';
 import {
@@ -179,7 +181,7 @@ export const AdminGrandLeague: React.FC = () => {
     setForm(null);
   };
 
-  const setStatus = (c: GrandLeague, status: string) => run(async () => { const { ref, update } = await import('firebase/database'); const { db } = await import('../../config/firebase'); await update(ref(db, `crazyChampionships/${c.id}`), { status }); }, `Status: ${status}`);
+  const setStatus = (c: GrandLeague, status: string) => run(async () => { await update(ref(db, `crazyChampionships/${c.id}`), { status }); }, `Status: ${status}`);
   const cancel = async (c: GrandLeague) => {
     if (!(await askConfirm(`Cancel “${c.title}”?${Number(c.entryFee) > 0 ? '\nEvery paid entry fee is refunded to the same wallets.' : ''}`))) return;
     await run(() => glCancel(c), (n) => `Cancelled${n ? ` • ${n} refunded` : ''}.`);

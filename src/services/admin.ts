@@ -2,7 +2,7 @@
 import { ref, set, get, update, remove } from 'firebase/database';
 import { initializeApp, getApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail } from 'firebase/auth';
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 import { friendlyError, OpResult } from './wallet';
 import { logAudit } from './audit';
 import { makeId } from '../utils/format';
@@ -201,7 +201,6 @@ export async function adminDeleteStaff(s: StaffDoc): Promise<OpResult> {
 
 export async function adminStaffPasswordReset(email: string): Promise<OpResult> {
   try {
-    const { auth } = await import('../config/firebase');
     await sendPasswordResetEmail(auth, email);
     return { ok: true };
   } catch (e) {
