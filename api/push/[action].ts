@@ -54,6 +54,14 @@ async function staffCanManageGame(uid: string, gameId: string): Promise<boolean>
   return st.active === true && st.cats?.[gameId] === true;
 }
 
+/** Players who switched the phone-push toggle OFF (pushOff/<uid> = true). In-app notifications are still saved for them. */
+async function pushOffSet(): Promise<Set<string>> {
+  try {
+    const snap = await getDatabase().ref('pushOff').get();
+    return new Set(Object.entries<any>(snap.val() || {}).filter(([, v]) => v === true).map(([u]) => u));
+  } catch { return new Set(); }
+}
+
 /** FCM tokens of these players. Returns the uids that have at least one token + the tokens. */
 async function fcmTokensOf(uids: string[]): Promise<{ withToken: Set<string>; tokens: { key: string; token: string; uid: string }[] }> {
   const db = getDatabase();
@@ -109,8 +117,10 @@ async function broadcastFcm(title: string, message: string): Promise<{ sent: num
   const snap = await getDatabase().ref('fcmTokens').get();
   const rows = Object.entries<any>(snap.val() || {}).filter(([, v]) => v && typeof v.token === 'string');
   const seen = new Set<string>();
+  const off = await pushOffSet();
   const list: { key: string; token: string; uid: string }[] = [];
   for (const [key, v] of rows) {
+    if (v.uid && off.has(String(v.uid))) continue;   // player turned push OFF
     if (seen.has(v.token)) continue;
     seen.add(v.token);
     list.push({ key, token: v.token, uid: String(v.uid || '') });
@@ -177,8 +187,10 @@ export default async function handler(req: any, res: any) {
     if (!who.isAdmin) return json(res, 403, { ok: false, error: 'Admin only.' });
     const gTitle = String(body.title || '').trim().slice(0, 100);
     const gMsg = String(body.message || '').trim().slice(0, 500);
-    const gUids: string[] = Array.isArray(body.uids) ? Array.from(new Set<string>(body.uids.map((u: unknown) => String(u)))).slice(0, 500) : [];
-    if (!gTitle || !gMsg || !gUids.length) return json(res, 400, { ok: false, error: 'title, message and uids are required.' });
+    const gOff = await pushOffSet();
+    const gUids: string[] = Array.isArray(body.uids) ? Array.from(new Set<string>(body.uids.map((u: unknown) => String(u)))).filter((u) => !gOff.has(u)).slice(0, 500) : [];
+    if (!gTitle || !gMsg) return json(res, 400, { ok: false, error: 'title, message and uids are required.' });
+    if (!gUids.length) return json(res, 200, { ok: true, sent: 0 });   // everybody has push OFF (in-app notification still exists)
     try {
       const found = await fcmTokensOf(gUids);
       const sent = found.tokens.length ? await sendFcm(found.tokens, gTitle, gMsg, { type: 'match' }) : 0;
@@ -201,9 +213,11 @@ export default async function handler(req: any, res: any) {
     const roomId = String(room.roomId || body.roomId || '').trim();
     const roomPass = String(room.roomPassword || body.roomPassword || '').trim();
     if (!roomId || !roomPass) return json(res, 400, { ok: false, error: 'Room ID / Password not found for this match.' });
+    const roomOff = await pushOffSet();
     const uids = Object.entries((pSnap.val() || {}) as Record<string, any>)
       .filter(([, p]) => p?.status === 'joined')
-      .map(([uid]) => uid);
+      .map(([uid]) => uid)
+      .filter((uid) => !roomOff.has(uid));   // push OFF players still get the in-app notification
     console.log(`[push/room] match=${matchId} joined=${uids.length}`);
     if (!uids.length) return json(res, 200, { ok: true, sent: 0 });
     const pushTitle = body.updated ? 'Room Details Updated 🔑' : 'Room ID & Password Released 🔑';

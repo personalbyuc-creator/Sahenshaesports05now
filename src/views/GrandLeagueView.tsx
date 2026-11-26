@@ -9,6 +9,7 @@ import { useGlTitleMap } from '../hooks/useGlChampions';
 import {
   GrandLeague, GLMode, GLSlot, GLRoom, defaultStages, stagesOf, stageStart, stageSub, stageChip, unitOf, winnerLabel, teamSize, entryText, prizeText, fmtMoney,
   groupOf, groupSize, roomKey, DEFAULT_BONUS_XP, joinGrandLeague, confirmStage,
+  finalistsOf, predictionOpen, predReward, glVote, GLVote,
 } from '../services/grandLeague';
 
 const MODES: GLMode[] = ['solo', 'duo', 'squad'];
@@ -65,6 +66,67 @@ const CopyRow: React.FC<{ label: string; value: string }> = ({ label, value }) =
       <span className="text-[11px] tracking-wider text-amber-200/70">{label}</span>
       <span className="font-mono font-bold text-amber-200">{value} <span className="ml-1 text-[10px] text-amber-400">{ok ? 'Copied ✓' : 'Tap to copy'}</span></span>
     </button>
+  );
+};
+
+/** 🎯 Fan Prediction & Free Vote – Grand Finale (Player A vs Player B). Free, one vote, correct prediction = auto bonus coins. */
+const FanPrediction: React.FC<{ champ: GrandLeague; myUid: string; onToast: (t: string, m: string) => void }> = ({ champ, myUid, onToast }) => {
+  const votes = useDbValue<Record<string, GLVote>>(champ.pred?.enabled ? `glVotes/${champ.id}` : null).data || {};
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const fin = finalistsOf(champ);
+  const ended = champ.status === 'ended';
+  if (!champ.pred?.enabled || fin.length !== 2) return null;
+  const reward = predReward(champ);
+  const isFinalist = fin.some((f) => f.uid === myUid);
+  const myPick = votes[myUid]?.pick;
+  const list = Object.values(votes);
+  const total = list.length;
+  const count = (uid: string) => list.filter((v) => v?.pick === uid).length;
+  const canVote = predictionOpen(champ, myUid) && !myPick && !!myUid;
+  const vote = async (pick: string) => {
+    if (busy) return;
+    setBusy(true); setErr('');
+    const r = await glVote(champ, myUid, pick);
+    setBusy(false);
+    if (r.ok) { sound.playLock(); onToast('Vote lag gaya 🗳️', `Prediction sahi nikli to +${reward} Bonus Coins milenge.`); }
+    else setErr(r.error || 'Vote failed.');
+  };
+  const won = ended && myPick && myPick === champ.winnerUid;
+  return (
+    <div className="mt-5 rounded-2xl border border-fuchsia-500/60 bg-gradient-to-b from-[#1d0f24] to-[#0d0610] p-3.5 shadow-[0_0_20px_rgba(217,70,239,.18)]">
+      <div className="text-center">
+        <div className="font-black text-base tracking-wide text-fuchsia-200">🎯 FAN PREDICTION • FREE VOTE</div>
+        <div className="text-[11px] text-fuchsia-100/70">{ended ? 'Grand Finale khatam' : `Kaun jeetega? Sahi predict karo, +${reward} Bonus Coins jeeto!`}</div>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2.5">
+        {fin.map((f, i) => {
+          const n = count(f.uid);
+          const pct = total ? Math.round((n / total) * 100) : 0;
+          const picked = myPick === f.uid;
+          const isWin = ended && champ.winnerUid === f.uid;
+          return (
+            <div key={f.uid} className={`rounded-xl border p-2.5 text-center ${isWin ? 'border-amber-300 bg-amber-500/10' : picked ? 'border-fuchsia-300 bg-fuchsia-500/15' : 'border-fuchsia-900/60 bg-black/40'}`}>
+              <div className="text-[10px] font-black tracking-widest text-fuchsia-300">PLAYER {i === 0 ? 'A' : 'B'}</div>
+              <div className="font-black text-sm truncate">{f.name}</div>
+              {f.members && <div className="text-[9.5px] text-fuchsia-100/60 break-words">{f.members}</div>}
+              <div className="mt-1 text-lg font-black text-white">{pct}%</div>
+              <div className="text-[10px] text-fuchsia-100/60">{n} vote{n === 1 ? '' : 's'}</div>
+              {isWin && <div className="mt-1 text-[10px] font-black text-amber-300">👑 WINNER</div>}
+              {picked && !isWin && <div className="mt-1 text-[10px] font-black text-fuchsia-200">✓ Your pick</div>}
+              {canVote && <button onClick={() => vote(f.uid)} disabled={busy} className="mt-2 w-full rounded-lg bg-fuchsia-600 py-1.5 text-xs font-black text-white active:scale-95 disabled:opacity-60">VOTE FREE</button>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 text-center text-[11px] text-fuchsia-100/70">🗳 {total} fan{total === 1 ? '' : 's'} voted</div>
+      {isFinalist && !ended && <div className="mt-2 rounded-lg bg-black/40 py-1.5 text-center text-[11px] text-fuchsia-100/80">Tum finalist ho – voting sirf fans ke liye hai.</div>}
+      {!isFinalist && !myPick && !canVote && !ended && <div className="mt-2 rounded-lg bg-black/40 py-1.5 text-center text-[11px] text-fuchsia-100/80">Voting abhi band hai.</div>}
+      {myPick && !ended && <div className="mt-2 rounded-lg bg-fuchsia-900/30 border border-fuchsia-500/40 py-1.5 text-center text-[11px] text-fuchsia-100">✅ Tumne vote de diya. Result ka wait karo!</div>}
+      {won && <div className="mt-2 rounded-lg bg-emerald-900/30 border border-emerald-500/50 py-2 text-center text-sm font-black text-emerald-300">🎉 Sahi prediction! +{champ.pred?.result?.reward ?? reward} Bonus Coins mil gaye</div>}
+      {ended && myPick && !won && champ.winnerUid && <div className="mt-2 rounded-lg bg-black/40 py-1.5 text-center text-[11px] text-fuchsia-100/80">Is baar prediction galat rahi. Agle Finale me try karo!</div>}
+      {err && <p className="mt-2 text-center text-sm text-red-300">{err}</p>}
+    </div>
   );
 };
 
@@ -291,6 +353,9 @@ export const GrandLeagueView: React.FC = () => {
             </>
           )}
         </div>
+
+        {/* 🎯 Fan Prediction (Grand Finale) */}
+        {champ && myUid && <FanPrediction champ={champ} myUid={myUid} onToast={(t, m) => showToast(t, m, 'match')} />}
 
         {/* 🏆 permanent Hall of Champions (all tournaments, all modes) */}
         <HallOfChampions />
