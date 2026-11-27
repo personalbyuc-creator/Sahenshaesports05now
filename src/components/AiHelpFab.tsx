@@ -12,7 +12,7 @@ export const AiHelpFab: React.FC = () => {
   }
 
   return (
-    <aside aria-label="Challenge Mode" className="fixed bottom-20 right-4 z-40 flex flex-col items-center select-none">
+    <aside aria-label="Challenge Mode" data-kb-hide className="fixed bottom-20 right-4 z-40 flex flex-col items-center select-none">
       <button
         onClick={() => navigateTo('challenge_mode')}
         aria-label="Open Challenge Mode"

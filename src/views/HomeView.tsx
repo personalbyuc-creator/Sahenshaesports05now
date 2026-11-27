@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { prizePoolText } from '../components/PrizeBreakdown';
-import { DollarSign, Trophy, Wallet, Bell, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
+import { DollarSign, Trophy, Wallet, MessagesSquare, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { useChat } from '../context/ChatContext';
 import { HomeBanners } from '../components/HomeBanners';
 
 export const HomeView: React.FC = () => {
-  const { navigateTo, matches, userJoinedMatchIds, games, socialLinks, unreadCount } = useApp();
+  const { navigateTo, matches, userJoinedMatchIds, games, socialLinks } = useApp();
+  const { badge } = useChat();
   const supportUrl = socialLinks.filter((l) => l.active !== false && l.kind === 'support').sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0]?.url || 'https://t.me/sahenshaesports05';
   const [contestFilter, setContestFilter] = useState<'upcoming' | 'ongoing' | 'results'>('upcoming');
 
@@ -56,21 +58,21 @@ export const HomeView: React.FC = () => {
           </span>
         </button>
 
-        {/* 4. Sahensha Adda (notifications – next to My Wallet) */}
+        {/* 4. Live Chat (next to My Wallet) */}
         <button
-          onClick={() => navigateTo('notifications')}
-          aria-label={unreadCount > 0 ? `Sahensha Adda (${unreadCount} new)` : 'Sahensha Adda'}
+          onClick={() => navigateTo('live_chat')}
+          aria-label={badge > 0 ? `Live Chat (${badge} new)` : 'Live Chat'}
           className="flex flex-col items-center group active:scale-95 transition-all"
         >
           <div className="relative w-14 h-14 rounded-full bg-[#0a1512] border-2 border-emerald-500/80 flex items-center justify-center text-emerald-400 group-hover:border-emerald-300 group-hover:shadow-[0_0_15px_rgba(16,185,129,0.5)] transition-all">
-            <Bell className="w-6 h-6" />
-            {unreadCount > 0 && (
+            <MessagesSquare className="w-6 h-6" />
+            {badge > 0 && (
               <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 bg-red-600 text-white rounded-full text-[10px] font-bold flex items-center justify-center border-2 border-[#07100d] shadow-[0_0_8px_rgba(220,38,38,0.8)]">
-                {unreadCount > 9 ? '9+' : unreadCount}
+                {badge > 9 ? '9+' : badge}
               </span>
             )}
           </div>
-          <span className="text-[11px] font-semibold text-slate-200 mt-2 text-center leading-tight">Sahensha Adda</span>
+          <span className="text-[11px] font-semibold text-slate-200 mt-2 whitespace-nowrap">Live Chat</span>
         </button>
 
         {/* 5. Support (first active support link from Admin → Links) */}

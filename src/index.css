@@ -208,3 +208,18 @@
   min-height: 100vh;
   min-height: 100dvh;
 }
+
+/* ---------------------------------------------------------------------------
+   Keyboard / white-box fix: the native window and the web page must never show
+   white, even for a frame while Android resizes for the keyboard.
+   --------------------------------------------------------------------------- */
+html, body, #root {
+  background-color: #0a0f12 !important;
+}
+:root[data-theme="gold"] body { background-color: #000 !important; }
+html, body { overscroll-behavior: none; }
+/* Edge-to-edge (Android 15/16): keep the bottom bar above the gesture area */
+nav[aria-label="Main Navigation"] { padding-bottom: calc(0.375rem + env(safe-area-inset-bottom, 0px)); }
+/* Set by BottomNav while the on-screen keyboard is open */
+html.kb-open nav[aria-label="Main Navigation"] { display: none !important; }
+html.kb-open [data-kb-hide] { display: none !important; }

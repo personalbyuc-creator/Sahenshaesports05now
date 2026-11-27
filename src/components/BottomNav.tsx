@@ -7,10 +7,17 @@ export const BottomNav: React.FC = () => {
   const { activeTab, setActiveTab } = useApp();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
-  // Hide the fixed nav while a text field is focused (on-screen keyboard open),
-  // otherwise it floats above the keyboard and leaves a blank gap in WebViews.
+  // Hide the fixed nav while the on-screen keyboard is open, otherwise it floats
+  // in the middle of the screen with a blank box below it (Android 15/16 WebView).
+  // Three signals are used so it works with any wrapper: field focus, the
+  // visualViewport shrinking, and the Capacitor Keyboard plugin events (if present).
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const root = document.documentElement;
+    const apply = (open: boolean) => {
+      root.classList.toggle('kb-open', open);
+      setKeyboardOpen(open);
+    };
     const isField = (el: EventTarget | null) =>
       el instanceof HTMLElement &&
       (el.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select') ||
@@ -18,19 +25,47 @@ export const BottomNav: React.FC = () => {
     const onIn = (e: FocusEvent) => {
       if (isField(e.target)) {
         clearTimeout(timer);
-        setKeyboardOpen(true);
+        apply(true);
       }
     };
     const onOut = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setKeyboardOpen(false), 120);
+      timer = setTimeout(() => {
+        if (!isField(document.activeElement)) apply(false);
+      }, 150);
     };
+    const vv = window.visualViewport;
+    const baseH = { v: window.innerHeight };
+    const onVv = () => {
+      if (!vv) return;
+      if (vv.height > baseH.v) baseH.v = vv.height;
+      const shrunk = baseH.v - vv.height > 140;
+      if (shrunk) {
+        clearTimeout(timer);
+        apply(true);
+      } else if (!isField(document.activeElement)) {
+        apply(false);
+      }
+    };
+    const onShow = () => { clearTimeout(timer); apply(true); };
+    const onHide = () => { clearTimeout(timer); apply(false); };
     document.addEventListener('focusin', onIn);
     document.addEventListener('focusout', onOut);
+    vv?.addEventListener('resize', onVv);
+    window.addEventListener('keyboardWillShow', onShow);
+    window.addEventListener('keyboardDidShow', onShow);
+    window.addEventListener('keyboardWillHide', onHide);
+    window.addEventListener('keyboardDidHide', onHide);
     return () => {
       clearTimeout(timer);
+      root.classList.remove('kb-open');
       document.removeEventListener('focusin', onIn);
       document.removeEventListener('focusout', onOut);
+      vv?.removeEventListener('resize', onVv);
+      window.removeEventListener('keyboardWillShow', onShow);
+      window.removeEventListener('keyboardDidShow', onShow);
+      window.removeEventListener('keyboardWillHide', onHide);
+      window.removeEventListener('keyboardDidHide', onHide);
     };
   }, []);
 
