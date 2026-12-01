@@ -1,17 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, onValue, query, orderByChild, limitToLast } from 'firebase/database';
-import { ArrowLeft, Users, Crown, ShieldCheck, ChevronDown, Info, UserPlus } from 'lucide-react';
+import { ArrowLeft, Users, Crown, ShieldCheck, ChevronDown, Info, UserPlus, Reply, Copy, Trash2 } from 'lucide-react';
 import { db } from '../config/firebase';
 import { useApp } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { usePublicProfiles } from '../hooks/usePublicProfiles';
-import { ChatAvatar, Composer, fmtTime, dayKey, dayLabel, nameColor } from '../components/chat/shared';
+import { ChatAvatar, Composer, fmtTime, dayKey, dayLabel, nameColor, SwipeRow, ReplyQuote, MessageSheet, copyText, jumpToMessage } from '../components/chat/shared';
 import { UserSheet, SheetTarget } from '../components/chat/UserSheet';
 import { FriendsPanel, FriendsTab } from '../components/chat/FriendsPanel';
 import { DmThread } from '../components/chat/DmThread';
-import { sendLiveMessage, joinPresence, LIVE_COOLDOWN_MS, LIVE_VISIBLE, MAX_LIVE_LEN } from '../services/chat';
+import { sendLiveMessage, deleteLiveMessage, makeReply, joinPresence, LIVE_COOLDOWN_MS, LIVE_VISIBLE, MAX_LIVE_LEN, type ReplyRef } from '../services/chat';
 
-interface LiveMsg { id: string; uid: string; name: string; text: string; createdAt: number; admin?: boolean }
+interface LiveMsg { id: string; uid: string; name: string; text: string; createdAt: number; admin?: boolean; reply?: ReplyRef }
 
 /** Public live chat: everyone can write (one message every 5 seconds, text only). Tap a player for friend request / block. */
 export const LiveChatView: React.FC = () => {
@@ -26,6 +26,10 @@ export const LiveChatView: React.FC = () => {
   const [friendsTab, setFriendsTab] = useState<FriendsTab | null>(null);
   const [dmWith, setDmWith] = useState<string | null>(null);
   const [newBelow, setNewBelow] = useState(0);
+  const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
+  const [actionMsg, setActionMsg] = useState<LiveMsg | null>(null);
+  const [flashId, setFlashId] = useState('');
+  const [notice, setNotice] = useState('');
 
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -39,7 +43,7 @@ export const LiveChatView: React.FC = () => {
       setMsgs(
         Object.entries(v)
           .filter(([, m]) => m && typeof m.text === 'string' && typeof m.uid === 'string')
-          .map(([id, m]) => ({ id, uid: m.uid, name: String(m.name || 'Player'), text: m.text, createdAt: Number(m.createdAt) || Date.now(), admin: m.admin === true }))
+          .map(([id, m]) => ({ id, uid: m.uid, name: String(m.name || 'Player'), text: m.text, createdAt: Number(m.createdAt) || Date.now(), admin: m.admin === true, reply: m.reply && typeof m.reply.text === 'string' ? { id: String(m.reply.id || ''), name: String(m.reply.name || 'Player'), text: String(m.reply.text) } : undefined }))
           .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
       );
     }, () => {});
@@ -79,6 +83,14 @@ export const LiveChatView: React.FC = () => {
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     stick.current = true;
     setNewBelow(0);
+  };
+
+  const startReply = (m: LiveMsg) => setReplyTo(makeReply(m.id, m.name, m.text));
+  const showNotice = (t: string) => { setNotice(t); window.setTimeout(() => setNotice(''), 2200); };
+  const removeMine = async (m: LiveMsg) => {
+    const r = await deleteLiveMessage(m.id);
+    if (!r.ok) showNotice(r.error || 'Could not delete this message.');
+    else if (replyTo?.id === m.id) setReplyTo(null);
   };
 
   const openDm = (uid: string) => {
@@ -170,7 +182,8 @@ export const LiveChatView: React.FC = () => {
           return (
             <React.Fragment key={m.id}>
               {newDay && <div className="text-center py-2"><span className="text-[10px] font-bold text-slate-500 bg-[#0a1411] border border-emerald-950 rounded-full px-3 py-1">{dayLabel(m.createdAt)}</span></div>}
-              <div className={`flex gap-2 ${mine ? 'flex-row-reverse' : ''} ${grouped ? 'mt-0.5' : 'mt-3'}`}>
+              <SwipeRow onReply={() => startReply(m)} className={grouped ? 'mt-0.5' : 'mt-3'}>
+              <div className={`flex gap-2 ${mine ? 'flex-row-reverse' : ''}`}>
                 {!mine && (grouped ? <div className="w-9 shrink-0" /> : <ChatAvatar src={p?.avatarUrl} name={m.name} uid={m.uid} size={36} vip={p?.isVip} onClick={open} />)}
                 <div className={`max-w-[78%] min-w-0 flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                   {!grouped && !mine && (
@@ -182,16 +195,20 @@ export const LiveChatView: React.FC = () => {
                   )}
                   <div className="flex items-end gap-1.5">
                     <div
-                      className={`px-3.5 py-2 rounded-2xl text-sm leading-snug break-words select-text ${
+                      id={`lc-${m.id}`}
+                      onClick={() => { if (!window.getSelection()?.toString()) setActionMsg(m); }}
+                      className={`px-3.5 py-2 rounded-2xl text-sm leading-snug break-words select-text cursor-pointer transition-shadow ${flashId === m.id ? 'ring-2 ring-amber-300' : ''} ${
                         mine ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-[#03110c] rounded-br-md' : 'bg-[#0d1b17] border border-emerald-950/80 text-slate-100 rounded-bl-md'
                       } ${m.admin && !mine ? 'border-amber-400/60' : ''}`}
                     >
+                      {m.reply && <ReplyQuote reply={m.reply} mine={mine} onJump={(id) => jumpToMessage(`lc-${id}`, (on) => setFlashId(on ? id : ''))} />}
                       <span className="whitespace-pre-wrap">{m.text}</span>
                       <span className={`block text-[9px] mt-0.5 text-right ${mine ? 'text-emerald-950/70' : 'text-slate-500'}`}>{fmtTime(m.createdAt)}</span>
                     </div>
                   </div>
                 </div>
               </div>
+              </SwipeRow>
             </React.Fragment>
           );
         })}
@@ -210,9 +227,27 @@ export const LiveChatView: React.FC = () => {
         maxLen={MAX_LIVE_LEN}
         cooldownMs={LIVE_COOLDOWN_MS}
         blockedText={chat.muted ? 'You are muted in live chat by the admin. You can still read messages.' : undefined}
-        onSend={(t) => sendLiveMessage(me, t, isAdmin)}
-        onSent={() => { stick.current = true; }}
+        onSend={(t) => sendLiveMessage(me, t, isAdmin, replyTo)}
+        onSent={() => { stick.current = true; setReplyTo(null); }}
+        replyTo={replyTo}
+        onCancelReply={() => setReplyTo(null)}
       />
+
+      {notice && <div className={`absolute left-1/2 -translate-x-1/2 bottom-28 z-[60] px-4 py-2 rounded-full ${notice === 'Copied' ? 'bg-emerald-600' : 'bg-red-600'} text-white text-xs font-bold shadow-lg`}>{notice}</div>}
+
+      {actionMsg && (
+        <MessageSheet
+          preview={`${actionMsg.name}: ${actionMsg.text}`}
+          onClose={() => setActionMsg(null)}
+          actions={[
+            { key: 'reply', label: 'Reply', icon: <Reply className="w-5 h-5 text-emerald-300" />, onClick: () => startReply(actionMsg) },
+            { key: 'copy', label: 'Copy', icon: <Copy className="w-5 h-5 text-slate-300" />, onClick: () => { void copyText(actionMsg.text); showNotice('Copied'); } },
+            ...(actionMsg.uid === meUid || isAdmin
+              ? [{ key: 'del', label: 'Delete message', icon: <Trash2 className="w-5 h-5" />, danger: true, confirm: true, onClick: () => { void removeMine(actionMsg); } }]
+              : []),
+          ]}
+        />
+      )}
 
       {/* ---------- overlays ---------- */}
       {friendsTab && <FriendsPanel initialTab={friendsTab} onClose={() => setFriendsTab(null)} onOpenDm={openDm} />}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Send, Smile } from 'lucide-react';
-import type { ChatResult } from '../../services/chat';
+import { Send, Smile, X, Reply } from 'lucide-react';
+import type { ChatResult, ReplyRef } from '../../services/chat';
 
 /* ---------- small helpers ---------- */
 
@@ -71,9 +71,12 @@ interface ComposerProps {
   /** when set the box is replaced by this notice */
   blockedText?: string;
   onSent?: () => void;
+  /** message that is being replied to (shown above the box) */
+  replyTo?: ReplyRef | null;
+  onCancelReply?: () => void;
 }
 
-export const Composer: React.FC<ComposerProps> = ({ storeKey, placeholder, maxLen, cooldownMs, onSend, blockedText, onSent }) => {
+export const Composer: React.FC<ComposerProps> = ({ storeKey, placeholder, maxLen, cooldownMs, onSend, blockedText, onSent, replyTo, onCancelReply }) => {
   const [text, setText] = useState('');
   const [emoji, setEmoji] = useState(false);
   const [err, setErr] = useState('');
@@ -90,6 +93,11 @@ export const Composer: React.FC<ComposerProps> = ({ storeKey, placeholder, maxLe
     const t = setInterval(() => setNow(Date.now()), 200);
     return () => clearInterval(t);
   }, [remainingMs <= 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // reply chosen -> put the cursor in the box
+  useEffect(() => {
+    if (replyTo) inputRef.current?.focus();
+  }, [replyTo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (blockedText) {
     return <div className="shrink-0 border-t border-emerald-950/60 bg-[#07100d] px-4 py-4 text-center text-xs text-slate-400">{blockedText}</div>;
@@ -123,6 +131,16 @@ export const Composer: React.FC<ComposerProps> = ({ storeKey, placeholder, maxLe
   return (
     <div className="shrink-0 border-t border-emerald-950/60 bg-[#07100d] px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))]">
       {err && <p className="text-[11px] text-red-300 mb-1.5 px-1">{err}</p>}
+      {replyTo && (
+        <div className="flex items-center gap-2 mb-2 rounded-xl bg-[#0a1411] border border-emerald-950/70 border-l-4 border-l-emerald-400 pl-3 pr-1 py-1.5">
+          <Reply className="w-4 h-4 text-emerald-300 shrink-0" />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="text-[11px] font-bold text-emerald-300 truncate">Replying to {replyTo.name}</p>
+            <p className="text-xs text-slate-400 truncate">{replyTo.text}</p>
+          </div>
+          <button type="button" onClick={onCancelReply} aria-label="Cancel reply" className="p-2 text-slate-400 active:scale-90"><X className="w-4 h-4" /></button>
+        </div>
+      )}
       {emoji && (
         <div className="grid grid-cols-8 gap-1 mb-2 p-2 rounded-2xl bg-[#0a1411] border border-emerald-950/70">
           {EMOJIS.map((e) => (
@@ -164,4 +182,158 @@ export const Composer: React.FC<ComposerProps> = ({ storeKey, placeholder, maxLe
       </div>
     </div>
   );
+};
+
+/* ---------- swipe right to reply (WhatsApp style) ---------- */
+
+const SWIPE_TRIGGER = 56;
+
+export const SwipeRow: React.FC<{ onReply: () => void; children: React.ReactNode; className?: string }> = ({ onReply, children, className = '' }) => {
+  const [dx, setDx] = useState(0);
+  const st = useRef<{ x: number; y: number; id: number; active: boolean } | null>(null);
+  const raw = useRef(0);
+  const buzzed = useRef(false);
+  const swiped = useRef(false);
+
+  const end = () => {
+    const s = st.current;
+    if (s?.active && raw.current >= SWIPE_TRIGGER) onReply();
+    st.current = null;
+    raw.current = 0;
+    buzzed.current = false;
+    setDx(0);
+  };
+
+  return (
+    <div
+      className={`relative ${className}`}
+      style={{ touchAction: 'pan-y' }}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, active: false };
+        raw.current = 0;
+        swiped.current = false;
+      }}
+      onPointerMove={(e) => {
+        const s = st.current;
+        if (!s || s.id !== e.pointerId) return;
+        const mx = e.clientX - s.x;
+        const my = e.clientY - s.y;
+        if (!s.active) {
+          if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { st.current = null; return; } // normal scrolling
+          if (mx > 12 && mx > Math.abs(my) * 1.5) {
+            s.active = true;
+            swiped.current = true;
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+          } else return;
+        }
+        const v = Math.max(0, Math.min(mx, 120));
+        raw.current = v;
+        setDx(v > SWIPE_TRIGGER ? SWIPE_TRIGGER + (v - SWIPE_TRIGGER) * 0.25 : v);
+        if (v >= SWIPE_TRIGGER && !buzzed.current) {
+          buzzed.current = true;
+          try { navigator.vibrate?.(12); } catch { /* ignore */ }
+        } else if (v < SWIPE_TRIGGER) buzzed.current = false;
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onClickCapture={(e) => {
+        if (swiped.current) { e.preventDefault(); e.stopPropagation(); swiped.current = false; }
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute left-1 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-emerald-500/25 text-emerald-300 flex items-center justify-center pointer-events-none"
+        style={{ opacity: Math.min(1, dx / SWIPE_TRIGGER), transform: `translateY(-50%) scale(${0.6 + Math.min(1, dx / SWIPE_TRIGGER) * 0.4})` }}
+      >
+        <Reply className="w-4 h-4" />
+      </span>
+      <div style={{ transform: dx ? `translateX(${dx}px)` : undefined, transition: dx ? 'none' : 'transform 200ms ease-out' }}>{children}</div>
+    </div>
+  );
+};
+
+/* ---------- the quoted message inside a bubble ---------- */
+
+export const ReplyQuote: React.FC<{ reply: ReplyRef; mine: boolean; onJump: (id: string) => void }> = ({ reply, mine, onJump }) => (
+  <button
+    type="button"
+    onClick={(e) => { e.stopPropagation(); onJump(reply.id); }}
+    className={`block w-full text-left mb-1.5 rounded-lg px-2.5 py-1.5 border-l-4 ${mine ? 'bg-black/15 border-emerald-950/70' : 'bg-white/5 border-emerald-400'}`}
+  >
+    <span className={`block text-[11px] font-bold truncate ${mine ? 'text-emerald-950' : 'text-emerald-300'}`}>{reply.name}</span>
+    <span className={`block text-xs truncate ${mine ? 'text-emerald-950/80' : 'text-slate-300'}`}>{reply.text}</span>
+  </button>
+);
+
+/* ---------- tap a message: Reply / Copy / Delete ---------- */
+
+export interface MsgAction {
+  key: string;
+  label: string;
+  icon: React.ReactNode;
+  danger?: boolean;
+  /** first tap only asks "sure?", second tap does it */
+  confirm?: boolean;
+  onClick: () => void;
+}
+
+export const MessageSheet: React.FC<{ preview: string; actions: MsgAction[]; onClose: () => void }> = ({ preview, actions, onClose }) => {
+  const [pending, setPending] = useState('');
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end bg-black/60" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="w-full rounded-t-3xl bg-[#07100d] border-t border-emerald-500/30 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+        <div className="mx-auto h-1.5 w-10 rounded-full bg-white/20 mb-3" />
+        <p className="text-xs text-slate-400 truncate mb-3 px-1">{preview}</p>
+        <div className="space-y-1.5">
+          {actions.map((a) => {
+            const asking = pending === a.key;
+            return (
+              <button
+                key={a.key}
+                type="button"
+                onClick={() => {
+                  if (a.confirm && !asking) { setPending(a.key); return; }
+                  onClose();
+                  a.onClick();
+                }}
+                className={`w-full min-h-[52px] px-4 rounded-2xl border flex items-center gap-3 text-sm font-bold active:scale-[0.98] transition-transform ${
+                  a.danger ? 'bg-red-500/10 border-red-500/30 text-red-300' : 'bg-[#0a1411] border-emerald-950 text-slate-100'
+                }`}
+              >
+                {a.icon}
+                <span>{asking ? `Sure? Tap again to ${a.label.toLowerCase()}` : a.label}</span>
+              </button>
+            );
+          })}
+          <button type="button" onClick={onClose} className="w-full min-h-[48px] rounded-2xl text-sm font-bold text-slate-400 active:scale-[0.98]">Cancel</button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/** copy text (works in the Android WebView too) */
+export const copyText = async (t: string): Promise<void> => {
+  try {
+    await navigator.clipboard.writeText(t);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = t;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch { /* ignore */ }
+    document.body.removeChild(ta);
+  }
+};
+
+/** scroll to a message by element id and flash it */
+export const jumpToMessage = (elId: string, flash: (on: boolean) => void): void => {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  flash(true);
+  window.setTimeout(() => flash(false), 1400);
 };

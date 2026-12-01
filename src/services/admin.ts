@@ -108,6 +108,7 @@ export const PERM_LIST: { key: string; label: string; hint: string }[] = [
   { key: 'players', label: 'Players', hint: 'see players, wallets, ban, history' },
   { key: 'store', label: 'Store', hint: 'store orders & products' },
   { key: 'duels', label: 'Duels', hint: 'challenge mode rooms & disputes' },
+  { key: 'grandleague', label: 'Grand League', hint: 'Sahensha Grand League: create, run stages, release rooms, declare results' },
   { key: 'draw', label: 'Lucky Draw', hint: 'create & draw lucky draws' },
   { key: 'codes', label: 'Codes', hint: 'promo codes' },
   { key: 'broadcast', label: 'Broadcast', hint: 'send notifications to everyone' },

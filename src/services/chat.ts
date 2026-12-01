@@ -35,6 +35,19 @@ export interface Me {
 /** collapse spaces / line breaks, trim */
 export const cleanText = (t: string): string => String(t || '').replace(/\s+/g, ' ').trim();
 
+/** A short copy of the message that is being replied to (kept inside the new message, so it still shows if the original is deleted). */
+export interface ReplyRef {
+  id: string;
+  name: string;
+  text: string;
+}
+
+export const makeReply = (id: string, name: string, text: string): ReplyRef => ({
+  id: String(id).slice(0, 60),
+  name: String(name || 'Player').slice(0, 60),
+  text: cleanText(text).slice(0, 100),
+});
+
 /** The public room never allows links (keeps scam links out of a money app). */
 const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]{2,}\.(com|in|net|org|me|co|io|xyz|app|link|gg|ly|tk|ml|ga|cf|top|site|online|vip|bet|win|club|live|info|shop|store|cc|to)\b)/i;
 export const hasLink = (t: string): boolean => LINK_RE.test(t);
@@ -50,7 +63,7 @@ const mapError = (e: any, fallback: string): string => {
 /* Live chat                                                            */
 /* ------------------------------------------------------------------ */
 
-export async function sendLiveMessage(me: Me, text: string, isAdmin: boolean): Promise<ChatResult> {
+export async function sendLiveMessage(me: Me, text: string, isAdmin: boolean, reply?: ReplyRef | null): Promise<ChatResult> {
   const t = cleanText(text);
   if (!t) return { ok: false, error: 'Type a message first.' };
   if (t.length > MAX_LIVE_LEN) return { ok: false, error: `Message is too long (max ${MAX_LIVE_LEN} characters).` };
@@ -59,6 +72,7 @@ export async function sendLiveMessage(me: Me, text: string, isAdmin: boolean): P
     const id = push(ref(db, 'liveChat/messages')).key as string;
     const msg: Record<string, unknown> = { uid: me.uid, name: me.name, text: t, createdAt: serverTimestamp() };
     if (isAdmin) msg.admin = true;
+    if (reply) msg.reply = reply;
     // ONE atomic write: the message + the "last sent" stamp. The rules reject it when the previous message is under 5 seconds old.
     await update(ref(db), {
       [`liveChat/messages/${id}`]: msg,
@@ -70,6 +84,7 @@ export async function sendLiveMessage(me: Me, text: string, isAdmin: boolean): P
   }
 }
 
+/** Admin can delete any message; a player can delete his OWN message (the database rules check this). */
 export async function deleteLiveMessage(id: string): Promise<ChatResult> {
   try {
     await remove(ref(db, `liveChat/messages/${id}`));
@@ -206,13 +221,14 @@ export async function unblockUser(me: Me, otherUid: string): Promise<ChatResult>
 /* Personal chat (friends only, text only)                              */
 /* ------------------------------------------------------------------ */
 
-export async function sendDm(me: Me, friendUid: string, text: string): Promise<ChatResult> {
+export async function sendDm(me: Me, friendUid: string, text: string, reply?: ReplyRef | null): Promise<ChatResult> {
   const t = cleanText(text);
   if (!t) return { ok: false, error: 'Type a message first.' };
   if (t.length > MAX_DM_LEN) return { ok: false, error: `Message is too long (max ${MAX_DM_LEN} characters).` };
   try {
     const id = push(ref(db, `dm/${me.uid}/${friendUid}`)).key as string;
-    const msg = { from: me.uid, text: t, createdAt: serverTimestamp() };
+    const msg: Record<string, unknown> = { from: me.uid, text: t, createdAt: serverTimestamp() };
+    if (reply) msg.reply = reply;
     const inbox = { lastText: t.slice(0, 80), lastAt: serverTimestamp(), lastFrom: me.uid };
     await update(ref(db), {
       [`dm/${me.uid}/${friendUid}/${id}`]: msg,
@@ -231,6 +247,28 @@ export async function markDmRead(meUid: string, friendUid: string): Promise<void
     await set(ref(db, `dmRead/${meUid}/${friendUid}`), serverTimestamp());
   } catch {
     /* cosmetic */
+  }
+}
+
+/**
+ * Delete one personal message.
+ *  everyone = true  -> removed from both copies (only the sender can do this; the database rules check it)
+ *  everyone = false -> removed only from my copy
+ * wasLast = the message is the newest one, so the chat-list preview is updated too (the deleted text must not stay visible there).
+ */
+export async function deleteDm(me: Me, friendUid: string, id: string, everyone: boolean, wasLast = false): Promise<ChatResult> {
+  try {
+    const up: Record<string, unknown> = { [`dm/${me.uid}/${friendUid}/${id}`]: null };
+    if (everyone) up[`dm/${friendUid}/${me.uid}/${id}`] = null;
+    if (wasLast) {
+      const inbox = { lastText: 'Message deleted', lastAt: serverTimestamp(), lastFrom: me.uid };
+      up[`dmInbox/${me.uid}/${friendUid}`] = inbox;
+      if (everyone) up[`dmInbox/${friendUid}/${me.uid}`] = inbox;
+    }
+    await update(ref(db), up);
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: mapError(e, 'Could not delete this message.') };
   }
 }
 

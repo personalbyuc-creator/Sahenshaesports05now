@@ -6,7 +6,7 @@
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/players').val() === true)",
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || root.child('staff/'+auth.uid+'/active').val() === true)",
-        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/cats').exists())) || (auth != null && auth.uid === $uid && !root.child('bans/'+auth.uid).exists() && newData.exists() && ( (!data.exists() && newData.child('depositBalance').val() === 0 && newData.child('winningsBalance').val() === 0 && newData.child('bonusBalance').val() === 0 && newData.child('spinTickets').val() <= 1 && newData.child('scratchCards').val() <= 1 && newData.child('profile/isVip').val() === false && newData.child('profile/email').val() === auth.token.email.toLowerCase()) || (data.exists() && ((data.child('depositBalance').exists() && newData.child('depositBalance').val() <= data.child('depositBalance').val()) || (newData.child('bonusBalance').val() === 0 && newData.child('depositBalance').val() === data.child('depositBalance').val() + data.child('bonusBalance').val()) || (data.child('depositBalance').exists() && newData.child('depositBalance').val() + newData.child('bonusBalance').val() <= data.child('depositBalance').val() + data.child('bonusBalance').val() + 3 && newData.child('scratchCards').val() === data.child('scratchCards').val() - 1) || (newData.child('lastPromo').val() !== data.child('lastPromo').val() && root.child('redeemedCodes/'+auth.uid+'/'+newData.child('lastPromo').val()).val() === 'pending' && newData.parent().parent().child('redeemedCodes/'+auth.uid+'/'+newData.child('lastPromo').val()).val() === 'done' && newData.child('depositBalance').val() === data.child('depositBalance').val() + root.child('promoCodes/'+newData.child('lastPromo').val()+'/amount').val())) && (data.child('winningsBalance').exists() && newData.child('winningsBalance').val() <= data.child('winningsBalance').val()) && newData.child('bonusBalance').val() >= 0 && (newData.child('bonusBalance').val() <= data.child('bonusBalance').val() || (newData.child('bonusBalance').val() <= data.child('bonusBalance').val() + 3 && newData.child('scratchCards').val() === data.child('scratchCards').val() - 1)) && newData.child('spinTickets').val() <= data.child('spinTickets').val() && newData.child('scratchCards').val() <= data.child('scratchCards').val() && newData.child('profile/isVip').val() === data.child('profile/isVip').val() && newData.child('profile/vipDaysLeft').val() === data.child('profile/vipDaysLeft').val() && newData.child('profile/vipUntil').val() === data.child('profile/vipUntil').val() && newData.child('profile/email').val() === data.child('profile/email').val()) ))",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/perms/grandleague').val() === true || root.child('staff/'+auth.uid+'/cats').exists())) || (auth != null && auth.uid === $uid && !root.child('bans/'+auth.uid).exists() && newData.exists() && ( (!data.exists() && newData.child('depositBalance').val() === 0 && newData.child('winningsBalance').val() === 0 && newData.child('bonusBalance').val() === 0 && newData.child('spinTickets').val() <= 1 && newData.child('scratchCards').val() <= 1 && newData.child('profile/isVip').val() === false && newData.child('profile/email').val() === auth.token.email.toLowerCase()) || (data.exists() && ((data.child('depositBalance').exists() && newData.child('depositBalance').val() <= data.child('depositBalance').val()) || (newData.child('bonusBalance').val() === 0 && newData.child('depositBalance').val() === data.child('depositBalance').val() + data.child('bonusBalance').val()) || (data.child('depositBalance').exists() && newData.child('depositBalance').val() + newData.child('bonusBalance').val() <= data.child('depositBalance').val() + data.child('bonusBalance').val() + 3 && newData.child('scratchCards').val() === data.child('scratchCards').val() - 1) || (newData.child('lastPromo').val() !== data.child('lastPromo').val() && root.child('redeemedCodes/'+auth.uid+'/'+newData.child('lastPromo').val()).val() === 'pending' && newData.parent().parent().child('redeemedCodes/'+auth.uid+'/'+newData.child('lastPromo').val()).val() === 'done' && newData.child('depositBalance').val() === data.child('depositBalance').val() + root.child('promoCodes/'+newData.child('lastPromo').val()+'/amount').val())) && (data.child('winningsBalance').exists() && newData.child('winningsBalance').val() <= data.child('winningsBalance').val()) && newData.child('bonusBalance').val() >= 0 && (newData.child('bonusBalance').val() <= data.child('bonusBalance').val() || (newData.child('bonusBalance').val() <= data.child('bonusBalance').val() + 3 && newData.child('scratchCards').val() === data.child('scratchCards').val() - 1)) && newData.child('spinTickets').val() <= data.child('spinTickets').val() && newData.child('scratchCards').val() <= data.child('scratchCards').val() && newData.child('profile/isVip').val() === data.child('profile/isVip').val() && newData.child('profile/vipDaysLeft').val() === data.child('profile/vipDaysLeft').val() && newData.child('profile/vipUntil').val() === data.child('profile/vipUntil').val() && newData.child('profile/email').val() === data.child('profile/email').val()) ))",
         "profile": {
           ".validate": "newData.hasChildren(['name','email'])"
         },
@@ -26,7 +26,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$id": {
-          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/cats').exists())) || (auth != null && auth.uid === $uid && !data.exists() && newData.exists())",
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/perms/grandleague').val() === true || root.child('staff/'+auth.uid+'/cats').exists())) || (auth != null && auth.uid === $uid && !data.exists() && newData.exists())",
           ".validate": "newData.hasChildren(['title','amount','type'])"
         },
         ".indexOn": [
@@ -48,7 +48,7 @@
       ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/cats').exists()))",
+        ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/perms/grandleague').val() === true || root.child('staff/'+auth.uid+'/cats').exists()))",
         ".indexOn": [
           "createdAt"
         ],
@@ -76,7 +76,7 @@
     },
     "crazyChampionships": {
       ".read": "auth != null",
-      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)",
       "$cid": {
         "slots": {
           "$n": {
@@ -102,7 +102,7 @@
     },
     "glVotes": {
       ".read": "auth != null",
-      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)",
       "$cid": {
         "$uid": {
           ".write": "auth != null && auth.uid === $uid && !data.exists() && newData.exists() && root.child('crazyChampionships/'+$cid+'/pred/enabled').val() === true && root.child('crazyChampionships/'+$cid+'/status').val() !== 'ended' && root.child('crazyChampionships/'+$cid+'/status').val() !== 'cancelled' && !root.child('bans/'+auth.uid).exists()",
@@ -112,11 +112,11 @@
     },
     "glChampions": {
       ".read": "auth != null",
-      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'"
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)"
     },
     "glConfirm": {
-      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
-      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)",
       "$cid": {
         "$uid": {
           ".read": "auth != null && auth.uid === $uid",
@@ -125,8 +125,8 @@
       }
     },
     "glRooms": {
-      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
-      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com'",
+      ".read": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)",
+      ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && root.child('staff/'+auth.uid+'/perms/grandleague').val() === true)",
       "$cid": {
         "$key": {
           ".read": "auth != null && (!data.exists() || (data.child('stage').val() <= root.child('glConfirm/'+$cid+'/'+auth.uid).val() && (!data.child('group').exists() || data.child('group').val() === root.child('crazyChampionships/'+$cid+'/qual/'+auth.uid+'/group').val())))"
@@ -431,7 +431,7 @@
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         "$id": {
-          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/cats').exists())) || (auth != null && auth.uid === $uid && !data.exists() && newData.exists())",
+          ".write": "auth != null && auth.token.email == 'sahenshaesports05@gmail.com' || (auth != null && root.child('staff/'+auth.uid+'/active').val() === true && (root.child('staff/'+auth.uid+'/perms/money').val() === true || root.child('staff/'+auth.uid+'/perms/players').val() === true || root.child('staff/'+auth.uid+'/perms/store').val() === true || root.child('staff/'+auth.uid+'/perms/duels').val() === true || root.child('staff/'+auth.uid+'/perms/draw').val() === true || root.child('staff/'+auth.uid+'/perms/grandleague').val() === true || root.child('staff/'+auth.uid+'/cats').exists())) || (auth != null && auth.uid === $uid && !data.exists() && newData.exists())",
           ".validate": "newData.hasChildren(['amount','title','kind'])"
         },
         ".indexOn": [
@@ -465,13 +465,22 @@
           "createdAt"
         ],
         "$id": {
-          ".write": "(auth != null && auth.token.email == 'sahenshaesports05@gmail.com') || (auth != null && !data.exists() && newData.exists() && !root.child('bans/'+auth.uid).exists() && !root.child('chatMuted/'+auth.uid).exists() && newData.child('uid').val() === auth.uid && newData.child('createdAt').val() === now && newData.parent().parent().child('lastSent').child(auth.uid).val() === now)",
+          ".write": "(auth != null && auth.token.email == 'sahenshaesports05@gmail.com') || (auth != null && !data.exists() && newData.exists() && !root.child('bans/'+auth.uid).exists() && !root.child('chatMuted/'+auth.uid).exists() && newData.child('uid').val() === auth.uid && newData.child('createdAt').val() === now && newData.parent().parent().child('lastSent').child(auth.uid).val() === now) || (auth != null && data.exists() && !newData.exists() && data.child('uid').val() === auth.uid)",
           ".validate": "!newData.exists() || (newData.hasChildren(['uid','name','text','createdAt']) && newData.child('uid').isString() && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 200 && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 60 && newData.child('createdAt').isNumber() && (newData.child('name').val() === root.child('users/'+newData.child('uid').val()+'/profile/name').val() || newData.child('admin').val() === true) && (!newData.child('admin').exists() || (newData.child('admin').val() === true && auth.token.email == 'sahenshaesports05@gmail.com')))",
           "uid": {},
           "name": {},
           "text": {},
           "createdAt": {},
           "admin": {},
+          "reply": {
+            ".validate": "newData.hasChildren(['id','name','text']) && newData.child('id').isString() && newData.child('id').val().length <= 60 && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('text').isString() && newData.child('text').val().length <= 100",
+            "id": {},
+            "name": {},
+            "text": {},
+            "$other": {
+              ".validate": "false"
+            }
+          },
           "$other": {
             ".validate": "false"
           }
@@ -562,11 +571,20 @@
             "createdAt"
           ],
           "$id": {
-            ".write": "auth != null && ((!newData.exists() && auth.uid === $a) || (!data.exists() && newData.exists() && (auth.uid === $a || auth.uid === $b) && !root.child('bans/'+auth.uid).exists() && root.child('friends/'+$a+'/'+$b).exists() && root.child('friends/'+$b+'/'+$a).exists()))",
+            ".write": "auth != null && ((!newData.exists() && (auth.uid === $a || data.child('from').val() === auth.uid)) || (!data.exists() && newData.exists() && (auth.uid === $a || auth.uid === $b) && !root.child('bans/'+auth.uid).exists() && root.child('friends/'+$a+'/'+$b).exists() && root.child('friends/'+$b+'/'+$a).exists()))",
             ".validate": "!newData.exists() || (newData.hasChildren(['from','text','createdAt']) && newData.child('from').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 500 && newData.child('createdAt').val() === now)",
             "from": {},
             "text": {},
             "createdAt": {},
+            "reply": {
+              ".validate": "newData.hasChildren(['id','name','text']) && newData.child('id').isString() && newData.child('id').val().length <= 60 && newData.child('name').isString() && newData.child('name').val().length <= 60 && newData.child('text').isString() && newData.child('text').val().length <= 100",
+              "id": {},
+              "name": {},
+              "text": {},
+              "$other": {
+                ".validate": "false"
+              }
+            },
             "$other": {
               ".validate": "false"
             }

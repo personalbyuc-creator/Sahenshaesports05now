@@ -31,7 +31,7 @@ const TABS: { id: Tab; label: string; icon: React.ReactNode; perm: string | null
   { id: 'money', label: 'Money', icon: <Wallet className="w-4 h-4" />, perm: 'money' },
   { id: 'users', label: 'Players', icon: <Users className="w-4 h-4" />, perm: 'players' },
   { id: 'store', label: 'Store', icon: <Store className="w-4 h-4" />, perm: 'store' },
-  { id: 'grandleague', label: 'Grand League', icon: <Trophy className="w-4 h-4" />, perm: null },
+  { id: 'grandleague', label: 'Grand League', icon: <Trophy className="w-4 h-4" />, perm: 'grandleague' },
   { id: 'duels', label: 'Duels', icon: <Swords className="w-4 h-4" />, perm: 'duels' },
   { id: 'banners', label: 'Banners', icon: <ImageIcon className="w-4 h-4" />, perm: 'content' },
   { id: 'links', label: 'Links', icon: <Link2 className="w-4 h-4" />, perm: 'content' },

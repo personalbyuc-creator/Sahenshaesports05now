@@ -112,6 +112,12 @@ async function staffCanBroadcast(uid: string): Promise<boolean> {
   return st.active === true && st.perms?.broadcast === true;
 }
 
+/** Staff may push Grand League messages only with the "Grand League" permission (same rule as the database rules for crazyChampionships/). */
+async function staffCanGrandLeague(uid: string): Promise<boolean> {
+  const st = (await getDatabase().ref(`staff/${uid}`).get()).val() || {};
+  return st.active === true && st.perms?.grandleague === true;
+}
+
 /** push to every saved phone (deduplicated), several FCM calls in parallel */
 async function broadcastFcm(title: string, message: string): Promise<{ sent: number; total: number }> {
   const snap = await getDatabase().ref('fcmTokens').get();
@@ -183,8 +189,8 @@ export default async function handler(req: any, res: any) {
   }
 
   if (action === 'gl') {
-    // Sahensha Grand League: push to a list of players (admin only)
-    if (!who.isAdmin) return json(res, 403, { ok: false, error: 'Admin only.' });
+    // Sahensha Grand League: push to a list of players (admin, or staff with the Grand League permission)
+    if (!who.isAdmin && !(await staffCanGrandLeague(who.uid))) return json(res, 403, { ok: false, error: 'Not allowed.' });
     const gTitle = String(body.title || '').trim().slice(0, 100);
     const gMsg = String(body.message || '').trim().slice(0, 500);
     const gOff = await pushOffSet();

@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ref, onValue, query, orderByChild, limitToLast } from 'firebase/database';
-import { ArrowLeft, MoreVertical, Trash2, Ban } from 'lucide-react';
+import { ArrowLeft, MoreVertical, Trash2, Ban, Reply, Copy } from 'lucide-react';
 import { db } from '../../config/firebase';
 import { useApp } from '../../context/AppContext';
 import { useChat } from '../../context/ChatContext';
 import { usePublicProfiles } from '../../hooks/usePublicProfiles';
-import { ChatAvatar, Composer, fmtTime, dayKey, dayLabel } from './shared';
-import { sendDm, markDmRead, clearDm, blockUser, DM_COOLDOWN_MS, DM_VISIBLE, MAX_DM_LEN } from '../../services/chat';
+import { ChatAvatar, Composer, fmtTime, dayKey, dayLabel, SwipeRow, ReplyQuote, MessageSheet, copyText, jumpToMessage } from './shared';
+import { sendDm, deleteDm, makeReply, markDmRead, clearDm, blockUser, DM_COOLDOWN_MS, DM_VISIBLE, MAX_DM_LEN, type ReplyRef } from '../../services/chat';
 
-interface DmMsg { id: string; from: string; text: string; createdAt: number }
+interface DmMsg { id: string; from: string; text: string; createdAt: number; reply?: ReplyRef }
 
 /** Personal chat with one friend – text only. */
 export const DmThread: React.FC<{ friendUid: string; onBack: () => void }> = ({ friendUid, onBack }) => {
@@ -22,6 +22,9 @@ export const DmThread: React.FC<{ friendUid: string; onBack: () => void }> = ({ 
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<'' | 'clear' | 'block'>('');
   const [err, setErr] = useState('');
+  const [replyTo, setReplyTo] = useState<ReplyRef | null>(null);
+  const [actionMsg, setActionMsg] = useState<DmMsg | null>(null);
+  const [flashId, setFlashId] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
 
@@ -30,7 +33,7 @@ export const DmThread: React.FC<{ friendUid: string; onBack: () => void }> = ({ 
     const q = query(ref(db, `dm/${me.uid}/${friendUid}`), orderByChild('createdAt'), limitToLast(DM_VISIBLE));
     return onValue(q, (s) => {
       const v = (s.val() || {}) as Record<string, any>;
-      setMsgs(Object.entries(v).filter(([, m]) => m && typeof m.text === 'string').map(([id, m]) => ({ id, from: String(m.from), text: m.text, createdAt: Number(m.createdAt) || Date.now() })).sort((a, b) => a.createdAt - b.createdAt));
+      setMsgs(Object.entries(v).filter(([, m]) => m && typeof m.text === 'string').map(([id, m]) => ({ id, from: String(m.from), text: m.text, createdAt: Number(m.createdAt) || Date.now(), reply: m.reply && typeof m.reply.text === 'string' ? { id: String(m.reply.id || ''), name: String(m.reply.name || 'Player'), text: String(m.reply.text) } : undefined })).sort((a, b) => a.createdAt - b.createdAt));
     }, () => {});
   }, [me.uid, friendUid]);
 
@@ -46,6 +49,14 @@ export const DmThread: React.FC<{ friendUid: string; onBack: () => void }> = ({ 
   }, [msgs.length]);
 
   const rows = useMemo(() => msgs, [msgs]);
+
+  const startReply = (m: DmMsg) => setReplyTo(makeReply(m.id, m.from === me.uid ? me.name : friendName, m.text));
+  const removeMsg = async (m: DmMsg, everyone: boolean) => {
+    const wasLast = rows.length > 0 && rows[rows.length - 1].id === m.id;
+    const r = await deleteDm(me, friendUid, m.id, everyone, wasLast);
+    if (!r.ok) setErr(r.error || 'Could not delete this message.');
+    else if (replyTo?.id === m.id) setReplyTo(null);
+  };
 
   return (
     <div className="absolute inset-0 z-[45] flex flex-col bg-[#060b09]">
@@ -83,12 +94,18 @@ export const DmThread: React.FC<{ friendUid: string; onBack: () => void }> = ({ 
           return (
             <React.Fragment key={m.id}>
               {newDay && <div className="text-center py-2"><span className="text-[10px] font-bold text-slate-500 bg-[#0a1411] border border-emerald-950 rounded-full px-3 py-1">{dayLabel(m.createdAt)}</span></div>}
+              <SwipeRow onReply={() => startReply(m)}>
               <div className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
-                <div className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-sm leading-snug break-words select-text ${mine ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-[#03110c] rounded-br-md' : 'bg-[#0d1b17] border border-emerald-950/80 text-slate-100 rounded-bl-md'}`}>
+                <div
+                  id={`dm-${m.id}`}
+                  onClick={() => { if (!window.getSelection()?.toString()) setActionMsg(m); }}
+                  className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-sm leading-snug break-words select-text cursor-pointer transition-shadow ${flashId === m.id ? 'ring-2 ring-amber-300' : ''} ${mine ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-[#03110c] rounded-br-md' : 'bg-[#0d1b17] border border-emerald-950/80 text-slate-100 rounded-bl-md'}`}>
+                  {m.reply && <ReplyQuote reply={m.reply} mine={mine} onJump={(id) => jumpToMessage(`dm-${id}`, (on) => setFlashId(on ? id : ''))} />}
                   <span className="whitespace-pre-wrap">{m.text}</span>
                   <span className={`block text-[9px] mt-0.5 text-right ${mine ? 'text-emerald-950/70' : 'text-slate-500'}`}>{fmtTime(m.createdAt)}</span>
                 </div>
               </div>
+              </SwipeRow>
             </React.Fragment>
           );
         })}
@@ -102,9 +119,26 @@ export const DmThread: React.FC<{ friendUid: string; onBack: () => void }> = ({ 
         maxLen={MAX_DM_LEN}
         cooldownMs={DM_COOLDOWN_MS}
         blockedText={friend ? undefined : 'You are not friends any more, so this chat is closed.'}
-        onSend={(t) => sendDm(me, friendUid, t)}
-        onSent={() => { stick.current = true; }}
+        onSend={(t) => sendDm(me, friendUid, t, replyTo)}
+        onSent={() => { stick.current = true; setReplyTo(null); }}
+        replyTo={replyTo}
+        onCancelReply={() => setReplyTo(null)}
       />
+
+      {actionMsg && (
+        <MessageSheet
+          preview={actionMsg.text}
+          onClose={() => setActionMsg(null)}
+          actions={[
+            { key: 'reply', label: 'Reply', icon: <Reply className="w-5 h-5 text-emerald-300" />, onClick: () => startReply(actionMsg) },
+            { key: 'copy', label: 'Copy', icon: <Copy className="w-5 h-5 text-slate-300" />, onClick: () => { void copyText(actionMsg.text); } },
+            ...(actionMsg.from === me.uid
+              ? [{ key: 'delAll', label: 'Delete for everyone', icon: <Trash2 className="w-5 h-5" />, danger: true, confirm: true, onClick: () => { void removeMsg(actionMsg, true); } }]
+              : []),
+            { key: 'delMe', label: 'Delete for me', icon: <Trash2 className="w-5 h-5" />, danger: true, confirm: true, onClick: () => { void removeMsg(actionMsg, false); } },
+          ]}
+        />
+      )}
 
       {confirm && (
         <div className="absolute inset-0 z-50 bg-black/75 flex items-center justify-center p-6" onClick={() => setConfirm('')}>
