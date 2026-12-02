@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { prizePoolText } from '../components/PrizeBreakdown';
-import { DollarSign, Trophy, Wallet, MessagesSquare, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
+import { DollarSign, Trophy, Crown, MessagesSquare, Headphones, ShieldCheck, Zap, ChevronRight, Gamepad2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { HomeBanners } from '../components/HomeBanners';
@@ -45,20 +45,20 @@ export const HomeView: React.FC = () => {
           </span>
         </button>
 
-        {/* 3. My Wallet */}
+        {/* 3. Grand League (replaces My Wallet; Wallet stays in the bottom bar) */}
         <button
-          onClick={() => navigateTo('wallet')}
+          onClick={() => navigateTo('grand_league')}
           className="flex flex-col items-center group active:scale-95 transition-all"
         >
-          <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-teal-500/80 flex items-center justify-center text-teal-400 group-hover:border-teal-300 group-hover:shadow-[0_0_15px_rgba(20,184,166,0.5)] transition-all">
-            <Wallet className="w-6 h-6" />
+          <div className="w-14 h-14 rounded-full bg-[#0a1512] border-2 border-amber-500/80 flex items-center justify-center text-amber-400 group-hover:border-amber-300 group-hover:shadow-[0_0_15px_rgba(245,158,11,0.5)] transition-all">
+            <Crown className="w-6 h-6" />
           </div>
           <span className="text-[11px] font-semibold text-slate-200 mt-2 whitespace-nowrap">
-            My Wallet
+            Grand League
           </span>
         </button>
 
-        {/* 4. Live Chat (next to My Wallet) */}
+        {/* 4. Live Chat */}
         <button
           onClick={() => navigateTo('live_chat')}
           aria-label={badge > 0 ? `Live Chat (${badge} new)` : 'Live Chat'}
@@ -179,15 +179,6 @@ export const HomeView: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* SAHENSHA GRAND LEAGUE (Solo • Duo • Squad) */}
-      <button
-        onClick={() => navigateTo('grand_league')}
-        className="w-full rounded-xl border border-[#2f5db0] bg-gradient-to-br from-[#1b3a6b] to-[#112248] px-4 py-2.5 text-left active:scale-[0.98] transition-transform"
-      >
-        <span className="block font-black text-sm text-white tracking-wide">SAHENSHA GRAND LEAGUE</span>
-        <span className="block text-[11px] text-blue-100/90">SOLO • DUO • SQUAD</span>
-      </button>
 
       {/* ESPORT GAMES Section matching Page 4 */}
       <div className="space-y-3">
