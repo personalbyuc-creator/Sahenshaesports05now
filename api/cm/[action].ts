@@ -130,23 +130,29 @@ async function payout(id: string, c: any, winnerUid: string, byRole: string): Pr
   if (winnerUid !== c.creatorUid && winnerUid !== c.opponentUid) return false;
   const cPaid = await readLedger(c.creatorUid, `cm-${id}-c`);
   const oPaid = c.opponentUid ? await readLedger(c.opponentUid, `cm-${id}-o`) : null;
-  if (!cPaid || !oPaid) {
+  const free = num(c.entryFee) === 0; // free challenge: no stakes were taken, so nothing to pay out
+  if (!free && (!cPaid || !oPaid)) {
     await db.ref(`cm/settlements/${id}`).update({ status: 'review', reason: 'A stake is missing – check manually.', at: Date.now() });
     return false;
   }
-  const pot = r2(Math.min(total(cPaid), total(oPaid)) * 2);
+  const pot = free ? 0 : r2(Math.min(total(cPaid!), total(oPaid!)) * 2);
   const pct = Math.min(100, Math.max(0, num(c.commissionPct)));
   const adminRevenue = r2((pot * pct) / 100);
   const winnerPayout = r2(pot - adminRevenue);
-  const r = await credit(winnerUid, { deposit: 0, bonus: 0, winnings: winnerPayout }, `cm-win-${id}`);
+  const r = free ? 'already' : await credit(winnerUid, { deposit: 0, bonus: 0, winnings: winnerPayout }, `cm-win-${id}`);
   if (r === 'missing') return false;
+  if (free) {
+    const loser = winnerUid === c.creatorUid ? c.opponentUid : c.creatorUid;
+    await notify(winnerUid, `CMW-${id}`, 'Challenge Won! 🏆', `${c.challengeId}: you won the free challenge.`, 'reward');
+    await notify(loser, `CML-${id}`, 'Final Result Declared', `${c.challengeId}: opponent was declared the winner.`);
+  }
   if (r === 'ok') {
     await logTx(winnerUid, `CMW-${id}`, `Challenge won: ${c.title || c.challengeId}`, winnerPayout, 'match_win', true, id);
     await notify(winnerUid, `CMW-${id}`, 'Challenge Won! 🏆', `${c.challengeId}: ${winnerPayout} Coins added to your Winnings wallet.`, 'reward');
     const loser = winnerUid === c.creatorUid ? c.opponentUid : c.creatorUid;
     await notify(loser, `CML-${id}`, 'Final Result Declared', `${c.challengeId}: opponent was declared the winner.`);
   }
-  await db.ref(`treasury/ledger/cm-${id}`).set({ id: `cm-${id}`, challengeId: c.challengeId, amount: adminRevenue, pot, commissionPct: pct, at: Date.now() });
+  if (!free) await db.ref(`treasury/ledger/cm-${id}`).set({ id: `cm-${id}`, challengeId: c.challengeId, amount: adminRevenue, pot, commissionPct: pct, at: Date.now() });
   await db.ref(`cm/challenges/${id}`).update({ status: 'completed', winnerUid, payout: winnerPayout, adminRevenue, completedAt: Date.now(), updatedAt: Date.now(), settledBy: byRole });
   await closeRooms(id);
   return true;

@@ -77,7 +77,7 @@ export interface CmDispute { id: string; challengeId: string; raisedBy: string; 
 export interface CmVerification { staffUid: string; staffName: string; winnerUid: string; note?: string; createdAt: number; }
 export interface CmFinal { winnerUid?: string; winnerName?: string; refund?: boolean; by: string; byRole: string; note?: string; createdAt: number; }
 export interface CmConfig { minFee: number; maxFee: number; maxDaily: number; maxSimultaneous: number; commission: number; }
-export const DEFAULT_CM_CONFIG: CmConfig = { minFee: 10, maxFee: 5000, maxDaily: 10, maxSimultaneous: 1, commission: 20 };
+export const DEFAULT_CM_CONFIG: CmConfig = { minFee: 0, maxFee: 5000, maxDaily: 10, maxSimultaneous: 1, commission: 20 };
 export interface Presence { uid: string; name: string; ign: string; at: number; }
 
 export type Actor = { uid: string; name: string; role: 'player' | 'staff' | 'admin' };
@@ -120,7 +120,7 @@ export function needsSettle(c: Challenge, t = now()): boolean {
 export const watchConfig = (cb: (c: CmConfig) => void) => {
   let cm: any = {}, commission: any;
   const push2 = () => cb({
-    minFee: Number(cm.minFee) > 0 ? Number(cm.minFee) : DEFAULT_CM_CONFIG.minFee,
+    minFee: cm.minFee != null && Number(cm.minFee) >= 0 ? Number(cm.minFee) : DEFAULT_CM_CONFIG.minFee,
     maxFee: Number(cm.maxFee) > 0 ? Number(cm.maxFee) : DEFAULT_CM_CONFIG.maxFee,
     maxDaily: Number(cm.maxDaily) > 0 ? Number(cm.maxDaily) : DEFAULT_CM_CONFIG.maxDaily,
     maxSimultaneous: Number(cm.maxSimultaneous) > 0 ? Number(cm.maxSimultaneous) : DEFAULT_CM_CONFIG.maxSimultaneous,
@@ -132,7 +132,7 @@ export const watchConfig = (cb: (c: CmConfig) => void) => {
 };
 export async function saveConfig(actor: Actor, c: Omit<CmConfig, 'commission'>, commission: number) {
   if (actor.role !== 'admin') throw new Error('Only admin can change settings.');
-  if (c.minFee < 1 || c.maxFee < c.minFee) throw new Error('Max fee must be higher than Min fee.');
+  if (c.minFee < 0 || c.maxFee < 1 || c.maxFee < c.minFee) throw new Error('Min fee can be 0 (free). Max fee must be at least Min fee.');
   if (commission < 0 || commission > 50) throw new Error('Commission must be between 0 and 50%.');
   await set(ref(db, 'config/cm'), { minFee: c.minFee, maxFee: c.maxFee, maxDaily: c.maxDaily, maxSimultaneous: c.maxSimultaneous });
   await set(ref(db, 'config/commission'), commission);
@@ -212,22 +212,23 @@ export async function createChallenge(actor: Actor, input: CreateInput, cfg: CmC
     id, challengeId: code(), category: input.category, gameMode: input.gameMode, map: input.map,
     limitedAmmo: input.limitedAmmo, gunAttributes: input.gunAttributes, characterSkills: input.characterSkills,
     customRules: input.customRules.trim().slice(0, 300),
-    title: `${catLabel(input.category)} ${input.gameMode} • ${fee} Coins`,
+    title: `${catLabel(input.category)} ${input.gameMode} • ${fee > 0 ? `${fee} Coins` : 'FREE'}`,
     entryFee: fee, commissionPct: cfg.commission, scheduledAt: input.scheduledAt || 0, immediate: !input.scheduledAt,
     ...(input.target ? { targetUid: input.target.uid, targetName: input.target.name } : {}),
     creatorUid: actor.uid, creatorName: actor.name, creatorIgn: input.ign.trim().slice(0, 30),
     status: 'creating' as CmStatus, createdAt: now(), updatedAt: now(),
   };
   await update(ref(db), clean({ [`cm/challenges/${id}`]: c, [`cm/members/${id}/${actor.uid}`]: true }));
-  const paid = await debitWallet(actor.uid, fee, `cm-${id}-c`, { bonusPct: 0 });
+  // Free challenge (entry fee 0): nothing to debit.
+  const paid = fee > 0 ? await debitWallet(actor.uid, fee, `cm-${id}-c`, { bonusPct: 0 }) : { ok: true as const };
   if (!paid.ok) {
     await remove(ref(db, `cm/challenges/${id}`)).catch(() => {});
     await remove(ref(db, `cm/members/${id}/${actor.uid}`)).catch(() => {});
-    throw new Error(paid.error || 'Could not take the entry fee from your wallet.');
+    throw new Error((paid as any).error || 'Could not take the entry fee from your wallet.');
   }
   await update(ref(db, `cm/challenges/${id}`), { status: 'open', updatedAt: now() });
   await cmLog(id, actor, 'challenge.create', `${c.challengeId} ${fee} Coins`);
-  await cmNotify(id, actor.uid, 'Challenge Created', `${c.challengeId}: ${fee} Coins locked. Waiting for an opponent.`);
+  await cmNotify(id, actor.uid, 'Challenge Created', fee > 0 ? `${c.challengeId}: ${fee} Coins locked. Waiting for an opponent.` : `${c.challengeId}: Free challenge. Waiting for an opponent.`);
   return id;
 }
 
@@ -248,18 +249,18 @@ export async function joinChallenge(actor: Actor, c: Challenge, ign: string, cfg
   if (!res.committed || !got || got.opponentUid !== actor.uid) throw new Error('Too late – this challenge was already taken or closed.');
   await set(ref(db, `cm/members/${c.id}/${actor.uid}`), true);
 
-  const paid = await debitWallet(actor.uid, c.entryFee, `cm-${c.id}-o`, { bonusPct: 0 });
+  const paid = c.entryFee > 0 ? await debitWallet(actor.uid, c.entryFee, `cm-${c.id}-o`, { bonusPct: 0 }) : { ok: true as const };
   if (!paid.ok) {
     await update(ref(db, `cm/challenges/${c.id}`), { status: 'open', opponentUid: null, opponentName: null, opponentIgn: null, updatedAt: now() }).catch(() => {});
     await remove(ref(db, `cm/members/${c.id}/${actor.uid}`)).catch(() => {});
-    throw new Error(paid.error || 'Could not take the entry fee from your wallet.');
+    throw new Error((paid as any).error || 'Could not take the entry fee from your wallet.');
   }
   const patch: Record<string, any> = { status: 'accepted', acceptedAt: now(), updatedAt: now() };
   if (c.immediate || !c.scheduledAt || c.scheduledAt < now()) patch.scheduledAt = now();
   await update(ref(db, `cm/challenges/${c.id}`), patch);
   await cmLog(c.id, actor, 'challenge.join', c.challengeId);
   await cmNotify(c.id, c.creatorUid, 'Challenge Joined', `${actor.name} accepted ${c.challengeId}. Private chat is open.`);
-  await cmNotify(c.id, actor.uid, 'Challenge Joined', `You joined ${c.challengeId}. ${c.entryFee} Coins locked. Chat with your opponent now.`);
+  await cmNotify(c.id, actor.uid, 'Challenge Joined', c.entryFee > 0 ? `You joined ${c.challengeId}. ${c.entryFee} Coins locked. Chat with your opponent now.` : `You joined ${c.challengeId} (free). Chat with your opponent now.`);
 }
 
 /** Creator cancels before anyone joins → stake is refunded 100% by the server. */
