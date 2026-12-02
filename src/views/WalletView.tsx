@@ -32,6 +32,9 @@ export const WalletView: React.FC = () => {
   } = useApp();
 
   const [giftCode, setGiftCode] = useState('');
+  // History: show 50 at a time, "Load more" shows the next 50
+  const TX_PAGE = 50;
+  const [txVisible, setTxVisible] = useState(TX_PAGE);
   const [giftMsg, setGiftMsg] = useState<{ text: string; error?: boolean } | null>(null);
 
   // promo codes live INSIDE Deposit / Withdraw (never in Redeem). The quote is what the server says the code gives.
@@ -397,7 +400,7 @@ export const WalletView: React.FC = () => {
 
         {/* Transactions List */}
         <div className="space-y-2">
-          {transactions.map((txn, index) => (
+          {transactions.slice(0, txVisible).map((txn, index) => (
             <div
               key={txn.id ? `${txn.id}-${index}` : index}
               className="bg-[#091512] border border-slate-800/80 rounded-xl p-3 flex items-center justify-between"
@@ -437,6 +440,16 @@ export const WalletView: React.FC = () => {
             </div>
           ))}
         </div>
+
+        {transactions.length > txVisible && (
+          <button
+            type="button"
+            onClick={() => setTxVisible((v) => v + TX_PAGE)}
+            className="w-full mt-3 min-h-[46px] rounded-xl border border-emerald-500/50 bg-emerald-500/10 text-emerald-300 text-sm font-bold active:scale-[0.98] transition-transform"
+          >
+            Load more ({Math.min(TX_PAGE, transactions.length - txVisible)} more · {transactions.length - txVisible} left)
+          </button>
+        )}
       </div>
 
       {/* Deposit Modal */}
