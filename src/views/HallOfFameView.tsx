@@ -7,6 +7,7 @@ import { vipStatus } from '../utils/format';
 import { LeaderboardPlayer, MatchResultRow } from '../types';
 import { fetchArchiveStats, ArchivePlayer, fetchMoneyBoards, MoneyBoards, normalizeLbConfig, prizeLabel } from '../utils/leaderboard';
 import { Coin } from '../components/Coin';
+import { SHOW_MONEY } from '../config/features';
 import { useBonusXpMap } from '../hooks/useBonusXp';
 import { useGlTitleMap } from '../hooks/useGlChampions';
 import { streakLabel, fmtDate } from '../utils/glChampions';
@@ -195,8 +196,7 @@ export const HallOfFameView: React.FC = () => {
     { id: 'TOP EARNINGS', label: 'Earnings' },
     { id: 'MOST MATCHES', label: 'Matches' },
     { id: 'TOP LEVELS', label: 'Levels' },
-    { id: 'TOP DEPOSIT', label: 'Deposit' },
-    { id: 'TOP WITHDRAWAL', label: 'Withdrawal' },
+    ...(SHOW_MONEY ? [{ id: 'TOP DEPOSIT', label: 'Deposit' }, { id: 'TOP WITHDRAWAL', label: 'Withdrawal' }] : []),
     { id: 'TOP REFERRALS', label: 'Referrals' },
     { id: 'LOGIN STREAK', label: 'Streak' },
   ];
@@ -470,6 +470,7 @@ export const HallOfFameView: React.FC = () => {
               {' '}({lb.eligibilityBy === 'weekly' ? 'this week' : 'in total'}). <b>VIP players need only <Coin />{lb.vipMinEarning}.</b> Players below the minimum get no prize.
             </div>
 
+            {SHOW_MONEY && (
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div className="rounded-xl bg-[#060e0c] border border-emerald-500/30 p-2">
                 <span className="font-bold text-emerald-300 block mb-0.5">⬇ Top Deposit</span>
@@ -480,9 +481,10 @@ export const HallOfFameView: React.FC = () => {
                 <span className="text-slate-300 font-mono">{lb.withdrawPrizes.map((x) => `${x} Coins`).join(' / ')}</span>
               </div>
             </div>
+            )}
 
             <p className="text-[10px] text-slate-400 text-center">
-              Weekly rewards are auto-credited to winners' Deposit wallets every Sunday at midnight.
+              Weekly rewards are auto-credited to winners' {SHOW_MONEY ? 'Deposit wallets' : 'wallets'} every Sunday at midnight.
             </p>
 
             <button

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Gem, Sparkles, Check, ShieldCheck, Crown, Loader2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { SHOW_MONEY } from '../config/features';
 import { TopBar } from '../components/TopBar';
 import type { VipPlan } from '../services/vip';
 import { Coin } from '../components/Coin';
@@ -22,9 +23,9 @@ export const VipView: React.FC = () => {
   // perks whose % the admin sets (a perk set to 0 is hidden)
   const perks: { icon: string; title: string; text: string }[] = [
     vipConfig.entryDiscountPct > 0 && { icon: '🏆', title: `${vipConfig.entryDiscountPct}% OFF tournament entry`, text: 'Every tournament entry fee is cheaper for VIP players.' },
-    vipConfig.depositBonusPct > 0 && { icon: '💰', title: `${vipConfig.depositBonusPct}% EXTRA on every deposit`, text: 'Bonus is added to your Deposit wallet on top of what you pay.' },
-    { icon: '💸', title: `${WITHDRAW_LIMIT_VIP} withdrawals per day`, text: `VIP players can withdraw ${WITHDRAW_LIMIT_VIP} times a day. Normal players: ${WITHDRAW_LIMIT_NORMAL} per day.` },
-    vipConfig.taxDiscountPct > 0 && { icon: '⚡', title: vipConfig.taxDiscountPct >= 100 ? '0% tax on Instant withdrawal' : `${vipConfig.taxDiscountPct}% less tax on Instant withdrawal`, text: vipConfig.taxDiscountPct >= 100 ? 'VIP never pays the instant-withdrawal tax.' : 'VIP pays a smaller instant-withdrawal tax.' },
+    SHOW_MONEY && vipConfig.depositBonusPct > 0 && { icon: '💰', title: `${vipConfig.depositBonusPct}% EXTRA on every deposit`, text: 'Bonus is added to your Deposit wallet on top of what you pay.' },
+    SHOW_MONEY && { icon: '💸', title: `${WITHDRAW_LIMIT_VIP} withdrawals per day`, text: `VIP players can withdraw ${WITHDRAW_LIMIT_VIP} times a day. Normal players: ${WITHDRAW_LIMIT_NORMAL} per day.` },
+    SHOW_MONEY && vipConfig.taxDiscountPct > 0 && { icon: '⚡', title: vipConfig.taxDiscountPct >= 100 ? '0% tax on Instant withdrawal' : `${vipConfig.taxDiscountPct}% less tax on Instant withdrawal`, text: vipConfig.taxDiscountPct >= 100 ? 'VIP never pays the instant-withdrawal tax.' : 'VIP pays a smaller instant-withdrawal tax.' },
   ].filter(Boolean) as { icon: string; title: string; text: string }[];
 
   const buy = async () => {
@@ -125,9 +126,11 @@ export const VipView: React.FC = () => {
             <div className={`text-xs p-2.5 rounded-xl border text-center ${msg.error ? 'bg-red-950/60 border-red-500/50 text-red-300' : 'bg-emerald-950/60 border-emerald-500/50 text-emerald-300'}`}>{msg.text}</div>
           )}
 
+          {SHOW_MONEY && (
           <div className="rounded-xl border border-yellow-400/40 bg-yellow-500/10 px-3 py-2 text-center text-[12px] font-bold text-yellow-200">
             💸 Withdrawal limit: Normal players {WITHDRAW_LIMIT_NORMAL} per day • VIP {WITHDRAW_LIMIT_VIP} per day
           </div>
+          )}
 
           <button
             onClick={buy}

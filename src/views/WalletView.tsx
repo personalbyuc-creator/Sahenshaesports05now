@@ -7,6 +7,7 @@ import { NumInput } from '../components/NumInput';
 import { minWithdrawalFor, calculateWithdrawalFee, dailyWithdrawLimitFor, startOfToday, WITHDRAW_LIMIT_NORMAL, WITHDRAW_LIMIT_VIP } from '../utils/rewards';
 import type { PromoQuote } from '../types';
 import { Coin } from '../components/Coin';
+import { SHOW_MONEY } from '../config/features';
 
 export const WalletView: React.FC = () => {
   const {
@@ -263,6 +264,7 @@ export const WalletView: React.FC = () => {
         </button>
 
         {/* 2 Buttons: + Deposit & ✓ Withdraw matching Page 16 */}
+        {SHOW_MONEY && (<>
         <div className="grid grid-cols-2 gap-3 mt-5 relative z-10">
           <button
             onClick={() => {
@@ -299,6 +301,7 @@ export const WalletView: React.FC = () => {
             {withdrawUsed}/{withdrawLimit}
           </span>
         </div>
+        </>)}
       </div>
 
       {/* Form 1: REDEEM CODE matching Page 16 */}
@@ -391,7 +394,7 @@ export const WalletView: React.FC = () => {
             </h3>
           </div>
           <button
-            onClick={() => alert('Every deposit, prize, refund and withdrawal is recorded here.')}
+            onClick={() => alert(SHOW_MONEY ? 'Every deposit, prize, refund and withdrawal is recorded here.' : 'Every prize, bonus and refund is recorded here.')}
             className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold"
           >
             🔍 Check Status

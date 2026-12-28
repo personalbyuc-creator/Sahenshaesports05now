@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Send, Bot, Sparkles, User as UserIcon } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { TopBar } from '../components/TopBar';
+import { SHOW_MONEY } from '../config/features';
 
 export const AiHelpView: React.FC = () => {
   const { chatMessages, sendAiMessage, socialLinks, vipActive } = useApp();
@@ -23,7 +24,7 @@ export const AiHelpView: React.FC = () => {
   const quickQuestions = [
     'How do I earn Spin tickets?',
     'How does Scratch Card work?',
-    'What is the minimum withdrawal?',
+    ...(SHOW_MONEY ? ['What is the minimum withdrawal?'] : []),
     'When are custom room IDs sent?',
   ];
 
