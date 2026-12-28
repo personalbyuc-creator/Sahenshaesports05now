@@ -3,6 +3,7 @@ import { Key, Copy, Check, Swords, Trophy, ChevronDown, ChevronLeft, Lock, Loade
 import { useDbValue } from '../hooks/useDb';
 import { Match, MatchRoom, MatchResultRow, MyMatchEntry } from '../types';
 import { useApp } from '../context/AppContext';
+import { SHOW_MONEY } from '../config/features';
 import { computeFeeAllocation } from '../utils/rewards';
 import { Coin } from './Coin';
 
@@ -433,7 +434,7 @@ export const JoinModal: React.FC<{
                     {[split.bonus > 0 && `${split.bonus} Coins Bonus`, split.deposit > 0 && `${split.deposit} Coins Deposit`, split.winnings > 0 && `${split.winnings} Coins Winnings`].filter(Boolean).join(' + ')}
                   </span>
                 ) : (
-                  <span className="text-red-300">Not enough balance – please deposit first.</span>
+                  <span className="text-red-300">{SHOW_MONEY ? 'Not enough balance – please deposit first.' : 'Not enough balance.'}</span>
                 )}
               </div>
             )}

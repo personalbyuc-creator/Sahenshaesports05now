@@ -1,5 +1,6 @@
 import React from 'react';
 import { Megaphone, X, Sparkles, Trophy } from 'lucide-react';
+import { SHOW_MONEY } from '../config/features';
 
 interface AnnouncementsModalProps {
   isOpen: boolean;
@@ -57,7 +58,7 @@ export const AnnouncementsModal: React.FC<AnnouncementsModalProps> = ({
               Redeem codes for free cash
             </h4>
             <p className="text-slate-300 text-xs">
-              Go to your Wallet tab → Redeem Gift Code and enter a gift code from the admin to get a free bonus. Promo codes work inside Deposit / Withdraw.
+              Go to your Wallet tab → Redeem Gift Code and enter a gift code from the admin to get a free bonus.{SHOW_MONEY ? ' Promo codes work inside Deposit / Withdraw.' : ''}
             </p>
           </div>
 
