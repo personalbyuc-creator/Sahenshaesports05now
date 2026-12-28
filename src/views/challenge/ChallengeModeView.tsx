@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Plus, Swords, Send, Lock, Flag, Trophy, X, Copy, Wallet, Flame, Users, Clock } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { SHOW_MONEY } from '../../config/features';
 import { ImageInput } from '../../components/ImageInput';
 import { formatTs } from '../../utils/format';
 import {
@@ -84,7 +85,7 @@ export const ChallengeModeView: React.FC = () => {
       <div className="flex items-center justify-between bg-[#08120f] border border-slate-800 rounded-2xl px-3.5 py-2">
         <span className="text-[11px] text-slate-400 flex items-center gap-1.5"><Wallet className="w-3.5 h-3.5" />Spendable</span>
         <span className="text-sm font-black text-emerald-300"><Coin />{spendable}</span>
-        <button onClick={() => navigateTo('wallet')} className="text-[10px] font-bold text-cyan-300 uppercase">Add Coins</button>
+        {SHOW_MONEY && <button onClick={() => navigateTo('wallet')} className="text-[10px] font-bold text-cyan-300 uppercase">Add Coins</button>}
       </div>
 
       <div className="grid grid-cols-4 gap-1.5 bg-[#08120f] border border-slate-800 rounded-2xl p-1">
@@ -197,7 +198,7 @@ const CreateModal: React.FC<{ actor: Actor; cfg: CmConfig; mine: Challenge[]; sp
           {fee > 0 && <p className="text-[11px] text-slate-400 mt-1.5">Pot <Coin />{prize.pot} • Platform {cfg.commission}% (<Coin />{prize.admin}) • <b className="text-emerald-300">Winner gets <Coin />{prize.winner}</b></p>}
           <p className="text-[10px] text-slate-500 mt-1">{fee === 0 && f.fee !== '' ? 'Nothing is taken from your wallet for a free challenge.' : 'Your fee is locked from your wallet now and refunded 100% if the match is cancelled.'}</p>
         </div>
-        {low && <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2 rounded-xl text-xs uppercase">Balance <Coin />{spendable} is low – Add Coins</button>}
+        {low && SHOW_MONEY && <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2 rounded-xl text-xs uppercase">Balance <Coin />{spendable} is low – Add Coins</button>}
         <button disabled={busy || f.fee === '' || fee < cfg.minFee || fee > cfg.maxFee || low} onClick={submit} className={btnCls}>{busy ? 'Creating…' : `Send Challenge${f.fee === '' ? '' : fee ? ` • ${fee} Coins` : ' • FREE'}`}</button>
       </div>
     </div>
@@ -272,7 +273,7 @@ const ChallengeDetail: React.FC<{ id: string; actor: Actor; cfg: CmConfig; mine:
       {c.status === 'open' && !isPlayer && (
         <div className="bg-[#08120f] border border-cyan-500/40 rounded-2xl p-3.5 space-y-2">
           <input className={inputCls} placeholder="Your in-game name" maxLength={30} value={ign} onChange={(e) => setIgn(e.target.value)} />
-          {low ? <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2.5 rounded-xl text-xs uppercase">Add Coins to Accept (need <Coin />{c.entryFee}, have <Coin />{spendable})</button>
+          {low && SHOW_MONEY ? <button onClick={() => navigateTo('wallet')} className="w-full border border-yellow-500/60 text-yellow-300 font-bold py-2.5 rounded-xl text-xs uppercase">Add Coins to Accept (need <Coin />{c.entryFee}, have <Coin />{spendable})</button>
             : <button disabled={busy || ign.trim().length < 2} onClick={() => run(() => joinChallenge(actor, c, ign, cfg, mine), c.entryFee > 0 ? `Accepted. ${c.entryFee} Coins locked.` : 'Accepted. Free challenge.')} className={btnCls}>Accept • {c.entryFee > 0 ? <><Coin />{c.entryFee}</> : 'FREE'}</button>}
         </div>
       )}
