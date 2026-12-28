@@ -53,6 +53,7 @@ import { claimSignupBonus, checkPromoOnServer } from '../services/bonus';
 import { buyVipPass, syncPublicProfile, VipPlan } from '../services/vip';
 import { captureReferralFromUrl, getPendingReferral, clearPendingReferral, claimReferral, checkReferral } from '../services/referral';
 import { setAuditActor } from '../services/audit';
+import { SHOW_MONEY } from '../config/features';
 import {
   submitWithdrawal,
   redeemPromoCode,
@@ -1028,13 +1029,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (has(/\bbonus\b/)) {
         reply = `Bonus is free money: signup bonus (${bonusConfig.signupAmount} Coins), referral rewards, promo codes and Spin/Scratch prizes. In a tournament, Bonus pays up to ${bonusConfig.matchPct}% of the entry fee, the rest is taken from Deposit, then Winnings. Open Wallet → Bonus to see your balance and history. Bonus cannot be withdrawn.`;
       } else if (has(/\b(vip|membership|premium)\b/)) {
-        reply = `VIP pass: Weekly ${vipConfig.weeklyPrice} Coins (${vipConfig.weeklyDays} days) or Monthly ${vipConfig.monthlyPrice} Coins (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: 0% instant-withdrawal fee, lower minimum withdrawal, VIP crown, Royal Gold theme and direct admin support. Open Profile → VIP Membership to buy.`;
+        reply = `VIP pass: Weekly ${vipConfig.weeklyPrice} Coins (${vipConfig.weeklyDays} days) or Monthly ${vipConfig.monthlyPrice} Coins (${vipConfig.monthlyDays} days), cut from your Deposit/Winnings wallet. Benefits: ${SHOW_MONEY ? '0% instant-withdrawal fee, lower minimum withdrawal, ' : ''}VIP crown, Royal Gold theme and direct admin support. Open Profile → VIP Membership to buy.`;
       } else if (has(/\b(spin|ticket|wheel)\b/)) {
         reply = 'You earn 1 free spin for every 5 matches (10 Coins or more entry fee) whose results are declared. Spin winnings (1 Coins to 4, Coins or No Luck) are credited to your Bonus wallet. There is also a 1% chance of the 7 Coins Mega Jackpot!';
       } else if (has(/\b(scratch|card)\b/)) {
         reply = 'You earn 1 free scratch card for every 7 matches (5 Coins or more entry fee) whose results are declared. Prizes (1 Coins to 3 Coins) are credited to your Bonus wallet.';
       } else if (has(/\b(refund|cancel|cancelled|canceled)\b/)) {
         reply = 'If a match is cancelled, your full entry fee is refunded automatically to the same wallets you paid from (Bonus → Bonus, Deposit → Deposit, Winnings → Winnings). Check Wallet → History.';
+      } else if (!SHOW_MONEY && has(/\b(deposit|add money|add cash|add balance|jama|withdraw|withdrawal|payout|nikal)/)) {
+        reply = 'Deposit and withdrawal are not available right now.';
       } else if (has(/\b(deposit|add money|add cash|add balance|jama)\b/)) {
         reply = 'Open Wallet → Deposit, choose an amount and tap Pay. Complete the UPI payment on the secure page – your Deposit wallet is credited automatically within seconds.';
       } else if (has(/\b(withdraw|withdrawal|payout|nikal)/)) {
@@ -1046,7 +1049,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (has(/\b(balance|wallet)\b/)) {
         reply = `Your wallet: Deposit ${depositBalance} Coins, Winnings ${winningsBalance} Coins, Bonus ${bonusBalance} Coins. You have ${spinTickets} spin ticket(s) and ${scratchCards} scratch card(s).`;
       } else if (has(/^(hi+|hello+|hey+|namaste|salam|hlo|helo)\b/)) {
-        reply = 'Hello! 👋 Ask me about matches, deposits, withdrawals, bonus, VIP, refunds or referrals.';
+        reply = `Hello! 👋 Ask me about matches, ${SHOW_MONEY ? 'deposits, withdrawals, ' : ''}bonus, VIP, refunds or referrals.`;
       }
 
       if (!reply) {
